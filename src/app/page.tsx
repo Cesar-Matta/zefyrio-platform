@@ -426,6 +426,8 @@ export default function Home() {
                   <TacticalTopBar 
                     satellites={telemetryData.satellites} 
                     kpIndex={telemetryData.kpIndex} 
+                    kpTime={telemetryData.kpTime}
+                    kpSource={telemetryData.kpSource}
                     surfaceWind={telemetryData.surfaceWind} 
                     maxGusts={telemetryData.maxGusts} 
                     online={!isOfflineMode}

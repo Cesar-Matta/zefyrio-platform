@@ -1,22 +1,29 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, Shield, Navigation, Satellite, Wind } from 'lucide-react';
 import { SurfaceWind } from '@/store/useStore';
+import { formatKpBlock } from '@/lib/kpFormat';
 
 interface TacticalTopBarProps {
   satellites: number;
-  kpIndex: number;
+  kpIndex: number | null;
+  kpTime?: string | null;
+  kpSource?: string | null;
   surfaceWind: SurfaceWind;
   maxGusts: string;
   // False when the last weather update failed: the values shown are not current.
   online?: boolean;
 }
 
-export default function TacticalTopBar({ satellites, kpIndex, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
+export default function TacticalTopBar({ satellites, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
   // Determine Kp status
   let kpStatus = 'OK';
   let kpColor = 'text-green-500';
   let KpIcon = ShieldCheck;
-  if (kpIndex > 4) {
+  if (kpIndex === null) {
+    kpStatus = 'SIN DATO';
+    kpColor = 'text-[var(--color-system-orange)]';
+    KpIcon = Shield;
+  } else if (kpIndex > 4) {
     kpStatus = 'PELIGRO';
     kpColor = 'text-red-500';
     KpIcon = ShieldAlert;
@@ -109,9 +116,14 @@ export default function TacticalTopBar({ satellites, kpIndex, surfaceWind, maxGu
             <span className="text-[8px] font-bold uppercase tracking-wider">Kp</span>
           </div>
           <div className="flex items-baseline gap-0.5">
-            <span className={`text-xl font-light tracking-tight ${kpColor}`}>{kpIndex.toFixed(1)}</span>
+            <span className={`text-xl font-light tracking-tight ${kpColor}`}>{kpIndex === null ? '—' : kpIndex.toFixed(1)}</span>
             <span className={`text-[8px] font-bold uppercase ${kpColor}`}>{kpStatus}</span>
           </div>
+          {kpIndex !== null && kpTime && (
+            <span className="text-[7px] text-[var(--z-muted)] uppercase tracking-wider leading-tight" title={kpSource ?? undefined}>
+              Est. {formatKpBlock(kpTime).replace(/^Hoy /, '')}{kpSource === 'GFZ Potsdam' ? ' · GFZ' : ''}
+            </span>
+          )}
         </div>
 
       </div>

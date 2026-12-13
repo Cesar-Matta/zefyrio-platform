@@ -38,8 +38,10 @@ export interface WindForecastHour {
 }
 
 export interface KpForecastHour {
-  time: string;
+  time: string;  // ISO start of the 3-hour UTC block
   kp: number;
+  // NOAA label: measured, estimated from live stations, or a forecast.
+  kind?: 'observed' | 'estimated' | 'predicted';
 }
 
 export interface TelemetryData {
@@ -49,7 +51,10 @@ export interface TelemetryData {
   surfaceWind: SurfaceWind;
   maxGusts: string;
   satellites: number;
-  kpIndex: number;
+  // null when no Kp source answered — never replace it with a made-up value.
+  kpIndex: number | null;
+  kpTime?: string | null;    // ISO start of the 3-hour block kpIndex describes
+  kpSource?: string | null;  // 'NOAA SWPC' or 'GFZ Potsdam'
   visibility: string;
   temperature: number;
   feelsLike: number;

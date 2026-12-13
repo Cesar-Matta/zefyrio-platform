@@ -65,7 +65,7 @@ export default function FlightLog() {
         gusts: telemetryData.maxGusts,
         rain: telemetryData.rainChance,
         clouds: telemetryData.clouds,
-        kp: telemetryData.kpIndex,
+        kp: telemetryData.kpIndex ?? undefined,
         visibility: telemetryData.visibility,
       },
     });
