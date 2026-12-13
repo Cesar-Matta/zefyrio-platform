@@ -44,6 +44,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('telemetry');
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
+  // True when neither the IP lookup nor the browser GPS gave a position
+  const [locationFailed, setLocationFailed] = useState(false);
   const [viewingAirport, setViewingAirport] = useState<{icao: string; name: string; lat: number; lon: number} | null>(null);
   const [icaoInput, setIcaoInput] = useState('');
   const [icaoLoading, setIcaoLoading] = useState(false);
@@ -149,6 +151,7 @@ export default function Home() {
           loadTelemetry('ip', loc.lat, loc.lon, 5000);
         } else if (gpsDone && !gpsLoc && !loc) {
           // Both sources failed — keep mock, mark offline
+          setLocationFailed(true);
           setOfflineMode(true);
           setLoadingTelemetry(false);
         }
@@ -163,6 +166,7 @@ export default function Home() {
           loadTelemetry('gps', loc.lat, loc.lon, loc.acc);
         } else if (ipDone && !ipLoc) {
           // Both sources failed — keep mock, mark offline
+          setLocationFailed(true);
           setOfflineMode(true);
           setLoadingTelemetry(false);
         }
@@ -179,6 +183,7 @@ export default function Home() {
     setLoadingTelemetry(true);
     try {
       setCoords({ lat, lon });
+      setLocationFailed(false);
       const data = await fetchLiveTelemetry(activeProfile, lat, lon, 5000);
       if (data) setTelemetryData(data);
       setOfflineMode(false);
@@ -459,6 +464,20 @@ export default function Home() {
           {activeTab === 'wind' && hasLocation && (
             <div className="flex-1 w-full rounded-3xl overflow-hidden border border-white/5 animate-in fade-in zoom-in duration-500">
               <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
+            </div>
+          )}
+
+          {/* MAP TAB — without a position there is nothing to centre on, so say why */}
+          {activeTab === 'map' && !hasLocation && (
+            <div className="flex-1 w-full rounded-3xl border border-white/5 flex flex-col items-center justify-center gap-2 p-6 text-center bg-[var(--z-card)]">
+              <span className="text-[11px] font-bold text-[var(--z-text)]">
+                {locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…'}
+              </span>
+              {locationFailed && (
+                <span className="text-[10px] text-[var(--z-muted)] max-w-xs">
+                  Permite la ubicación en el navegador y recarga la página, o escribe tu ciudad o un código OACI en el buscador de la pestaña principal.
+                </span>
+              )}
             </div>
           )}
 

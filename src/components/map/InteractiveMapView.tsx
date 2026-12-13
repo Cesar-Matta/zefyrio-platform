@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Shield, Wind, Plane, Map as MapIcon, X, CloudRain, Navigation, RadioTower, Layers, Cloud, Sun, Crosshair, MapPin, Flag, Eye, AlertTriangle, ShieldAlert, Target, type LucideIcon } from 'lucide-react';
@@ -12,6 +12,7 @@ import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 
 interface AirspaceProps {
   type?: number | string;
+  typeLabel?: string;
   icaoClass?: number | string;
   activity?: number | string;
 }
@@ -23,10 +24,11 @@ interface AirspaceFeature {
     _id?: string;
     name?: string;
     type?: number | string;
+    typeLabel?: string;
     icaoClass?: number | string;
     activity?: number | string;
-    upperLimit?: { value?: number; unit?: number };
-    lowerLimit?: { value?: number; unit?: number };
+    upperLimit?: { value?: number; unit?: number; referenceDatum?: number };
+    lowerLimit?: { value?: number; unit?: number; referenceDatum?: number };
   };
 }
 
@@ -62,6 +64,8 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'obstacles',  label: 'Obstáculos',       icon: AlertTriangle, color: '#E74C3C', group: 'navigation' },
   { id: 'rc',         label: 'RC Airfields',     icon: RadioTower, color: '#00CED1', group: 'navigation',  filter: p => p.activity === ACT.RC },
   { id: 'parachuting',label: 'Paracaidismo',     icon: Crosshair,  color: '#FFD700', group: 'navigation',  filter: p => p.activity === ACT.PARACHUTING },
+  // Last on purpose: only catches controlled airspace that no layer above matched
+  { id: 'classAD',    label: 'Clase A–D (otros)', icon: MapPin,    color: '#2E86C1', group: 'navigation',  filter: p => typeof p.icaoClass === 'string' && ['A', 'B', 'C', 'D'].includes(p.icaoClass) },
   { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane, color: 'var(--color-system-green)', group: 'traffic' },
   { id: 'airports',   label: 'Aeropuertos y METAR', icon: RadioTower, color: 'var(--color-system-blue)', group: 'airports' },
   { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
@@ -72,7 +76,8 @@ const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
-  adsb: false, satellite: false, goes: false, airports: true,
+  classAD: false,
+  adsb: true, satellite: false, goes: false, airports: true,
 };
 
 const GROUP_META: Record<string, { label: string; icon: LucideIcon; accent: string }> = {
@@ -99,6 +104,46 @@ function MapEventsHandler({ onMoveEnd, onDoubleClick }: {
     },
   });
   return null;
+}
+
+/**
+ * Leaflet measures its box once, when it mounts. The map tab opens with a
+ * zoom-in animation, so that first measure can be wrong and leave grey,
+ * empty tiles. Re-measure after the animation and whenever the box changes.
+ */
+function MapSizeFixer() {
+  const map = useMap();
+  useEffect(() => {
+    const fix = () => map.invalidateSize();
+    const timers = [100, 600, 1200].map(ms => setTimeout(fix, ms));
+    const el = map.getContainer();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fix) : null;
+    ro?.observe(el);
+    return () => { timers.forEach(clearTimeout); ro?.disconnect(); };
+  }, [map]);
+  return null;
+}
+
+/** Moves the map when a better fix arrives (e.g. GPS after the IP guess). */
+function RecenterOnLocation({ lat, lon }: { lat: number; lon: number }) {
+  const map = useMap();
+  const last = useRef({ lat, lon });
+  useEffect(() => {
+    const moved = Math.abs(lat - last.current.lat) > 0.02 || Math.abs(lon - last.current.lon) > 0.02;
+    if (!moved) return;
+    last.current = { lat, lon };
+    map.setView([lat, lon], map.getZoom());
+  }, [lat, lon, map]);
+  return null;
+}
+
+/** OpenAIP units: 0 = metres, 1 = feet, 6 = flight level */
+function formatLimit(limit?: { value?: number; unit?: number; referenceDatum?: number }): string {
+  if (!limit || !limit.value) return 'SFC';
+  if (limit.unit === 6) return `FL${String(limit.value).padStart(3, '0')}`;
+  const unit = limit.unit === 0 ? 'M' : 'FT';
+  const datum = limit.referenceDatum === 0 ? ' AGL' : limit.referenceDatum === 1 ? ' MSL' : '';
+  return `${limit.value} ${unit}${datum}`;
 }
 
 const createAircraftIcon = (trueTrack: number, category: string) => {
@@ -142,6 +187,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showControls]);
   const [aircrafts, setAircrafts] = useState<AircraftPosition[]>([]);
+  // 'unavailable' = every ADS-B source failed, which is not the same as an empty sky
+  const [adsbStatus, setAdsbStatus] = useState<'loading' | 'ok' | 'unavailable'>('loading');
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
   const [notams, setNotams] = useState<Array<{ icaoId: string; id?: string; content?: string }>>([]);
@@ -212,9 +259,18 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const fetchAdsb = async () => {
       try {
         const res = await fetch(`/api/adsb?bbox=${mapState.bbox}`);
-        const data = await res.json() as { aircraft?: AircraftPosition[] };
-        if (data.aircraft) setAircrafts(data.aircraft);
-      } catch (err) { console.error("ADS-B Fetch Error:", err); }
+        const data = await res.json() as { aircraft?: AircraftPosition[]; source?: string; stale?: boolean };
+        if (!res.ok || data.source === 'none') {
+          setAdsbStatus('unavailable');
+          setAircrafts([]);
+          return;
+        }
+        setAircrafts(data.aircraft ?? []);
+        setAdsbStatus('ok');
+      } catch (err) {
+        console.error("ADS-B Fetch Error:", err);
+        setAdsbStatus('unavailable');
+      }
     };
     fetchAdsb();
     const interval = setInterval(fetchAdsb, 15000);
@@ -300,6 +356,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
 
       <MapContainer center={[initialLat, initialLon]} zoom={9} style={{ height: '100%', width: '100%', background: isDark ? '#020617' : '#f0f2f5' }} zoomControl={false} attributionControl={false} maxZoom={18} doubleClickZoom={!onSyncLocation}>
         <MapEventsHandler onMoveEnd={handleMapMove} onDoubleClick={onSyncLocation} />
+        <MapSizeFixer />
+        <RecenterOnLocation lat={initialLat} lon={initialLon} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}
@@ -389,9 +447,10 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             >
               <Tooltip sticky>
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
-                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || 'Área Restringida'}</div>
-                  <div className="mt-1">LÍMITE SUPERIOR: {f.properties.upperLimit?.value ? `${f.properties.upperLimit.value} ${f.properties.upperLimit.unit === 1 ? 'FT' : 'FL'}` : 'SFC'}</div>
-                  <div className="">LÍMITE INFERIOR: {f.properties.lowerLimit?.value ? `${f.properties.lowerLimit.value} ${f.properties.lowerLimit.unit === 1 ? 'FT' : 'FL'}` : 'SFC'}</div>
+                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || typeDef.label}</div>
+                  <div className="opacity-70">{f.properties.typeLabel || typeDef.label}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · CLASE ${f.properties.icaoClass}` : ''}</div>
+                  <div className="mt-1">LÍMITE SUPERIOR: {formatLimit(f.properties.upperLimit)}</div>
+                  <div className="">LÍMITE INFERIOR: {formatLimit(f.properties.lowerLimit)}</div>
                 </div>
               </Tooltip>
             </GeoJSON>
@@ -424,9 +483,11 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           </>
         )}
 
-        {layers.adsb && aircrafts.length === 0 && (
+        {layers.adsb && adsbStatus !== 'loading' && aircrafts.length === 0 && (
           <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[1000] bg-[var(--z-card)] backdrop-blur-md px-4 py-2 rounded-xl border border-[var(--z-border)]">
-            <span className="text-[10px] font-medium text-[var(--color-system-orange)]">SIN TRÁFICO ADS-B EN ESTA ZONA</span>
+            <span className="text-[10px] font-medium text-[var(--color-system-orange)]">
+              {adsbStatus === 'unavailable' ? 'TRÁFICO ADS-B NO DISPONIBLE AHORA · REINTENTANDO' : 'SIN TRÁFICO ADS-B EN ESTA ZONA'}
+            </span>
           </div>
         )}
 

@@ -22,13 +22,14 @@ interface AirspaceItem {
 }
 
 // Severity bucket for drones — color, label, priority (lower = more dangerous)
+// Keys are OpenAIP v2 airspace type codes (see /api/notams).
 const SEVERITY: Record<number, { tone: string; label: string; priority: number }> = {
-  2:  { tone: 'red',    label: 'PROHIBIDO',  priority: 1 }, // Prohibited
-  0:  { tone: 'red',    label: 'RESTRINGIDO', priority: 2 }, // Restricted
-  1:  { tone: 'orange', label: 'PELIGRO',    priority: 3 }, // Danger
-  3:  { tone: 'amber',  label: 'CTR',        priority: 4 }, // Control Zone
-  21: { tone: 'amber',  label: 'USO ESPECIAL', priority: 5 }, // Special Use
-  4:  { tone: 'yellow', label: 'TMA',        priority: 6 }, // Terminal Maneuvering
+  3:  { tone: 'red',    label: 'PROHIBIDO',   priority: 1 }, // Prohibited
+  1:  { tone: 'red',    label: 'RESTRINGIDO', priority: 2 }, // Restricted
+  31: { tone: 'red',    label: 'TFR',         priority: 2 }, // Temporary flight restriction
+  2:  { tone: 'orange', label: 'PELIGRO',     priority: 3 }, // Danger
+  4:  { tone: 'amber',  label: 'CTR',         priority: 4 }, // Control Zone
+  7:  { tone: 'yellow', label: 'TMA',         priority: 6 }, // Terminal Maneuvering
 };
 
 const TONE_STYLES: Record<string, { border: string; bg: string; text: string; dot: string }> = {
