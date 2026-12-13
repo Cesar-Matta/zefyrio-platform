@@ -138,6 +138,25 @@ async function fetchFaaNotams(lat: number, lon: number, radiusNm: number): Promi
   }
 }
 
+// True when (lat, lon) falls inside the bounding box of the local airspace
+// data, i.e. the offline file actually describes this area.
+function localCovers(features: AirspaceFeature[], lat: number, lon: number): boolean {
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  const visit = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      const [x, y] = c as [number, number];
+      if (x < minLon) minLon = x; if (x > maxLon) maxLon = x;
+      if (y < minLat) minLat = y; if (y > maxLat) maxLat = y;
+      return;
+    }
+    for (const child of c) visit(child);
+  };
+  for (const f of features) visit((f.geometry as { coordinates?: unknown } | null)?.coordinates);
+  if (!isFinite(minLat)) return false;
+  return lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const lat = parseFloat(searchParams.get("lat") ?? "4.6");
@@ -148,7 +167,7 @@ export async function GET(req: NextRequest) {
   const faaItems = await fetchFaaNotams(lat, lon, radius);
   if (faaItems) {
     return NextResponse.json(
-      { items: faaItems, source: 'faa', fetchedAt: Date.now() },
+      { items: faaItems, source: 'faa', verified: true, fetchedAt: Date.now() },
       { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } }
     );
   }
@@ -241,11 +260,16 @@ export async function GET(req: NextRequest) {
 
     items.sort((a, b) => (a.properties.distanceNm ?? 9999) - (b.properties.distanceNm ?? 9999));
 
-    return NextResponse.json({ items, source: usedLive ? 'airspace-live' : 'airspace-cache', fetchedAt: Date.now() });
+    // "verified" tells the client whether an empty list really means "no
+    // restricted airspace here". The local file only covers Colombia, so an
+    // empty result from it anywhere else means "we don't know", not "clear".
+    const verified = usedLive || localCovers(features, lat, lon);
+
+    return NextResponse.json({ items, source: usedLive ? 'airspace-live' : 'airspace-cache', verified, fetchedAt: Date.now() });
   } catch (err) {
     console.error("[NOTAMs API]", err);
     return NextResponse.json(
-      { items: [], source: 'error-fallback', fetchedAt: Date.now(), error: String(err) },
+      { items: [], source: 'error-fallback', verified: false, fetchedAt: Date.now(), error: String(err) },
       { status: 200 }
     );
   }

@@ -27,6 +27,38 @@ export default function CopilotStatus({ status, aiMessage, profileLabel, data }:
 
   const { Icon, accent, labelKey, bg, border, text } = cfg;
 
+  // Sample / missing data: never show an authorization. Show a neutral
+  // "no live data" card and do not open the factor breakdown, because its
+  // factors would be computed from placeholder values.
+  if (data.isSample) {
+    return (
+      <div
+        role="status"
+        className="relative w-full text-left rounded-xl border border-[var(--z-border)] shadow-sm overflow-hidden shrink-0 theme-transition z-card px-3 py-2.5"
+      >
+        <div className="flex items-center gap-2 mb-2">
+          <div
+            className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ background: 'rgba(255,184,0,0.08)' }}
+          >
+            <ShieldAlert className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} strokeWidth={2.5} />
+          </div>
+          <div>
+            <p className="text-[9px] font-bold tracking-wide uppercase mb-0.5" style={{ color: 'var(--z-muted)' }}>
+              CONDICIONES DE VUELO
+            </p>
+            <h2 className="text-lg font-semibold tracking-tight leading-none" style={{ color: 'var(--color-system-orange)' }}>
+              {t('status_nodata')}
+            </h2>
+          </div>
+        </div>
+        <p className="text-xs leading-snug" style={{ color: 'var(--z-text)' }}>
+          {aiMessage}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <button

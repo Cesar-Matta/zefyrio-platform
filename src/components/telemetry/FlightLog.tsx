@@ -51,7 +51,7 @@ export default function FlightLog() {
   }, []);
 
   const handleSave = async () => {
-    if (!telemetryData) return;
+    if (!telemetryData || telemetryData.isSample) return;
     const elapsed = Math.round((Date.now() - sessionStart) / 1000);
     const row = await createSession({
       status: telemetryData.status,
@@ -141,7 +141,7 @@ export default function FlightLog() {
           )}
           <button
             onClick={handleSave}
-            disabled={!telemetryData}
+            disabled={!telemetryData || telemetryData.isSample}
             className="flex items-center gap-1 px-3 py-1.5 rounded-full text-[8px] font-bold tracking-wider transition cursor-pointer disabled: disabled:cursor-not-allowed"
             style={{ background: 'rgba(0,255,102,0.1)', border: '1px solid rgba(0,255,102,0.3)', color: 'var(--color-system-green)' }}
           >

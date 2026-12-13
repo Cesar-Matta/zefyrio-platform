@@ -63,6 +63,9 @@ export interface TelemetryData {
   kpForecast?: KpForecastHour[];
   locationName?: string;
   gps?: GpsCoords;
+  // True when these values are placeholders, not real weather for a place.
+  // Nothing may show a GO / authorized state from sample data.
+  isSample?: boolean;
 }
 
 interface AppState {

@@ -7,9 +7,11 @@ interface TacticalTopBarProps {
   kpIndex: number;
   surfaceWind: SurfaceWind;
   maxGusts: string;
+  // False when the last weather update failed: the values shown are not current.
+  online?: boolean;
 }
 
-export default function TacticalTopBar({ satellites, kpIndex, surfaceWind, maxGusts }: TacticalTopBarProps) {
+export default function TacticalTopBar({ satellites, kpIndex, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
   // Determine Kp status
   let kpStatus = 'OK';
   let kpColor = 'text-green-500';
@@ -44,8 +46,17 @@ export default function TacticalTopBar({ satellites, kpIndex, surfaceWind, maxGu
       <div className="flex items-center justify-between border-b border-[var(--z-border)] pb-1.5">
         <h2 className="text-[9px] font-bold text-[var(--z-muted)] tracking-widest uppercase">HUD Táctico</h2>
         <div className="flex gap-1.5 items-center">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
-          <span className="text-[9px] text-green-500 font-bold tracking-widest">EN LINEA</span>
+          {online ? (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+              <span className="text-[9px] text-green-500 font-bold tracking-widest">EN LÍNEA</span>
+            </>
+          ) : (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-system-orange)]"></span>
+              <span className="text-[9px] text-[var(--color-system-orange)] font-bold tracking-widest">SIN CONEXIÓN</span>
+            </>
+          )}
         </div>
       </div>
       

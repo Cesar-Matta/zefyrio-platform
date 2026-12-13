@@ -43,6 +43,9 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   const [zones, setZones] = useState<AirspaceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // False when the server could not confirm the airspace for this spot
+  // (OpenAIP failed and no local data covers it).
+  const [verified, setVerified] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<AirspaceItem | null>(null);
 
@@ -67,7 +70,8 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
 
     fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_RADIUS_NM}`, { signal: ctrl.signal })
       .then(r => r.json())
-      .then((data: { items?: AirspaceItem[] }) => {
+      .then((data: { items?: AirspaceItem[]; verified?: boolean }) => {
+        setVerified(data.verified !== false);
         const rawItems: AirspaceItem[] = data.items ?? [];
         // Defensive client-side filter: API sometimes returns farther zones.
         const items = rawItems.filter(z => {
@@ -108,6 +112,25 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   if (error) return (
     <div className="rounded-3xl p-4 border border-[var(--color-system-red)]/20 bg-[var(--color-system-red)]/10">
       <span className="text-[10px] font-bold text-[var(--color-system-red)]">⚠ {error}</span>
+    </div>
+  );
+
+  // ─── Unknown: nothing found, but the source could not confirm it ─────────────
+  if (zones.length === 0 && !verified) return (
+    <div className="rounded-3xl p-4 border border-[var(--color-system-orange)]/30 bg-[var(--color-system-orange)]/10">
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-[var(--color-system-orange)]/10 flex items-center justify-center shrink-0">
+          <ShieldAlert className="w-4 h-4 text-[var(--color-system-orange)]" />
+        </div>
+        <div>
+          <h3 className="text-[11px] font-bold tracking-tight text-[var(--color-system-orange)]">
+            Espacio aéreo sin verificar
+          </h3>
+          <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>
+            No pudimos consultar las zonas restringidas de esta área. Revísalas en la fuente oficial antes de volar.
+          </p>
+        </div>
+      </div>
     </div>
   );
 

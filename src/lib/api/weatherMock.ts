@@ -1,11 +1,15 @@
 import type { TelemetryData, FlightStatus } from '@/store/useStore';
 
-export const getMockTelemetry = (_profile: 'dron'): TelemetryData => {
-  const status: FlightStatus = 'GO';
-  const message = "Modo Demo — Datos de ejemplo. Sin señal GPS. Abre el navegador con HTTPS o acepta la geolocalización para ver datos reales.";
+// Placeholder telemetry used before (or instead of) real data.
+// It is NEVER a GO: status is NO-GO and isSample is true, so the UI shows
+// "no live data" instead of an authorization.
+export const getMockTelemetry = (_profile: 'dron', reason?: string): TelemetryData => {
+  const status: FlightStatus = 'NO-GO';
+  const message = reason ?? "Todavía no hay datos reales del clima para tu ubicación. No decidas el vuelo con esta pantalla.";
 
   return {
     timestamp: new Date().toISOString(),
+    isSample: true,
     status,
     aiMessage: message,
     gps: undefined,
