@@ -9,6 +9,7 @@ import AlertDetailModal from "@/components/ui/AlertDetailModal";
 interface SigmetItem {
   airSigmetId: number;
   icaoId: string;
+  firName?: string;
   airSigmetType: string;
   hazard: string;
   severity: string;
@@ -31,7 +32,14 @@ const HAZARD_CONFIG: Record<string, { icon: LucideIcon; label: string; color: st
   'MTN OBSCN':{ icon: Mountain,       label: 'Montaña Obscurecida',color: '#a78bfa' },
   TS:         { icon: CloudLightning, label: 'Tormenta Eléctrica', color: 'var(--color-system-red)' },
   CONVECTIVE: { icon: CloudLightning, label: 'Convección Severa',  color: 'var(--color-system-red)' },
+  VA:         { icon: Mountain,       label: 'Ceniza Volcánica',   color: 'var(--color-system-red)' },
+  TC:         { icon: Wind,           label: 'Ciclón Tropical',    color: 'var(--color-system-red)' },
+  MTW:        { icon: Mountain,       label: 'Onda de Montaña',    color: 'var(--color-system-orange)' },
+  DS:         { icon: Eye,            label: 'Tormenta de Polvo',  color: '#ff6b6b' },
+  SS:         { icon: Eye,            label: 'Tormenta de Arena',  color: '#ff6b6b' },
 };
+
+const CRITICAL_HAZARDS = new Set(['TS', 'CONVECTIVE', 'VA', 'TC']);
 
 export default function SigmetAlert({ lat, lon }: SigmetAlertProps) {
   const [sigmets, setSigmets] = useState<SigmetItem[]>([]);
@@ -68,7 +76,7 @@ export default function SigmetAlert({ lat, lon }: SigmetAlertProps) {
   if (loading) return null;
   if (sigmets.length === 0) return null;
 
-  const critical = sigmets.filter(s => s.severity === 'SEV' || s.hazard === 'TS' || s.hazard === 'CONVECTIVE');
+  const critical = sigmets.filter(s => s.severity === 'SEV' || CRITICAL_HAZARDS.has(s.hazard));
   const hasCritical = critical.length > 0;
 
   const borderColor = hasCritical ? 'var(--color-system-red)' : 'var(--color-system-orange)';
@@ -139,6 +147,7 @@ export default function SigmetAlert({ lat, lon }: SigmetAlertProps) {
             body={selected.rawAirSigmet || 'Sin descripción disponible.'}
             fields={[
               { label: 'ICAO', value: selected.icaoId, mono: true },
+              { label: 'FIR', value: selected.firName ?? null, mono: true },
               { label: 'Tipo', value: selected.airSigmetType, mono: true },
               { label: 'Altitud inferior', value: selected.altitudeLo ? `FL${Math.round(selected.altitudeLo / 100)}` : null, mono: true },
               { label: 'Altitud superior', value: selected.altitudeHi ? `FL${Math.round(selected.altitudeHi / 100)}` : null, mono: true },
