@@ -14,24 +14,30 @@ export async function GET(request: Request) {
 
   if (!finalBbox) {
     // AWC (Aviation Weather Center) actualizó sus endpoints. En vez de "radialdistance", pide un "Bounding Box" (BBOX).
-    // Generaremos un BBox de barrido espacial GIGANTE de ~220km (Radio de 2.0 grados) alrededor del Piloto.
+    // ±1.5° (~90 NM) around the pilot. ±0.5° left many places in Central
+    // America with no reporting station at all.
     const latNum = parseFloat(lat!);
     const lonNum = parseFloat(lon!);
-    
-    const minLon = (lonNum - 0.5).toFixed(2);
-    const minLat = (latNum - 0.5).toFixed(2);
-    const maxLon = (lonNum + 0.5).toFixed(2);
-    const maxLat = (latNum + 0.5).toFixed(2);
+    const R = 1.5;
+
+    const minLon = (lonNum - R).toFixed(2);
+    const minLat = (latNum - R).toFixed(2);
+    const maxLon = (lonNum + R).toFixed(2);
+    const maxLat = (latNum + R).toFixed(2);
     
     // ¡CUIDADO! AviationWeather.gov usa [minLat, minLon, maxLat, maxLon] a diferencia del estándar GIS (Lon,Lat).
     finalBbox = `${minLat},${minLon},${maxLat},${maxLon}`;
   }
 
   try {
-    const metarUrl = `https://aviationweather.gov/api/data/metar?bbox=${finalBbox}&format=json&hours=1`;
+    const metarUrl = `https://aviationweather.gov/api/data/metar?bbox=${finalBbox}&format=json&hours=2`;
     const metarReq = await fetch(metarUrl);
     const metarText = await metarReq.text();
-    const metarData = metarText ? JSON.parse(metarText) : [];
+    const metarAll = (metarText ? JSON.parse(metarText) : []) as Array<{ icaoId?: string; obsTime?: number }>;
+    // hours=2 can return two reports per station: keep only the newest one.
+    const metarData = [...metarAll]
+      .sort((a, b) => (b.obsTime ?? 0) - (a.obsTime ?? 0))
+      .filter((m, i, arr) => arr.findIndex(x => x.icaoId === m.icaoId) === i);
 
     const tafUrl = `https://aviationweather.gov/api/data/taf?bbox=${finalBbox}&format=json`;
     const tafReq = await fetch(tafUrl);

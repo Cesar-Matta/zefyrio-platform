@@ -173,9 +173,10 @@ export async function GET(req: NextRequest) {
   try {
     let usedLive = false;
     if (apiKey) {
-      const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}`, {
-        headers: { 'x-openaip-client-id': apiKey, 'Accept': 'application/json' },
-        next: { revalidate: 3600 }
+      const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`, {
+        headers: { 'x-openaip-api-key': apiKey, 'x-openaip-client-id': apiKey, 'Accept': 'application/json' },
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) {
         console.warn(`[NOTAMs] OpenAIP API error: ${response.statusText}. Falling back to local data.`);
@@ -194,20 +195,22 @@ export async function GET(req: NextRequest) {
       features = await loadLocalFeatures();
     }
 
+    // OpenAIP v2 airspace type codes (1 = Restricted, 2 = Danger, 3 = Prohibited,
+    // 4 = CTR, 7 = TMA, 31 = TFR). Code 0 means "Other" and is not a restriction.
+    const TYPE_LABELS: Record<number, string> = {
+      1: "RESTRICTED AREA",
+      2: "DANGER AREA",
+      3: "PROHIBITED AREA",
+      4: "CTR — CONTROL ZONE",
+      7: "TMA — TERMINAL MANEUVERING AREA",
+      31: "TFR — TEMPORARY FLIGHT RESTRICTION",
+    };
+
     const nearbyRestricted = features.filter((f) => {
       const type = f.properties?.type;
-      if (type === undefined || ![0, 1, 2, 3, 4, 21].includes(type)) return false;
+      if (typeof type !== 'number' || !(type in TYPE_LABELS)) return false;
       return isClose(f.geometry, lat, lon, radius);
     });
-
-    const TYPE_LABELS: Record<number, string> = {
-      0: "RESTRICTED AREA",
-      1: "DANGER AREA",
-      2: "PROHIBITED AREA",
-      3: "CTR — CONTROL ZONE",
-      4: "TMA — TERMINAL MANEUVERING AREA",
-      21: "SPECIAL USE AIRSPACE",
-    };
 
     const items = nearbyRestricted.map((f) => {
       const airspaceType = f.properties?.type ?? -1;

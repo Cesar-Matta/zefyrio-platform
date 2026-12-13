@@ -63,12 +63,13 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
         );
 
         setMetarList((prevList) => {
-          const combined = [...prevList, ...uniqueMetars];
+          // Newest first, so a fresh METAR replaces the old one for the same station
+          const combined = [...uniqueMetars, ...prevList];
           const deduplicated = combined.filter((v, i, a) =>
             a.findIndex(t => t.icaoId === v.icaoId) === i
           );
           if (deduplicated.length > 2000) {
-            return deduplicated.slice(deduplicated.length - 2000);
+            return deduplicated.slice(0, 2000);
           }
           return deduplicated;
         });

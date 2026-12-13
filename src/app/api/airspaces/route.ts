@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
+import { normalizeAirspaceProps } from '@/lib/openaip';
 
 async function getLocalFallback(south: string, west: string, north: string, east: string) {
   try {
@@ -14,10 +15,6 @@ async function getLocalFallback(south: string, west: string, north: string, east
     const n = parseFloat(north); const e = parseFloat(east);
     const PAD = 0.5;
     
-    const typeMap: Record<number, string> = { 1: 'R', 2: 'D', 3: 'P', 4: 'CTR', 5: 'TMA' };
-    const classMap: Record<number, string> = { 2: 'B', 3: 'C', 4: 'D', 5: 'E', 6: 'F', 7: 'G' };
-    const actMap: Record<number, string> = { 1: 'PAR', 2: 'GLD', 3: 'HG', 4: 'MIL' };
-
     const features = geojson.features.filter((f) => {
       if (!f.geometry) return false;
       const ring: number[][] =
@@ -27,20 +24,8 @@ async function getLocalFallback(south: string, west: string, north: string, east
         lat >= s - PAD && lat <= n + PAD &&
         lon >= w - PAD && lon <= e + PAD
       );
-    }).map(f => {
-      // Map OpenAIP integer codes to our frontend string codes
-      const p = f.properties;
-      return {
-        ...f,
-        properties: {
-          ...p,
-          type: typeof p.type === 'number' ? typeMap[p.type] || p.type : p.type,
-          icaoClass: typeof p.icaoClass === 'number' ? classMap[p.icaoClass] || p.icaoClass : p.icaoClass,
-          activity: typeof p.activity === 'number' ? actMap[p.activity] || p.activity : p.activity
-        }
-      };
-    });
-    return { type: "FeatureCollection", features, total: features.length };
+    }).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
+    return { type: "FeatureCollection", features, total: features.length, source: "local-colombia" };
   } catch (err) {
     console.error(err);
     return { type: "FeatureCollection", features: [], error: "Local fallback failed." };
@@ -119,7 +104,7 @@ async function getFAAAirspaces(south: string, west: string, north: string, east:
       }
     }
     
-    return features.length > 0 ? { type: "FeatureCollection", features, total: features.length } : null;
+    return features.length > 0 ? { type: "FeatureCollection", features, total: features.length, source: "faa" } : null;
   } catch (err) {
     console.error("FAA API fallback failed:", err);
     return null;
@@ -136,48 +121,57 @@ export async function GET(req: NextRequest) {
   const bbox = `${west},${south},${east},${north}`;
   const apiKey = process.env.OPENAIP_API_KEY;
 
-  const tryFallback = async () => {
+  // `openaip` tells us (and anyone checking the response) why a fallback was used.
+  const tryFallback = async (openaip: string) => {
     const faa = await getFAAAirspaces(south, west, north, east);
-    if (faa) return NextResponse.json(faa);
-    return NextResponse.json(await getLocalFallback(south, west, north, east));
+    if (faa) return NextResponse.json({ ...faa, openaip });
+    return NextResponse.json({ ...(await getLocalFallback(south, west, north, east)), openaip });
   };
 
   if (!apiKey) {
     console.warn("OPENAIP_API_KEY is not defined. Using FAA/Local fallback.");
-    return await tryFallback();
+    return await tryFallback("no_key");
   }
 
   try {
-    const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}`, {
+    // OpenAIP v2 reads the key from `x-openaip-api-key`; the old
+    // `x-openaip-client-id` header is kept for older accounts.
+    const url = `https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`;
+    const response = await fetch(url, {
       headers: {
+        'x-openaip-api-key': apiKey,
         'x-openaip-client-id': apiKey,
         'Accept': 'application/json'
       },
-      next: { revalidate: 3600 }
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!response.ok) {
-      console.warn(`OpenAIP API error: ${response.statusText}. Using FAA/Local fallback.`);
-      return await tryFallback();
+      console.warn(`OpenAIP API error: ${response.status} ${response.statusText}. Using FAA/Local fallback.`);
+      return await tryFallback(`http_${response.status}`);
     }
 
     const data = await response.json();
-    const features = ((data.items as any[]) || []).map((item) => ({
-      type: "Feature",
-      properties: {
-        name: item.name,
-        type: item.type,
-        icaoClass: item.icaoClass,
-        activity: item.activity,
-        upperLimit: item.upperLimit,
-        lowerLimit: item.lowerLimit
-      },
-      geometry: item.geometry
-    }));
+    const features = ((data.items as any[]) || [])
+      .filter((item) => item?.geometry)
+      .map((item) => ({
+        type: "Feature",
+        properties: normalizeAirspaceProps({
+          _id: item._id,
+          name: item.name,
+          type: item.type,
+          icaoClass: item.icaoClass,
+          activity: item.activity,
+          upperLimit: item.upperLimit,
+          lowerLimit: item.lowerLimit
+        }),
+        geometry: item.geometry
+      }));
 
-    return NextResponse.json({ type: "FeatureCollection", features, total: features.length });
+    return NextResponse.json({ type: "FeatureCollection", features, total: features.length, source: "openaip", openaip: "ok" });
   } catch (err) {
     console.error("Airspaces API error:", err);
-    return await tryFallback();
+    return await tryFallback("error");
   }
 }

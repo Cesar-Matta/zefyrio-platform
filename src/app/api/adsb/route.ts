@@ -1,15 +1,20 @@
 // ═══════════════════════════════════════════════════════════════════
-// ZEFYRIO — ADS-B Proxy v4.0 (Quad Source)
+// ZEFYRIO — ADS-B Proxy v5.0
 //
 // Sources (queried in parallel, results merged):
-//   1. ADSB.lol         — global community, richer data, free
-//   2. TheAirTraffic.com— good Latam/global coverage, free
-//   3. AviationStack    — commercial, good Colombia, free tier
-//   4. OpenSky Network  — classic fallback, EU/US focus
+//   1. ADSB.lol         — global community, free, weak in Central America
+//   2. adsb.fi          — community, free, no key, good LatAm coverage
+//                         (1 req/s per IP, non-commercial use)
+//   3. Airplanes.live   — only if AIRPLANES_LIVE_API_KEY is set (now needs a key)
+//   4. AviationStack    — only if AVIATIONSTACK_API_KEY is set
+//   5. OpenSky Network  — classic fallback, EU/US focus
 //
-// All non-null sources are merged and deduplicated by ICAO24.
+// A source that answers OK with zero aircraft counts as a success, so
+// "no traffic" and "every source failed" are reported differently.
+// The response carries `sources` with the status of each one.
 // ═══════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeReadsb, type ReadsbAircraft, type NormalizedAircraft } from '@/lib/adsb/readsb';
 
 // ─── Cache config ──────────────────────────────────────────────────
 const CACHE_TTL_MS      = 15_000;
@@ -17,23 +22,6 @@ const BACKOFF_TTL_MS    = 60_000;
 const MAX_CACHE_ENTRIES = 50;
 
 // ─── Types ─────────────────────────────────────────────────────────
-interface NormalizedAircraft {
-  icao24: string;
-  callsign: string;
-  originCountry: string;
-  lat: number;
-  lon: number;
-  baroAltitude: number | null;
-  geoAltitude: number | null;
-  onGround: boolean;
-  velocity: number | null;
-  trueTrack: number | null;
-  verticalRate: number | null;
-  squawk: string | null;
-  category: string | number | null;
-  registration: string | null;
-  aircraftType: string | null;
-}
 
 interface AdsbPayload {
   aircraft: NormalizedAircraft[];
@@ -41,9 +29,16 @@ interface AdsbPayload {
   time: number;
   bbox: { minLat: number; minLon: number; maxLat: number; maxLon: number };
   source: string;
+  sources?: Record<string, SourceStatus>;
   stale?: boolean;
   rateLimited?: boolean;
 }
+
+/** ok = answered (maybe with 0 aircraft); skipped = not configured / not queried */
+type SourceStatus = 'ok' | 'skipped' | 'backoff' | 'timeout' | 'error' | `http_${number}`;
+interface SourceResult { name: string; status: SourceStatus; aircraft: NormalizedAircraft[] | null; }
+
+const USER_AGENT = 'Zefyrio/1.0 (+https://zefyrio.vercel.app)';
 
 interface CacheEntry {
   data: AdsbPayload;
@@ -54,6 +49,7 @@ const bboxCache = new Map<string, CacheEntry>();
 let adsbLolBackoffUntil    = 0;
 let openSkyBackoffUntil    = 0;
 let airTrafficBackoffUntil = 0;
+let adsbFiBackoffUntil     = 0;
 let aviationStackBackoffUntil = 0;
 
 // AviationStack free plan: 100 req/month.
@@ -97,14 +93,13 @@ function bboxToCenterRadius(minLat: number, minLon: number, maxLat: number, maxL
 }
 
 /** Merge multiple source results, deduplicate by icao24, prefer richer data */
-function mergeAircraft(sources: (NormalizedAircraft[] | null)[]): { aircraft: NormalizedAircraft[]; sourceNames: string[] } {
+function mergeAircraft(results: SourceResult[]): { aircraft: NormalizedAircraft[]; sourceNames: string[] } {
   const map = new Map<string, NormalizedAircraft>();
   const sourceNames: string[] = [];
 
-  sources.forEach((list, idx) => {
-    if (!list || list.length === 0) return;
-    const names = ['adsb.lol', 'theairtraffic', 'aviationstack', 'opensky'];
-    sourceNames.push(names[idx] ?? `source${idx}`);
+  results.forEach(({ name, status, aircraft: list }) => {
+    if (status !== 'ok' || !list) return;
+    sourceNames.push(name);
     list.forEach(ac => {
       const key = ac.icao24.toLowerCase();
       const existing = map.get(key);
@@ -130,84 +125,82 @@ function mergeAircraft(sources: (NormalizedAircraft[] | null)[]): { aircraft: No
   return { aircraft: [...map.values()], sourceNames };
 }
 
-// ─── Source 1: ADSB.lol ────────────────────────────────────────────
-
-interface AdsbLolAircraft {
-  hex: string; flight?: string; r?: string; t?: string;
-  lat?: number; lon?: number; alt_baro?: number | string; alt_geom?: number;
-  gs?: number; track?: number; baro_rate?: number; squawk?: string; category?: string;
+function errorStatus(err: unknown): SourceStatus {
+  const name = (err as { name?: string })?.name;
+  return name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'error';
 }
 
-async function fetchFromAdsbLol(centerLat: number, centerLon: number, radiusNm: number): Promise<NormalizedAircraft[] | null> {
+// ─── Sources 1-3: readsb-format APIs (ADSB.lol, adsb.fi, Airplanes.live) ──
+
+async function fetchReadsb(
+  name: string,
+  url: string,
+  backoff: { get: () => number; set: (until: number) => void },
+  extraHeaders: Record<string, string> = {},
+): Promise<SourceResult> {
   const now = Date.now();
-  if (now < adsbLolBackoffUntil) return null;
+  if (now < backoff.get()) return { name, status: 'backoff', aircraft: null };
   try {
-    const url = `https://api.adsb.lol/v2/lat/${centerLat.toFixed(4)}/lon/${centerLon.toFixed(4)}/dist/${radiusNm}`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(8_000) });
-    if (response.status === 429) { adsbLolBackoffUntil = now + BACKOFF_TTL_MS; return null; }
-    if (!response.ok) return null;
-    const raw = await response.json() as { ac?: AdsbLolAircraft[] };
-    return (raw.ac ?? [])
-      .filter(a => a.lat != null && a.lon != null && a.alt_baro !== 'ground')
-      .map(a => ({
-        icao24: a.hex, callsign: (a.flight ?? '').trim() || a.hex, originCountry: '',
-        lat: a.lat!, lon: a.lon!,
-        baroAltitude: typeof a.alt_baro === 'number' ? a.alt_baro * 0.3048 : null,
-        geoAltitude:  a.alt_geom != null ? a.alt_geom * 0.3048 : null,
-        onGround: false, velocity: a.gs != null ? a.gs * 0.514444 : null,
-        trueTrack: a.track ?? null, verticalRate: a.baro_rate != null ? a.baro_rate * 0.00508 : null,
-        squawk: a.squawk ?? null, category: a.category ?? null, registration: a.r ?? null, aircraftType: a.t ?? null,
-      }));
-  } catch { return null; }
+    const response = await fetch(url, {
+      headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT, ...extraHeaders },
+      signal: AbortSignal.timeout(8_000),
+      cache: 'no-store',
+    });
+    if (response.status === 429) { backoff.set(now + BACKOFF_TTL_MS); return { name, status: 'http_429', aircraft: null }; }
+    if (!response.ok) return { name, status: `http_${response.status}`, aircraft: null };
+    const raw = await response.json() as { ac?: ReadsbAircraft[]; aircraft?: ReadsbAircraft[] };
+    return { name, status: 'ok', aircraft: normalizeReadsb(raw) };
+  } catch (err) {
+    console.warn(`[ADS-B] ${name} failed:`, err);
+    return { name, status: errorStatus(err), aircraft: null };
+  }
 }
 
-// ─── Source 2: Airplanes.live (better LatAm coverage than ADSB.lol) ──
+function fetchFromAdsbLol(lat: number, lon: number, nm: number) {
+  return fetchReadsb('adsb.lol',
+    `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${nm}`,
+    { get: () => adsbLolBackoffUntil, set: v => { adsbLolBackoffUntil = v; } });
+}
 
-async function fetchFromAirplanesLive(centerLat: number, centerLon: number, radiusNm: number): Promise<NormalizedAircraft[] | null> {
-  const now = Date.now();
-  if (now < airTrafficBackoffUntil) return null;
-  try {
-    const url = `https://api.airplanes.live/v2/point/${centerLat.toFixed(4)}/${centerLon.toFixed(4)}/${radiusNm}`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(8_000) });
-    if (response.status === 429) { airTrafficBackoffUntil = now + BACKOFF_TTL_MS; return null; }
-    if (!response.ok) return null;
-    const raw = await response.json() as { ac?: AdsbLolAircraft[] };
-    return (raw.ac ?? [])
-      .filter(a => a.lat != null && a.lon != null && a.alt_baro !== 'ground')
-      .map(a => ({
-        icao24: a.hex, callsign: (a.flight ?? '').trim() || a.hex, originCountry: '',
-        lat: a.lat!, lon: a.lon!,
-        baroAltitude: typeof a.alt_baro === 'number' ? a.alt_baro * 0.3048 : null,
-        geoAltitude: a.alt_geom != null ? a.alt_geom * 0.3048 : null,
-        onGround: false, velocity: a.gs != null ? a.gs * 0.514444 : null,
-        trueTrack: a.track ?? null, verticalRate: a.baro_rate != null ? a.baro_rate * 0.00508 : null,
-        squawk: a.squawk ?? null, category: a.category ?? null, registration: a.r ?? null, aircraftType: a.t ?? null,
-      }));
-  } catch { return null; }
+function fetchFromAdsbFi(lat: number, lon: number, nm: number) {
+  return fetchReadsb('adsb.fi',
+    `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${nm}`,
+    { get: () => adsbFiBackoffUntil, set: v => { adsbFiBackoffUntil = v; } });
+}
+
+async function fetchFromAirplanesLive(lat: number, lon: number, nm: number): Promise<SourceResult> {
+  // Airplanes.live now answers "Missing or invalid API key" without a key.
+  const key = process.env.AIRPLANES_LIVE_API_KEY;
+  if (!key) return { name: 'airplanes.live', status: 'skipped', aircraft: null };
+  return fetchReadsb('airplanes.live',
+    `https://api.airplanes.live/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${nm}`,
+    { get: () => airTrafficBackoffUntil, set: v => { airTrafficBackoffUntil = v; } },
+    { 'api-auth': key });
 }
 
 // ─── Source 3: AviationStack ───────────────────────────────────────
 
-async function fetchFromAviationStack(minLat: number, minLon: number, maxLat: number, maxLon: number): Promise<NormalizedAircraft[] | null> {
+async function fetchFromAviationStack(minLat: number, minLon: number, maxLat: number, maxLon: number): Promise<SourceResult> {
+  const name = 'aviationstack';
   const now = Date.now();
-  if (now < aviationStackBackoffUntil) return null;
+  if (now < aviationStackBackoffUntil) return { name, status: 'backoff', aircraft: null };
   const apiKey = process.env.AVIATIONSTACK_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) return { name, status: 'skipped', aircraft: null };
 
   // Return cached global data filtered to bbox — avoids burning quota on every map move
   if (aviationStackCache && (now - aviationStackCache.fetchedAt) < AVIATIONSTACK_CACHE_MS) {
-    return aviationStackCache.aircraft.filter(a =>
+    return { name, status: 'ok', aircraft: aviationStackCache.aircraft.filter(a =>
       a.lat >= minLat && a.lat <= maxLat && a.lon >= minLon && a.lon <= maxLon
-    );
+    ) };
   }
 
   try {
-    console.log('[ADS-B] AviationStack — making API call (cached 4h)');
+    console.log('[ADS-B] AviationStack — making API call (cached 2h)');
     // Free plan only supports HTTP and returns up to 100 global flights
     const url = `http://api.aviationstack.com/v1/flights?access_key=${apiKey}&limit=100&flight_status=active`;
     const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(10_000) });
-    if (response.status === 429) { aviationStackBackoffUntil = now + BACKOFF_TTL_MS; return null; }
-    if (!response.ok) { console.warn(`[ADS-B] AviationStack ${response.status}`); return null; }
+    if (response.status === 429) { aviationStackBackoffUntil = now + BACKOFF_TTL_MS; return { name, status: 'http_429', aircraft: null }; }
+    if (!response.ok) { console.warn(`[ADS-B] AviationStack ${response.status}`); return { name, status: `http_${response.status}`, aircraft: null }; }
 
     const raw = await response.json() as { data?: any[] };
     const flights = raw.data ?? [];
@@ -235,12 +228,12 @@ async function fetchFromAviationStack(minLat: number, minLon: number, maxLat: nu
     // Store globally with timestamp
     aviationStackCache = { aircraft: allAircraft, fetchedAt: now };
 
-    return allAircraft.filter(a =>
+    return { name, status: 'ok', aircraft: allAircraft.filter(a =>
       a.lat >= minLat && a.lat <= maxLat && a.lon >= minLon && a.lon <= maxLon
-    );
+    ) };
   } catch (err) {
     console.error('[ADS-B] AviationStack error:', err);
-    return null;
+    return { name, status: errorStatus(err), aircraft: null };
   }
 }
 
@@ -253,17 +246,18 @@ type OpenSkyState = [
   number | null, string | null, boolean, number, number,
 ];
 
-async function fetchFromOpenSky(minLat: number, minLon: number, maxLat: number, maxLon: number): Promise<NormalizedAircraft[] | null> {
+async function fetchFromOpenSky(minLat: number, minLon: number, maxLat: number, maxLon: number): Promise<SourceResult> {
+  const name = 'opensky';
   const now = Date.now();
-  if (now < openSkyBackoffUntil) return null;
+  if (now < openSkyBackoffUntil) return { name, status: 'backoff', aircraft: null };
   try {
     const url = `https://opensky-network.org/api/states/all?lamin=${minLat}&lomin=${minLon}&lamax=${maxLat}&lomax=${maxLon}`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(10_000) });
-    if (response.status === 429) { openSkyBackoffUntil = now + BACKOFF_TTL_MS; return null; }
-    if (!response.ok) return null;
+    const response = await fetch(url, { headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10_000), cache: 'no-store' });
+    if (response.status === 429) { openSkyBackoffUntil = now + BACKOFF_TTL_MS; return { name, status: 'http_429', aircraft: null }; }
+    if (!response.ok) return { name, status: `http_${response.status}`, aircraft: null };
     const raw = await response.json();
     const states: OpenSkyState[] = raw.states ?? [];
-    return states
+    const aircraft = states
       .filter(s => s[5] != null && s[6] != null && !s[8])
       .map(s => ({
         icao24: s[0], callsign: (s[1] ?? '').trim() || s[0], originCountry: s[2],
@@ -272,7 +266,10 @@ async function fetchFromOpenSky(minLat: number, minLon: number, maxLat: number, 
         velocity: s[9], trueTrack: s[10], verticalRate: s[11], squawk: s[14],
         category: s[17], registration: null, aircraftType: null,
       }));
-  } catch { return null; }
+    return { name, status: 'ok', aircraft };
+  } catch (err) {
+    return { name, status: errorStatus(err), aircraft: null };
+  }
 }
 
 // ─── Main Handler ──────────────────────────────────────────────────
@@ -308,25 +305,35 @@ export async function GET(req: NextRequest) {
   // AviationStack solo se consulta si el usuario está en LatAm (donde las otras fuentes son débiles)
   const inLatam = isLatam(minLat, minLon, maxLat, maxLon);
 
-  const [adsbLolResult, airplanesLiveResult, aviationStackResult, openSkyResult] = await Promise.all([
+  const results = await Promise.all([
     fetchFromAdsbLol(centerLat, centerLon, radiusNm),
+    fetchFromAdsbFi(centerLat, centerLon, radiusNm),
     fetchFromAirplanesLive(centerLat, centerLon, radiusNm),
-    inLatam ? fetchFromAviationStack(minLat, minLon, maxLat, maxLon) : Promise.resolve(null),
+    inLatam
+      ? fetchFromAviationStack(minLat, minLon, maxLat, maxLon)
+      : Promise.resolve<SourceResult>({ name: 'aviationstack', status: 'skipped', aircraft: null }),
     fetchFromOpenSky(minLat, minLon, maxLat, maxLon),
   ]);
+  const sources = Object.fromEntries(results.map(r => [r.name, r.status])) as Record<string, SourceStatus>;
 
   // ─── Merge results ───────────────────────────────────────────────
-  const { aircraft, sourceNames } = mergeAircraft([adsbLolResult, airplanesLiveResult, aviationStackResult, openSkyResult]);
+  // Keep only aircraft that are really inside the requested box: the
+  // radius-based sources return a circle that is larger than the box.
+  const merged = mergeAircraft(results);
+  const aircraft = merged.aircraft.filter(a =>
+    a.lat >= minLat - 0.5 && a.lat <= maxLat + 0.5 && a.lon >= minLon - 0.5 && a.lon <= maxLon + 0.5);
+  const { sourceNames } = merged;
 
-  if (aircraft.length === 0 && sourceNames.length === 0) {
+  if (sourceNames.length === 0) {
+    console.warn('[ADS-B] every source failed', sources);
     if (cached) {
-      return NextResponse.json({ ...cached.data, stale: true, rateLimited: true }, {
+      return NextResponse.json({ ...cached.data, stale: true, rateLimited: true, sources }, {
         headers: { 'X-Cache': 'STALE', 'Retry-After': '60' },
       });
     }
     return NextResponse.json({
       error: 'Todas las fuentes ADS-B no disponibles. Reintentando pronto.',
-      aircraft: [], count: 0, source: 'none', rateLimited: true,
+      aircraft: [], count: 0, source: 'none', rateLimited: true, sources,
     }, { status: 503 });
   }
 
@@ -337,6 +344,7 @@ export async function GET(req: NextRequest) {
     time: Math.floor(now / 1000),
     bbox: { minLat, minLon, maxLat, maxLon },
     source,
+    sources,
   };
 
   bboxCache.set(cacheKey, { data: payload, timestamp: now });
