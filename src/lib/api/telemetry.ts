@@ -36,34 +36,39 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
     }
 
     // 2. Fetch NOAA Kp Index and Forecast through our backend proxy to avoid CORS
-    let kp = 1.0;
+    // No invented fallback: when no source answers, Kp stays null and the
+    // UI says so.
+    let kp: number | null = null;
+    let kpTime: string | null = null;
+    let kpSource: string | null = null;
     let kpForecast: KpForecastHour[] = [];
     try {
-        const noaaReq = await fetchWithTimeout('/api/telemetry/kp', {}, 5000);
-        if (noaaReq.ok) {
-          const noaaData = await noaaReq.json();
-          const latestKp = noaaData?.[noaaData.length - 1]?.Kp;
-          if (latestKp !== undefined) kp = parseFloat(String(latestKp));
-        }
-
-        const noaaFcstReq = await fetchWithTimeout('/api/telemetry/kp-forecast', {}, 5000);
-        if (noaaFcstReq.ok) {
-          const noaaFcstData = await noaaFcstReq.json();
-          if (Array.isArray(noaaFcstData)) {
-            // Keep only the next 8 periods (24 hours)
-            const nowUTC = new Date().getTime();
-            kpForecast = noaaFcstData
-              .filter(d => new Date(d.time_tag + "Z").getTime() >= nowUTC - (3 * 3600 * 1000)) // Include current active window
-              .slice(0, 8)
-              .map(d => ({
-                time: new Date(d.time_tag + "Z").toISOString(),
-                kp: parseFloat(String(d.kp))
-              }));
+        const kpReq = await fetchWithTimeout('/api/telemetry/kp', {}, 8000);
+        if (kpReq.ok) {
+          const d = await kpReq.json() as { kp?: number | null; time?: string | null; source?: string | null };
+          if (typeof d.kp === 'number' && Number.isFinite(d.kp)) {
+            kp = d.kp;
+            kpTime = d.time ?? null;
+            kpSource = d.source ?? null;
           }
         }
     } catch {
-        console.warn("NOAA API fallback");
-        kp = 2.1;
+        console.warn("Kp unavailable");
+    }
+    try {
+        const fcstReq = await fetchWithTimeout('/api/telemetry/kp-forecast', {}, 8000);
+        if (fcstReq.ok) {
+          const d = await fcstReq.json() as { blocks?: KpForecastHour[] };
+          if (Array.isArray(d.blocks)) {
+            // Current 3-hour block plus the next 7 (24 hours).
+            const nowUTC = Date.now();
+            kpForecast = d.blocks
+              .filter(b => new Date(b.time).getTime() + 3 * 3600 * 1000 > nowUTC)
+              .slice(0, 8);
+          }
+        }
+    } catch {
+        console.warn("Kp forecast unavailable");
     }
 
     const currentMeteo = meteoData.current;
@@ -118,7 +123,7 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
     } else if (wind120m > DRONE_LIMITS.wind120mKmh) {
         status = 'CAUTION';
         message = `Vientos altos a 400 ft (${Math.round(wind120m)} km/h). Posible drift al ganar altitud — limitar a < 200 ft.`;
-    } else if (kp > DRONE_LIMITS.kpStorm) {
+    } else if (kp !== null && kp > DRONE_LIMITS.kpStorm) {
         status = 'CAUTION';
         message = "Tormenta geomagnética (Kp alto). Riesgo de pérdida de enlace GPS o fly-away — usar Mode ATTI.";
     } else if (sfcGusts > DRONE_LIMITS.gustsCautionKmh) {
@@ -127,6 +132,11 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
     } else if (visM < 3000) {
         status = 'CAUTION';
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
+    } else if (kp === null) {
+        // Weather is fine but we could not read the geomagnetic index:
+        // don't authorize without it.
+        status = 'CAUTION';
+        message = "No pudimos obtener el índice Kp (NOAA y GFZ sin respuesta). Verifica la actividad geomagnética antes de volar.";
     }
 
     // Solar Window Calculation — guard against missing daily payload.
@@ -198,6 +208,8 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
       maxGusts: sfcGusts.toFixed(1),
       satellites: sats, // Estimated by accuracy
       kpIndex: kp,
+      kpTime,
+      kpSource,
       visibility: (visM / 1000).toFixed(1), // in KM
       temperature: tempC,
       feelsLike: feelsC,

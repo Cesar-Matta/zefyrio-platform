@@ -51,7 +51,7 @@ export default function Home() {
   const [icaoLoading, setIcaoLoading] = useState(false);
   const [icaoError, setIcaoError] = useState('');
 
-  const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode } = useStore();
+  const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode } = useStore();
   const { isDark } = useTheme();
   const { t } = useTranslation();
 
@@ -82,12 +82,14 @@ export default function Home() {
             lastSource = source;
             setTelemetryData(data);
             setOfflineMode(false);
-          } else {
-            // fetchLiveTelemetry returned null (API error / malformed) — surface as offline
+          } else if (lastSource === 'none') {
+            // fetchLiveTelemetry returned null and we have no real data yet — surface as offline
             setOfflineMode(true);
           }
         } catch {
-          if (!cancelled) setOfflineMode(true);
+          // Only flag offline when nothing real is on screen yet; a failed GPS
+          // refresh must not mark valid IP-based data as offline.
+          if (!cancelled && lastSource === 'none') setOfflineMode(true);
         } finally {
           if (!cancelled) setLoadingTelemetry(false);
         }
@@ -185,9 +187,16 @@ export default function Home() {
       setCoords({ lat, lon });
       setLocationFailed(false);
       const data = await fetchLiveTelemetry(activeProfile, lat, lon, 5000);
-      if (data) setTelemetryData(data);
-      setOfflineMode(false);
+      if (data) {
+        setTelemetryData(data);
+        setOfflineMode(false);
+      } else {
+        throw new Error('no data');
+      }
     } catch {
+      // The previous place's weather must not stay on screen for the new
+      // place, so switch to the explicit "no live data" state.
+      setTelemetryData(getMockTelemetry('dron', 'No pude cargar el clima de este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
       setOfflineMode(true);
     }
     setLoadingTelemetry(false);
@@ -401,12 +410,27 @@ export default function Home() {
                   <NotamAlert lat={effectiveLat as number} lon={effectiveLon as number} />
                 )}
       
+                {/* Sample data is never shown as numbers: a pilot could read
+                    them as real conditions. */}
+                {telemetryData.isSample ? (
+                  <section className="rounded-xl border border-[var(--z-border)] z-card px-3 py-4 text-center shrink-0">
+                    <p className="text-[11px] font-bold" style={{ color: 'var(--z-text)' }}>
+                      Sin datos del clima todavía
+                    </p>
+                    <p className="text-[10px] mt-1" style={{ color: 'var(--z-muted)' }}>
+                      Viento, temperatura, visibilidad y techo aparecerán aquí cuando lleguen los datos reales.
+                    </p>
+                  </section>
+                ) : (
                 <section className="flex flex-col gap-4 shrink-0">
                   <TacticalTopBar 
                     satellites={telemetryData.satellites} 
                     kpIndex={telemetryData.kpIndex} 
+                    kpTime={telemetryData.kpTime}
+                    kpSource={telemetryData.kpSource}
                     surfaceWind={telemetryData.surfaceWind} 
                     maxGusts={telemetryData.maxGusts} 
+                    online={!isOfflineMode}
                   />
 
                   <WeatherCards temperature={telemetryData.temperature} feelsLike={telemetryData.feelsLike} rainChance={telemetryData.rainChance} clouds={telemetryData.clouds} />
@@ -415,6 +439,7 @@ export default function Home() {
                   
                   <FlightWindow sun={telemetryData.sun} />
                 </section>
+                )}
              </div>
           )}
 
@@ -447,7 +472,7 @@ export default function Home() {
               {/* UAV-Style Wind Forecast Table */}
               <WindForecastTable />
 
-              {telemetryData?.kpForecast && (
+              {telemetryData?.kpForecast && !telemetryData.isSample && (
                 <KpTimelineScrubber kpForecast={telemetryData.kpForecast} />
               )}
               {/* Hourly drone outlook — wind, UV, humidity, visibility */}

@@ -151,7 +151,7 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
     <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10 w-full">
       
       {/* WIND PROFILE & 7-DAY FORECAST */}
-      {telemetryData && telemetryData.verticalProfile && (
+      {telemetryData && telemetryData.verticalProfile && !telemetryData.isSample && (
         <VerticalWindProfile 
           verticalProfile={telemetryData.verticalProfile} 
         />

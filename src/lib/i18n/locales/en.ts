@@ -16,6 +16,7 @@ const en = {
 
   // Status
   status_go: 'GO — TAKEOFF AUTHORIZED',
+  status_nodata: 'NO LIVE DATA',
   status_caution: 'CAUTION — PROCEED WITH CARE',
   status_nogo: 'NO-GO — FLIGHT CANCELLED',
   status_analysis: 'Analysis',

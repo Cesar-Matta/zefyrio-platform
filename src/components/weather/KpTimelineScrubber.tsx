@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatKpBlock, KP_KIND_LABEL } from '@/lib/kpFormat';
 import { KpForecastHour } from "@/store/useStore";
 import { Activity } from "lucide-react";
 
@@ -31,11 +32,9 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
     statusText = 'Activo';
   }
 
-  // Format time
-  const date = new Date(currentData.time);
-  const isToday = date.getDate() === new Date().getDate();
-  const dayStr = isToday ? "Hoy" : date.toLocaleDateString('es-ES', { weekday: 'short' });
-  const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  // 3-hour block in local time, plus whether NOAA measured, estimated or forecast it
+  const blockStr = formatKpBlock(currentData.time);
+  const kindStr = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
 
   return (
     <div className="z-card w-full border border-[var(--z-border)] rounded-xl p-3 flex flex-col gap-2 shadow-sm theme-transition">
@@ -67,7 +66,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
       {/* Bottom Row: Time and Status */}
       <div className="flex justify-between items-center px-1">
         <span className="text-[9px] font-medium text-[var(--z-muted)] uppercase tracking-wide">
-          {dayStr} {timeStr}
+          {blockStr}{kindStr ? ` · ${kindStr}` : ''} · NOAA
         </span>
         <span className={`text-[9px] font-medium uppercase tracking-wider ${textColor}`}>
           {statusText}

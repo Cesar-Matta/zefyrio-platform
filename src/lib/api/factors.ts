@@ -95,9 +95,9 @@ export function computeFactors(data: TelemetryData): Factor[] {
     },
     {
       label: 'Índice Kp',
-      value: data.kpIndex.toFixed(1),
+      value: data.kpIndex === null ? 'Sin dato' : data.kpIndex.toFixed(1),
       threshold: `≤ ${T.kpBad}`,
-      tier: data.kpIndex > T.kpBad ? 'bad' : data.kpIndex > T.kpWarn ? 'warn' : 'good',
+      tier: data.kpIndex === null ? 'warn' : data.kpIndex > T.kpBad ? 'bad' : data.kpIndex > T.kpWarn ? 'warn' : 'good',
     },
   ];
 }
