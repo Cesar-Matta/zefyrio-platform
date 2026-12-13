@@ -92,14 +92,14 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#050505] flex items-center justify-center p-0 md:p-8 font-sans relative overflow-hidden">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[var(--z-surface)]/5 rounded-full blur-[120px] pointer-events-none" />
 
-      <main className="w-full max-w-[430px] h-[100dvh] md:h-auto bg-obsidian relative overflow-hidden md:rounded-[3rem] shadow-[0_0_50px_rgba(0,0,0,0.8)] flex flex-col items-center border-[10px] md:border-x-[12px] md:border-y-[24px] border-[#0a0a0a] z-10">
+      <main className="w-full max-w-[430px] h-[100dvh] md:h-auto bg-dark-bg relative overflow-hidden md:rounded-[3rem] shadow-[0_0_50px_rgba(0,0,0,0.8)] flex flex-col items-center border-[10px] md:border-x-[12px] md:border-y-[24px] border-[#0a0a0a] z-10">
         <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:24px_24px]" />
 
         <div className="w-full h-full px-8 py-12 flex flex-col relative z-10">
 
           {/* Logo */}
           <div className="flex flex-col items-center justify-center mt-12 mb-10">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-cyber-cyan/20 to-transparent border border-[var(--z-border)]/30 flex items-center justify-center mb-6 relative shadow-[0_0_30px_rgba(0,240,255,0.15)]">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-system-blue/20 to-transparent border border-[var(--z-border)]/30 flex items-center justify-center mb-6 relative shadow-[0_0_30px_rgba(0,240,255,0.15)]">
               <img src="/logo-dark.png" alt="Zefyrio Logo" className="w-12 h-12 relative z-10 object-contain" />
               <div className="absolute inset-0 rounded-full bg-[var(--z-surface)]/10 animate-ping duration-3000" />
             </div>
@@ -117,7 +117,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="tu@correo.com"
-                  className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-cyber-cyan/20 transition-all text-sm"
+                  className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-system-blue/20 transition-all text-sm"
                 />
                 <div className="relative">
                   <input
@@ -126,7 +126,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Contraseña"
-                    className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 pr-12 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-cyber-cyan/20 transition-all text-sm"
+                    className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 pr-12 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-system-blue/20 transition-all text-sm"
                   />
                   <button
                     type="button"
@@ -146,7 +146,7 @@ export default function LoginPage() {
                 <button
                   disabled={loading}
                   type="submit"
-                  className="w-full bg-white text-obsidian font-black rounded-xl py-3.5 tracking-tight flex items-center justify-center gap-2 hover:bg-gray-200 transition-colors disabled: text-sm"
+                  className="w-full bg-white text-dark-bg font-black rounded-xl py-3.5 tracking-tight flex items-center justify-center gap-2 hover:bg-gray-200 transition-colors disabled:opacity-50 text-sm"
                 >
                   {loading
                     ? <Loader2 className="w-4 h-4 animate-spin" />

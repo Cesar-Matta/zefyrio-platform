@@ -90,6 +90,7 @@ export interface TafData {
 export interface SigmetItem {
   airSigmetId: number;
   icaoId: string;
+  firName?: string;
   airSigmetType: string;
   hazard: string;
   severity: string;
