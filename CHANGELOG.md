@@ -55,6 +55,26 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
   - La bitácora guardada en el teléfono queda separada por usuario. Si dos personas usan el mismo teléfono, o el demo y una cuenta real, no ven los vuelos del otro.
   - Antes de publicar se comparó otra vez con la app en vivo: no se perdió ninguna función.
 
+### 14 de diciembre de 2026 · En copia de prueba (sin publicar)
+
+- **Bitácora para pilotos de drones** (necesita el cambio de la base de datos, ver abajo):
+  - **Iniciar vuelo / Terminar vuelo:** un cronómetro que sigue contando aunque se cierre la app. Al terminar se abre el formulario.
+  - **Registrar vuelo:** para anotar un vuelo que ya se hizo, con fecha y hora de inicio y fin.
+  - **Formulario:** lugar y coordenadas (del GPS, corregibles tocando el mapa), dron, piloto, función (piloto, observador, instructor, alumno), tipo de operación, altura máxima, baterías, permiso con autoridad y número, incidentes y notas.
+  - **Clima automático:** estado de vuelo, viento y ráfagas en nudos, Kp, visibilidad, temperatura, lluvia y el METAR más cercano. Solo se guarda si el vuelo terminó hace menos de 3 horas y a menos de 25 km de la lectura. Si no, el vuelo queda sin clima y lo dice; la app no pone el clima de otro momento.
+  - Cada vuelo se puede abrir, editar y borrar. El archivo CSV para Excel trae todas las columnas nuevas.
+  - Los registros de la versión anterior se conservan y se marcan como "Registro rápido": su "duración" era el tiempo con la app abierta, así que no suman horas.
+  - **Mapa de vuelos:** nueva sección "Mapa" en Bitácora, con un punto por vuelo en cualquier país. Al tocar un punto se abre ese vuelo.
+  - **Totales:** horas de vuelo, últimos 30 días, vuelos, lugares e incidentes; horas por piloto y por dron. Suma las horas anteriores que el piloto anote en su perfil.
+- **Mi perfil y Configuración** (ya no dicen "Pronto"; necesitan el cambio de la base de datos):
+  - **Foto del piloto**, que también aparece en el botón del avatar.
+  - **Datos personales:** nombre, fecha de nacimiento, teléfono, país y ciudad, documento de identidad (tipo y número), operador o empresa y horas anteriores.
+  - **Licencias y certificados:** licencia o certificado de piloto, certificado médico, seguro de responsabilidad civil, permiso de operador, documento de identidad y otros. Cada uno con autoridad, categoría o clase, número, fechas de expedición y vencimiento, fotos o PDF y notas.
+  - **Avisos de vencimiento** de documentos y registros de drones (15, 30, 60 o 90 días antes, a elegir).
+  - **Mis drones:** fabricante, modelo, nombre corto, número de serie, peso al despegue, matrícula o registro con vencimiento, fotos, notas y "retirado". Es la misma lista en el perfil y en la bitácora.
+  - **Configuración:** modo oscuro, idioma, altura en pies o metros, dron y operación habituales, y días de aviso.
+  - Todo es privado: cada piloto solo puede ver y cambiar sus propios datos y archivos.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -62,15 +82,23 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 - **Clave nueva de OpenAIP** para el espacio aéreo. La clave actual es rechazada. César la deja en espera por ahora.
 - **Clave de la FAA** para los NOTAM. Hace falta abrir una cuenta en la FAA.
 
+### Necesita el sí de César
+
+- **Cambio de la base de datos (Supabase)** para la bitácora de drones y el perfil: archivo `src/lib/supabase/migrations/0003_pilot_log.sql`. Crea las tablas del perfil, los documentos y los drones, agrega las columnas nuevas de cada vuelo y una carpeta privada para fotos y documentos. No borra nada. Hay que aplicarlo **antes** de publicar la bitácora nueva; si se publica sin él, los vuelos nuevos quedan guardados solo en el teléfono hasta que se aplique.
+
 ### Por revisar
 
-- **Ver el rediseño en un teléfono real.** Desde aquí solo se puede revisar la versión publicada.
+- **Ver la app publicada en un teléfono real.** Desde aquí solo se puede revisar en un navegador.
+- **Ver la bitácora y el perfil** en la copia de prueba antes de publicarlos, después del cambio de la base de datos.
 
 - **Aeródromos sin METAR:** no se pudo comprobar desde aquí con la fuente de aviationweather.gov.
 
 ### Propuestas para decidir
 
 - **Lista antes de volar:** batería, hélices, permiso y zona, guardada en la bitácora.
+- **Ruta exacta de cada vuelo:** importar el archivo de vuelo que exportan apps como Airdata o Litchi. Los registros propios de DJI vienen cifrados.
+- **Clima de vuelos pasados:** buscar el clima histórico de la fecha y el lugar cuando el vuelo se anota después.
+- **Capa "Mis vuelos" en el Mapa principal.**
 - **Mejores horas de hoy:** una franja por hora en verde, amarillo o rojo.
 - **Lugares guardados:** sitios de vuelo frecuentes para abrirlos con un toque.
 - **GNSS por constelación** (GPS, GLONASS, Galileo, BeiDou). Los datos reales solo se pueden leer en la app nativa de Android.

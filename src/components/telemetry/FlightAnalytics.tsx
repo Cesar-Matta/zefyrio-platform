@@ -12,6 +12,9 @@ import {
   fetchSessions,
   type FlightSessionRow,
 } from "@/lib/api/sessions";
+import { usePilotData } from "@/components/profile/usePilotData";
+import { droneLabel } from "@/lib/api/pilot";
+import { computeTotals, formatHours, type TotalsRow } from "@/lib/flightTotals";
 
 // ─── Sparkline ────────────────────────────────────────────────────
 function Sparkline({ values, color, height = 40, gradId }: { values: number[]; color: string; height?: number; gradId: string }) {
@@ -115,9 +118,38 @@ function StatCard({ label, value, sub, color }: { label: string; value: string; 
   );
 }
 
+function HoursList({ title, rows }: { title: string; rows: TotalsRow[] }) {
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r.seconds), 1);
+  return (
+    <div className="rounded-2xl p-4 flex flex-col gap-2.5"
+      style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+      <p className="text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>{title}</p>
+      {rows.map((r) => (
+        <div key={r.key} className="flex flex-col gap-1">
+          <div className="flex justify-between gap-2 text-[13px]">
+            <span className="truncate" style={{ color: 'var(--z-text)' }}>{r.label}</span>
+            <span className="shrink-0 tabular-nums" style={{ color: 'var(--z-muted)' }}>
+              {formatHours(r.seconds)} · {r.flights} {r.flights === 1 ? 'vuelo' : 'vuelos'}
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+            <div className="h-full rounded-full" style={{ width: `${(r.seconds / max) * 100}%`, background: 'var(--z-cyan)' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function FlightAnalytics() {
   const { t } = useTranslation();
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
+  const { drones, profile } = usePilotData();
+  const totals = useMemo(() => computeTotals(sessions, {
+    priorHours: profile?.prior_hours ?? 0,
+    droneNames: Object.fromEntries(drones.map((d) => [d.id, droneLabel(d)])),
+  }), [sessions, drones, profile?.prior_hours]);
 
   useEffect(() => {
     fetchSessions().then(({ rows }) => setSessions(rows));
@@ -144,7 +176,9 @@ export default function FlightAnalytics() {
     });
     const topProfile = Object.entries(profileCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
-    const last10 = [...sessions].slice(0, 10).reverse();
+    // Trends only from flights that saved their weather.
+    const withWx = sessions.filter(s => s.conditions && s.conditions.temp != null);
+    const last10 = [...withWx].slice(0, 10).reverse();
     // Saved wind is in km/h; shown in knots.
     const lastWind = parseFloat(last10[last10.length - 1]?.conditions.wind ?? '');
     const lastWindKt = Number.isFinite(lastWind) ? kt(lastWind) : null;
@@ -175,6 +209,48 @@ export default function FlightAnalytics() {
         </span>
       </div>
 
+      {/* Flight hours */}
+      <div className="rounded-2xl p-4 flex flex-col gap-3"
+        style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Horas de vuelo</p>
+            <p className="text-[26px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>
+              {formatHours(totals.seconds + totals.priorHours * 3600)}
+            </p>
+            {totals.priorHours > 0 && (
+              <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+                {formatHours(totals.seconds)} en la app + {totals.priorHours} h anteriores
+              </p>
+            )}
+          </div>
+          <div>
+            <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Últimos 30 días</p>
+            <p className="text-[26px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>{formatHours(totals.last30Seconds)}</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: 'Vuelos', value: totals.flights },
+            { label: 'Lugares', value: totals.places },
+            { label: 'Incidentes', value: totals.incidents },
+          ].map((x) => (
+            <div key={x.label} className="rounded-xl p-2 text-center" style={{ background: 'var(--z-surface)' }}>
+              <span className="text-[11px] block" style={{ color: 'var(--z-muted)' }}>{x.label}</span>
+              <span className="text-[17px] font-semibold" style={{ color: 'var(--z-text)' }}>{x.value}</span>
+            </div>
+          ))}
+        </div>
+        {totals.quickRecords > 0 && (
+          <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+            {totals.quickRecords} {totals.quickRecords === 1 ? 'registro rápido' : 'registros rápidos'} de la versión anterior no suman horas porque no tienen hora de fin.
+          </p>
+        )}
+      </div>
+
+      <HoursList title="Horas por piloto" rows={totals.byPilot} />
+      <HoursList title="Horas por dron" rows={totals.byDrone} />
+
       {/* Status Overview Row */}
       <div className="rounded-2xl p-4 flex items-center gap-4"
         style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
@@ -183,9 +259,9 @@ export default function FlightAnalytics() {
           <span className="text-[9px] tracking-tight font-bold"
             style={{ color: 'var(--z-muted)' }}>{t('analytics_status_breakdown')}</span>
           {[
-            { label: 'GO', count: stats.go, color: 'var(--color-system-green)' },
-            { label: 'CAUTION', count: stats.caution, color: 'var(--color-system-orange)' },
-            { label: 'NO-GO', count: stats.nogo, color: 'var(--color-system-red)' },
+            { label: 'Se podía volar', count: stats.go, color: 'var(--color-system-green)' },
+            { label: 'Precaución', count: stats.caution, color: 'var(--color-system-orange)' },
+            { label: 'No volar', count: stats.nogo, color: 'var(--color-system-red)' },
           ].map(s => (
             <div key={s.label} className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full flex-shrink-0"

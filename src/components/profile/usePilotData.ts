@@ -1,0 +1,86 @@
+"use client";
+// Loads the pilot's profile, documents and drones once and shares the same
+// lists with the profile screen and the flight log, so a drone added in one
+// place shows up in the other without being entered twice.
+
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import {
+  loadDrones, loadProfile, loadDocuments,
+  cachedDrones, cachedProfile, cachedDocuments,
+  type Drone, type PilotDocument, type PilotProfile, type DataState,
+} from '@/lib/api/pilot';
+import { createClient } from '@/lib/supabase/client';
+
+interface PilotSnapshot {
+  drones: Drone[];
+  profile: PilotProfile | null;
+  documents: PilotDocument[];
+  state: DataState | 'loading';
+  userId: string | null;
+}
+
+let snap: PilotSnapshot = { drones: [], profile: null, documents: [], state: 'loading', userId: null };
+let primed = false;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+function set(next: Partial<PilotSnapshot>) {
+  snap = { ...snap, ...next };
+  emit();
+}
+
+let inflight: Promise<void> | null = null;
+export function reloadPilotData(): Promise<void> {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    const [d, p, docs] = await Promise.all([loadDrones(), loadProfile(), loadDocuments()]);
+    // The worst state wins, so a missing table isn't hidden by one that works.
+    const order: DataState[] = ['needs-setup', 'signed-out', 'error', 'offline', 'live'];
+    const state = order.find((s) => [d.state, p.state, docs.state].includes(s)) ?? 'live';
+    set({ drones: d.data, profile: p.data, documents: docs.data, state, userId: d.userId ?? p.userId });
+  })().finally(() => { inflight = null; });
+  return inflight;
+}
+
+/** Update one list right away after a save, without waiting for a reload. */
+export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'profile' | 'documents'>>) {
+  set(next);
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  if (!primed && typeof window !== 'undefined') {
+    primed = true;
+    snap = { ...snap, drones: cachedDrones(), profile: cachedProfile(), documents: cachedDocuments() };
+    reloadPilotData();
+    createClient().auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') reloadPilotData();
+    });
+  }
+  return () => { listeners.delete(cb); };
+}
+
+const getSnapshot = () => snap;
+const serverSnapshot: PilotSnapshot = { drones: [], profile: null, documents: [], state: 'loading', userId: null };
+
+export function usePilotData() {
+  const data = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
+  const reload = useCallback(() => reloadPilotData(), []);
+  useEffect(() => {
+    const onOnline = () => reloadPilotData();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+  return { ...data, reload };
+}
+
+/** One line telling the pilot why saving won't work, or null when it does. */
+export function stateMessage(state: DataState | 'loading'): string | null {
+  switch (state) {
+    case 'needs-setup': return 'Falta activar esta parte en la base de datos. Hasta entonces no se guarda nada aquí.';
+    case 'signed-out': return 'Inicia sesión para guardar tu perfil y tus drones.';
+    case 'offline': return 'Sin conexión. Ves lo último guardado en este equipo; los cambios se guardan cuando vuelva la conexión.';
+    case 'error': return 'La base de datos respondió con un error. Ves lo último guardado en este equipo.';
+    default: return null;
+  }
+}

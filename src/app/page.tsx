@@ -13,6 +13,7 @@ import FlightHome from "@/components/vuelo/FlightHome";
 import KpTimelineScrubber from "@/components/weather/KpTimelineScrubber";
 import FlightLog from "@/components/telemetry/FlightLog";
 import FlightAnalytics from "@/components/telemetry/FlightAnalytics";
+import FlightsMapView from "@/components/log/FlightsMapView";
 import BottomNav, { type TabId } from "@/components/navigation/BottomNav";
 import WindyView from "@/components/weather/WindyView";
 import ForecastBar8Day from "@/components/weather/ForecastBar8Day";
@@ -33,7 +34,8 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabId>('vuelo');
   const [climaView, setClimaView] = useState<'horas' | 'dias' | 'viento'>('horas');
-  const [logView, setLogView] = useState<'vuelos' | 'stats'>('vuelos');
+  const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
+  const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
@@ -456,13 +458,20 @@ export default function Home() {
                 <Segmented
                   options={[
                     { id: 'vuelos', label: 'Vuelos' },
-                    { id: 'stats', label: 'Estadísticas' },
+                    { id: 'mapa', label: 'Mapa' },
+                    { id: 'stats', label: 'Totales' },
                   ]}
                   value={logView}
                   onChange={setLogView}
                 />
                 <div key={logView} className="flex flex-col gap-4 animate-in fade-in duration-300">
-                  {logView === 'vuelos' ? <FlightLog /> : <FlightAnalytics />}
+                  {logView === 'vuelos' && (
+                    <FlightLog focusId={focusFlightId} onFocusDone={() => setFocusFlightId(null)} />
+                  )}
+                  {logView === 'mapa' && (
+                    <FlightsMapView onOpenFlight={(id) => { setFocusFlightId(id); setLogView('vuelos'); }} />
+                  )}
+                  {logView === 'stats' && <FlightAnalytics />}
                 </div>
               </>
             )}

@@ -10,7 +10,8 @@ export interface FlightSessionRow {
   ended_at: string | null;
   duration_seconds: number;
   profile: string;
-  status: FlightStatus;
+  /** null for a flight entered after the fact: it had no reading of its own. */
+  status: FlightStatus | null;
   latitude: number | null;
   longitude: number | null;
   conditions: {
@@ -22,11 +23,30 @@ export interface FlightSessionRow {
     clouds?: number;
     kp?: number;
     visibility?: string;
+    weatherSource?: string;
+    metarStation?: string;   // ICAO of the nearest METAR at save time
+    metarRaw?: string;
+    metarKm?: number;
   };
   notes: string | null;
   created_at: string;
+  // Drone pilot log fields (migration 0003). Older rows don't have them.
+  drone_id?: string | null;
+  drone_label?: string | null;
+  place_name?: string | null;
+  pilot_name?: string | null;
+  crew_role?: string | null;
+  operation_type?: string | null;
+  max_altitude_ft?: number | null;
+  batteries_used?: number | null;
+  permit_number?: string | null;
+  permit_authority?: string | null;
+  incidents?: string | null;
+  /** false when the weather was not saved because the flight was entered later. */
+  weather_attached?: boolean;
   _local?: boolean;       // marker: this row only exists in localStorage
   _pending?: boolean;     // marker: tried to sync but failed
+  _editPending?: boolean; // marker: an edit that didn't reach the cloud yet
 }
 
 // The device copy is kept per signed-in pilot, so two people who share a phone
@@ -112,6 +132,7 @@ export type SyncState = 'live' | 'signed-out' | 'offline' | 'error';
 // Fields a pending row needs to be sent again.
 function toInput(r: FlightSessionRow): NewSessionInput {
   return {
+    id: r.id,
     status: r.status,
     profile: r.profile,
     duration_seconds: r.duration_seconds,
@@ -121,7 +142,21 @@ function toInput(r: FlightSessionRow): NewSessionInput {
     started_at: r.started_at,
     ended_at: r.ended_at ?? undefined,
     notes: r.notes ?? undefined,
+    ...pickDetails(r),
   };
+}
+
+export const DETAIL_KEYS = [
+  'drone_id', 'drone_label', 'place_name', 'pilot_name', 'crew_role', 'operation_type',
+  'max_altitude_ft', 'batteries_used', 'permit_number', 'permit_authority', 'incidents',
+  'weather_attached',
+] as const;
+export type FlightDetails = Partial<Pick<FlightSessionRow, typeof DETAIL_KEYS[number]>>;
+
+function pickDetails(r: FlightDetails): FlightDetails {
+  const out: Record<string, unknown> = {};
+  for (const k of DETAIL_KEYS) if (r[k] !== undefined) out[k] = r[k];
+  return out as FlightDetails;
 }
 
 // Try once to upload rows that were saved while offline. Returns the rows
@@ -169,15 +204,35 @@ export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state
   // The cloud list is the truth. Only rows that never reached the server are
   // kept from this device, and we try to upload them now.
   const serverRows = data.sessions ?? [];
-  const pending = readLocal().filter(r => r._pending);
+  const local = readLocal();
+  const pending = local.filter(r => r._pending);
   const { synced, still } = pending.length ? await retryPending(pending) : { synced: [], still: [] };
-  const merged = [...still, ...synced, ...serverRows];
+  // Edits made offline: send them again; if they still fail, show the edited copy.
+  const edited = local.filter(r => r._editPending && !r._pending);
+  const editedNow = new Map<string, FlightSessionRow>();
+  for (const row of edited) {
+    try {
+      const res = await fetch(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(toInput(row)),
+      });
+      const d = res.ok ? await res.json() : null;
+      editedNow.set(row.id, d?.session ? (d.session as FlightSessionRow) : row);
+    } catch {
+      editedNow.set(row.id, row);
+    }
+  }
+  const fromServer = serverRows.map(r => editedNow.get(r.id) ?? r);
+  const merged = [...still, ...synced, ...fromServer];
   writeLocal(merged);
   return { rows: merged, state: 'live' };
 }
 
-export interface NewSessionInput {
-  status: FlightStatus;
+export interface NewSessionInput extends FlightDetails {
+  /** Sent so a row saved on the device keeps the same id once it reaches the cloud. */
+  id?: string;
+  status: FlightStatus | null;
   profile: string;
   duration_seconds: number;
   latitude: number | null;
@@ -190,8 +245,10 @@ export interface NewSessionInput {
 
 export async function createSession(input: NewSessionInput): Promise<FlightSessionRow> {
   await ensureUid();
+  const id = input.id ?? crypto.randomUUID();
   const optimistic: FlightSessionRow = {
-    id: crypto.randomUUID(),
+    ...pickDetails(input),
+    id,
     user_id: 'pending',
     started_at: input.started_at ?? new Date().toISOString(),
     ended_at: input.ended_at ?? null,
@@ -211,7 +268,7 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
     const res = await fetch('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, id }),
     });
 
     if (!res.ok) throw new Error(`status ${res.status}`);
@@ -221,8 +278,36 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
     writeLocal([final, ...readLocal().filter(r => r.id !== final.id)]);
     return final;
   } catch {
-    writeLocal([optimistic, ...readLocal()]);
+    writeLocal([optimistic, ...readLocal().filter(r => r.id !== id)]);
     return optimistic;
+  }
+}
+
+/** Change a saved flight. Offline, the change waits on this device. */
+export async function updateSession(row: FlightSessionRow, changes: NewSessionInput): Promise<FlightSessionRow> {
+  const merged: FlightSessionRow = { ...row, ...changes, ended_at: changes.ended_at ?? row.ended_at, notes: changes.notes ?? null };
+  if (row._pending) {
+    // Never reached the cloud: it goes up as a new row on the next sync.
+    const local = { ...merged, _pending: true, _local: true };
+    writeLocal([local, ...readLocal().filter(r => r.id !== row.id)]);
+    return local;
+  }
+  try {
+    const res = await fetch(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const data = await res.json();
+    const server = { ...(data.session as FlightSessionRow), _local: data.source !== 'live' };
+    writeLocal([server, ...readLocal().filter(r => r.id !== row.id)]);
+    return server;
+  } catch {
+    // Keep the edit on screen and on this device; say it isn't uploaded.
+    const local = { ...merged, _editPending: true };
+    writeLocal([local, ...readLocal().filter(r => r.id !== row.id)]);
+    return local;
   }
 }
 

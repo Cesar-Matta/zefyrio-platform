@@ -1,0 +1,74 @@
+// Rules for the flight form that don't need React, so they can be tested.
+
+/** Attach the weather on screen to a flight only when it is that flight's weather. */
+export const WEATHER_MAX_AGE_H = 3;
+export const WEATHER_MAX_KM = 25;
+
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+/**
+ * Whether the current reading belongs to this flight: it ended in the last few
+ * hours and near the place the reading is for. Otherwise the log keeps no
+ * weather rather than someone else's weather.
+ */
+export function weatherFits(args: {
+  endIso: string; flightLat: number | null; flightLon: number | null;
+  readingLat: number | null; readingLon: number | null; isSample: boolean; now?: Date;
+}): { ok: boolean; reason?: 'sample' | 'old' | 'far' | 'future' } {
+  if (args.isSample) return { ok: false, reason: 'sample' };
+  const now = (args.now ?? new Date()).getTime();
+  const end = Date.parse(args.endIso);
+  if (!Number.isFinite(end)) return { ok: false, reason: 'old' };
+  if (end - now > 15 * 60000) return { ok: false, reason: 'future' };
+  if (now - end > WEATHER_MAX_AGE_H * 3600000) return { ok: false, reason: 'old' };
+  if (args.flightLat != null && args.flightLon != null && args.readingLat != null && args.readingLon != null) {
+    if (haversineKm(args.flightLat, args.flightLon, args.readingLat, args.readingLon) > WEATHER_MAX_KM) return { ok: false, reason: 'far' };
+  }
+  return { ok: true };
+}
+
+/** <input type="datetime-local"> value for a Date, in the device's time zone. */
+export function toLocalInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromLocalInput(v: string): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export const FT_PER_M = 3.28084;
+export const toFt = (v: number, unit: 'ft' | 'm') => Math.round(unit === 'm' ? v * FT_PER_M : v);
+export const fromFt = (ft: number, unit: 'ft' | 'm') => Math.round(unit === 'm' ? ft / FT_PER_M : ft);
+
+export const OPERATION_TYPES = [
+  { value: 'recreativo', label: 'Recreativo' },
+  { value: 'foto_video', label: 'Foto o video' },
+  { value: 'inspeccion', label: 'Inspección' },
+  { value: 'mapeo', label: 'Mapeo o topografía' },
+  { value: 'agricola', label: 'Agrícola' },
+  { value: 'entrenamiento', label: 'Entrenamiento o instrucción' },
+  { value: 'busqueda', label: 'Búsqueda y rescate' },
+  { value: 'otro', label: 'Otro' },
+] as const;
+
+export const CREW_ROLES = [
+  { value: 'piloto', label: 'Piloto al mando' },
+  { value: 'observador', label: 'Observador' },
+  { value: 'instructor', label: 'Instructor' },
+  { value: 'alumno', label: 'Alumno' },
+] as const;
+
+export const AUTHORITIES = ['Aerocivil (Colombia)', 'AHAC (Honduras)', 'FAA (Estados Unidos)', 'Otra autoridad'] as const;
+
+export function labelOf(list: readonly { value: string; label: string }[], v: string | null | undefined): string {
+  return list.find((x) => x.value === v)?.label ?? (v || '');
+}
