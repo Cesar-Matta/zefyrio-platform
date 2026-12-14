@@ -2,12 +2,13 @@
 // goes into the GO/CAUTION/NO-GO decision. Mirrors UAV Forecast's table.
 
 import type { TelemetryData } from '@/store/useStore';
+import { kt } from '@/lib/units';
 
 export type FactorTier = 'good' | 'warn' | 'bad' | 'info';
 
 export interface Factor {
   label: string;        // "Ráfagas"
-  value: string;        // "18 km/h"
+  value: string;        // "10 kt"
   threshold: string;    // "≤ 30" or "—" for informational
   tier: FactorTier;     // good = green, warn = amber, bad = red, info = neutral
 }
@@ -25,7 +26,17 @@ const T = {
   kpWarn: 3,
 };
 
-const SIN = 'Sin dato';
+// Shown only when no source, saved reading or calculation gives the value;
+// the panel's message then says what to check on site.
+const SIN = '—';
+
+// "METAR MHTG a 12 km, hace 20 min" -> "METAR MHTG"; "estimado con ..." -> "estimado".
+function short(label: string): string {
+  if (label.startsWith('METAR ')) return label.split(' a ')[0];
+  if (label.startsWith('estimado')) return 'estimado';
+  const m = label.match(/hace .+$/);
+  return m ? m[0] : label;
+}
 
 export function computeFactors(data: TelemetryData): Factor[] {
   const num = (v: string | null | undefined): number | null => {
@@ -39,35 +50,38 @@ export function computeFactors(data: TelemetryData): Factor[] {
   const visKm   = num(data.visibility);
   const rain    = data.precipMm;
 
-  // A value no source gave is never "good": it shows as "Sin dato" in amber.
+  // A value no source gave is never "good": it shows in amber. Values from
+  // another source, an older reading or a calculation carry a short note.
+  const notes = data.fieldNotes ?? {};
+  const withNote = (v: string, k: keyof typeof notes) => (notes[k] ? `${v} · ${short(notes[k]!)}` : v);
   return [
     {
       label: 'Ráfagas',
-      value: gusts === null ? SIN : `${gusts.toFixed(0)} km/h`,
-      threshold: `≤ ${T.gustsBad}`,
+      value: gusts === null ? SIN : withNote(`${kt(gusts)} kt`, 'gust'),
+      threshold: `≤ ${kt(T.gustsBad)} kt`,
       tier: gusts === null ? 'warn' : gusts > T.gustsBad ? 'bad' : gusts > T.gustsWarn ? 'warn' : 'good',
     },
     {
       label: 'Viento sup.',
-      value: sfcWind === null ? SIN : `${sfcWind.toFixed(0)} km/h`,
+      value: sfcWind === null ? SIN : `${kt(sfcWind)} kt`,
       threshold: '—',
       tier: 'info',
     },
     {
       label: 'Viento 400 ft',
-      value: wind400 === null ? SIN : `${wind400} km/h`,
-      threshold: `≤ ${T.wind400Bad}`,
+      value: wind400 === null ? SIN : withNote(`${kt(wind400)} kt`, 'wind120'),
+      threshold: `≤ ${kt(T.wind400Bad)} kt`,
       tier: wind400 === null ? 'warn' : wind400 > T.wind400Bad ? 'bad' : wind400 > T.wind400Warn ? 'warn' : 'good',
     },
     {
       label: 'Lluvia',
-      value: rain === null ? SIN : `${rain.toFixed(1)} mm/h`,
+      value: rain === null ? (data.fieldNotes?.precip ? 'Lluvia reportada' : SIN) : withNote(`${rain.toFixed(1)} mm/h`, 'precip'),
       threshold: '0 mm',
       tier: rain === null ? 'warn' : rain > 0 ? 'bad' : 'good',
     },
     {
       label: 'Visibilidad',
-      value: visKm === null ? SIN : `${visKm} km`,
+      value: visKm === null ? SIN : withNote(`${visKm} km`, 'vis'),
       threshold: `≥ ${T.visKmGood}`,
       tier: visKm === null ? 'warn' : visKm >= T.visKmGood ? 'good' : 'warn',
     },

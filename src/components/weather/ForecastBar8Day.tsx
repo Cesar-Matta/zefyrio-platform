@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Cloud, CloudSun, Sun, CloudRain, CloudDrizzle, CloudFog, CloudSnow, CloudLightning, HelpCircle, RefreshCw } from 'lucide-react';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 import { openMeteoDailyUrl, parseOpenMeteoDaily, type DailyResult, type SkyKind } from '@/lib/weather/daily';
+import { kt } from '@/lib/units';
 
 const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }> = {
   clear:   { Icon: Sun,            color: 'var(--color-system-orange)', label: 'Despejado' },
@@ -15,11 +16,43 @@ const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }>
   storm:   { Icon: CloudLightning, color: '#a855f7',                    label: 'Tormenta eléctrica' },
 };
 
-// Same gust limits as the GO/NO-GO engine (km/h).
+// Same gust limits as the GO/NO-GO engine (kept in km/h; shown in knots).
 const gustColor = (g: number) => (g > 30 ? 'var(--color-system-red)' : g > 22 ? 'var(--color-system-orange)' : 'var(--z-muted)');
 
-// Browser first (fast, no server cost); the server route has the backup source.
-async function loadDaily(lat: number, lon: number): Promise<DailyResult | null> {
+// Last good 8-day forecast on this device, used (with its age) when no
+// source answers. Up to 12 hours old and ~15 km away; past days are dropped.
+const KEY = 'zefyrio:lastDaily:v1';
+type Loaded = DailyResult & { savedAgeMin: number | null };
+
+function saveDaily(lat: number, lon: number, res: DailyResult) {
+  try { localStorage.setItem(KEY, JSON.stringify({ lat, lon, at: Date.now(), res })); } catch { /* storage blocked */ }
+}
+function savedDaily(lat: number, lon: number): Loaded | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { lat: number; lon: number; at: number; res: DailyResult } | null;
+    if (!s?.res?.days?.length) return null;
+    const ageMin = Math.round((Date.now() - s.at) / 60000);
+    if (ageMin > 12 * 60 || Math.abs(s.lat - lat) > 0.14 || Math.abs(s.lon - lon) > 0.14) return null;
+    const today = new Date().toISOString().slice(0, 10);
+    const days = s.res.days.filter(d => d.date >= today);
+    return days.length ? { source: s.res.source, days, savedAgeMin: ageMin } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Browser first (fast, no server cost); the server route has the backup
+// source; then the last saved forecast.
+async function loadDaily(lat: number, lon: number): Promise<Loaded | null> {
+  const live = await loadLive(lat, lon);
+  if (live) {
+    saveDaily(lat, lon, live);
+    return { ...live, savedAgeMin: null };
+  }
+  return savedDaily(lat, lon);
+}
+
+async function loadLive(lat: number, lon: number): Promise<DailyResult | null> {
   try {
     const r = await fetchWithTimeout(openMeteoDailyUrl(lat, lon), {}, 6000);
     if (r.ok) {
@@ -38,7 +71,7 @@ async function loadDaily(lat: number, lon: number): Promise<DailyResult | null> 
 }
 
 export default function ForecastBar8Day({ lat, lon, locationName }: { lat: number, lon: number, locationName?: string }) {
-  const [result, setResult] = useState<DailyResult | null>(null);
+  const [result, setResult] = useState<Loaded | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -102,7 +135,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                 <span className="text-[9px] font-bold tracking-tighter capitalize text-[var(--z-text)]">
                   {i === 0 ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short', timeZone: 'UTC' })}
                 </span>
-                <span title={icon?.label ?? 'Sin dato del cielo'} className="py-0.5 flex items-center justify-center">
+                <span title={icon?.label ?? 'Cielo no indicado por la fuente'} className="py-0.5 flex items-center justify-center">
                   <Icon className="w-5 h-5" style={{ color: icon?.color ?? 'var(--z-muted)' }} />
                 </span>
                 <div className="flex flex-col items-center leading-tight">
@@ -111,10 +144,10 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                 </div>
                 <span
                   className="text-[8px] font-data"
-                  title="Ráfaga máxima del día (km/h)"
+                  title="Ráfaga máxima del día (nudos)"
                   style={{ color: day.gustMaxKmh === null ? 'var(--z-muted)' : gustColor(day.gustMaxKmh) }}
                 >
-                  {day.gustMaxKmh === null ? '—' : Math.round(day.gustMaxKmh)}
+                  {day.gustMaxKmh === null ? '—' : kt(day.gustMaxKmh)}
                 </span>
               </div>
             );
@@ -124,7 +157,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
       {result && (
         <p className="text-[8px] px-1" style={{ color: 'var(--z-muted)' }}>
-          Última fila: ráfaga máxima del día en km/h · Fuente: {result.source}
+          Última fila: ráfaga máxima del día en nudos · Fuente: {result.source}{result.savedAgeMin !== null && ` · guardado hace ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)`}
           {result.source === 'MET Norway' ? ' (días según la hora solar del lugar)' : ''}
         </p>
       )}

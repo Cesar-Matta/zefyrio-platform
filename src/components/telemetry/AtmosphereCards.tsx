@@ -15,10 +15,10 @@ export default function AtmosphereCards({ visibility, cloudBase }: AtmosphereCar
   const visNum = visibility === null ? null : parseFloat(visibility);
   const visKnown = visNum !== null && Number.isFinite(visNum);
   const visColor = !visKnown ? noData : visNum >= 10 ? 'var(--color-system-green)' : visNum >= 5 ? '#facc15' : 'var(--color-system-red)';
-  const visLabel = !visKnown ? 'SIN DATO' : visNum >= 10 ? 'ÓPTIMA' : visNum >= 5 ? 'BUENA' : visNum >= 2 ? 'REDUCIDA' : 'MALA';
+  const visLabel = !visKnown ? 'REVISAR' : visNum >= 10 ? 'ÓPTIMA' : visNum >= 5 ? 'BUENA' : visNum >= 2 ? 'REDUCIDA' : 'MALA';
 
   const cloudColor = cloudBase === null ? noData : cloudBase >= 1500 ? 'var(--color-system-green)' : cloudBase >= 500 ? '#facc15' : 'var(--color-system-red)';
-  const cloudLabel = cloudBase === null ? 'SIN DATO' : cloudBase >= 1500 ? 'ALTA' : cloudBase >= 500 ? 'MEDIA' : 'BAJA';
+  const cloudLabel = cloudBase === null ? 'REVISAR' : cloudBase >= 1500 ? 'ALTA' : cloudBase >= 500 ? 'MEDIA' : 'BAJA';
 
   return (
     <div className="grid grid-cols-2 gap-2 w-full">

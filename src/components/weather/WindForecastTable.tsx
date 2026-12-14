@@ -3,6 +3,7 @@ import React from "react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { useStore } from "@/store/useStore";
 import { Navigation } from "lucide-react";
+import { kt } from '@/lib/units';
 
 const STATE_CONFIG = {
   critical: { color: 'var(--color-system-red)' },
@@ -33,7 +34,7 @@ export default function WindForecastTable() {
       {/* Header */}
       <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--z-border)' }}>
         <h3 className="text-sm font-medium tracking-tight" style={{ color: 'var(--z-text)' }}>Pronóstico de Viento</h3>
-        <p className="text-[9px] font-bold uppercase tracking-widest mt-0.5" style={{ color: 'var(--z-muted)' }}>Superficie vs 400 ft · km/h</p>
+        <p className="text-[9px] font-bold uppercase tracking-widest mt-0.5" style={{ color: 'var(--z-muted)' }}>{telemetryData.aloftEstimated ? 'Superficie vs 400 ft (estimado) · nudos' : 'Superficie vs 400 ft · nudos'}</p>
       </div>
       
       {/* Scrollable Table Container */}
@@ -83,7 +84,7 @@ export default function WindForecastTable() {
               return (
                 <div key={i} className="w-8 shrink-0 py-0.5 flex items-center justify-center">
                   <span className="text-[11px] font-semibold font-data" style={{ color: cfg.color }}>
-                    {Math.round(h.speed10m)}
+                    {kt(h.speed10m)}
                   </span>
                 </div>
               );
@@ -100,7 +101,7 @@ export default function WindForecastTable() {
               return (
                 <div key={i} className="w-8 shrink-0 py-0.5 flex items-center justify-center">
                   <span className="text-[11px] font-semibold font-data" style={{ color: cfg.color }}>
-                    {h.gusts === null ? '—' : Math.round(h.gusts)}
+                    {h.gusts === null ? '—' : kt(h.gusts)}
                   </span>
                 </div>
               );
@@ -117,7 +118,7 @@ export default function WindForecastTable() {
               return (
                 <div key={i} className="w-8 shrink-0 py-0.5 flex items-center justify-center">
                   <span className="text-[11px] font-semibold font-data" style={{ color: cfg.color }}>
-                    {h.speed120m === null ? '—' : Math.round(h.speed120m)}
+                    {h.speed120m === null ? '—' : kt(h.speed120m)}
                   </span>
                 </div>
               );

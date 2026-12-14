@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldAlert, ShieldCheck, Shield, Navigation, Satellite, Wind } from 'lucide-react';
 import { SurfaceWind } from '@/store/useStore';
 import { formatKpBlock } from '@/lib/kpFormat';
+import { kt } from '@/lib/units';
 
 interface TacticalTopBarProps {
   // GPS accuracy in meters; null when the location is not from a GPS fix.
@@ -21,7 +22,7 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
   let kpColor = 'text-green-500';
   let KpIcon = ShieldCheck;
   if (kpIndex === null) {
-    kpStatus = 'SIN DATO';
+    kpStatus = 'REVISAR';
     kpColor = 'text-[var(--color-system-orange)]';
     KpIcon = Shield;
   } else if (kpIndex > 4) {
@@ -34,7 +35,7 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
     KpIcon = Shield;
   }
 
-  // Wind and gusts are in km/h. Colors follow the same limits as the
+  // Wind and gusts arrive in km/h and are shown in knots. Colors follow the same limits as the
   // GO/NO-GO engine (telemetry.ts DRONE_LIMITS): gusts 22 caution, 30 abort.
   const windSpeed = parseFloat(surfaceWind.speedStr || '0');
   let windColor = 'text-green-500';
@@ -83,8 +84,8 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
             <span className="text-[8px] font-bold uppercase tracking-wider">Viento</span>
           </div>
           <div className="flex items-baseline gap-0.5">
-            <span className={`text-xl font-light tracking-tight ${windColor}`}>{surfaceWind.speedStr}</span>
-            <span className="text-[9px] text-[var(--z-muted)] font-medium">km/h</span>
+            <span className={`text-xl font-light tracking-tight ${windColor}`}>{Number.isFinite(windSpeed) ? kt(windSpeed) : '—'}</span>
+            <span className="text-[9px] text-[var(--z-muted)] font-medium">kt</span>
           </div>
           <div className="flex items-center gap-1 text-[8px] text-[var(--z-muted)] uppercase tracking-wider">
             <Navigation size={8} style={{ transform: `rotate(${surfaceWind.angle}deg)` }} className="opacity-70" />
@@ -99,8 +100,8 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
             <span className="text-[8px] font-bold uppercase tracking-wider">Ráfagas</span>
           </div>
           <div className="flex items-baseline gap-0.5">
-            <span className={`text-xl font-light tracking-tight ${gustColor}`}>{maxGusts ?? '—'}</span>
-            <span className="text-[9px] text-[var(--z-muted)] font-medium">{maxGusts === null ? 'sin dato' : 'km/h'}</span>
+            <span className={`text-xl font-light tracking-tight ${gustColor}`}>{gustSpeed === null || !Number.isFinite(gustSpeed) ? '—' : kt(gustSpeed)}</span>
+            <span className="text-[9px] text-[var(--z-muted)] font-medium">kt</span>
           </div>
         </div>
 

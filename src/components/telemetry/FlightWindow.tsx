@@ -47,7 +47,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
           </span>
         </div>
         ) : (
-          <span className="text-[8px] font-data" style={{ color: 'var(--color-system-orange)' }}>SIN DATO</span>
+          <span className="text-[8px] font-data" style={{ color: 'var(--color-system-orange)' }}>—</span>
         )}
       </div>
 

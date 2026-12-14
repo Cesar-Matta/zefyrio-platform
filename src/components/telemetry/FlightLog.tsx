@@ -16,6 +16,13 @@ import {
   type SyncState,
 } from "@/lib/api/sessions";
 import { createClient } from "@/lib/supabase/client";
+import { kt } from '@/lib/units';
+
+// Saved wind is in km/h (what the sources give); the log shows knots.
+const ktStr = (v: string | number | null | undefined): string => {
+  const n = typeof v === 'number' ? v : parseFloat(v ?? '');
+  return Number.isFinite(n) ? String(kt(n)) : '';
+};
 
 // What the sync badge says, and why, for each state.
 const SYNC_LABEL: Record<SyncState | 'checking', { text: string; title: string }> = {
@@ -106,7 +113,7 @@ export default function FlightLog() {
 
   const exportLog = () => {
     const csv = [
-      'date,profile,status,duration_s,lat,lon,temp_c,wind_kmh,gusts_kmh,rain_mm,clouds_pct,kp',
+      'date,profile,status,duration_s,lat,lon,temp_c,wind_kt,gusts_kt,rain_mm,clouds_pct,kp',
       ...sessions.map(s =>
         [
           s.started_at,
@@ -116,8 +123,8 @@ export default function FlightLog() {
           s.latitude ?? '',
           s.longitude ?? '',
           s.conditions.temp ?? '',
-          s.conditions.wind ?? '',
-          s.conditions.gusts ?? '',
+          ktStr(s.conditions.wind),
+          ktStr(s.conditions.gusts),
           s.conditions.precipMm ?? '',
           s.conditions.clouds ?? '',
           s.conditions.kp ?? '',
@@ -239,8 +246,8 @@ export default function FlightLog() {
                 <div className="grid grid-cols-3 gap-2 mb-3">
                   {[
                     { label: 'TEMP', value: session.conditions.temp != null ? `${session.conditions.temp}°C` : '–' },
-                    { label: 'VIENTO', value: session.conditions.wind ? `${session.conditions.wind} km/h` : '–' },
-                    { label: 'RÁFAGAS', value: session.conditions.gusts ? `${session.conditions.gusts} km/h` : '–' },
+                    { label: 'VIENTO', value: ktStr(session.conditions.wind) ? `${ktStr(session.conditions.wind)} kt` : '–' },
+                    { label: 'RÁFAGAS', value: ktStr(session.conditions.gusts) ? `${ktStr(session.conditions.gusts)} kt` : '–' },
                     { label: 'LLUVIA', value: session.conditions.precipMm != null ? `${session.conditions.precipMm} mm` : '–' },
                     { label: 'NUBES', value: session.conditions.clouds != null ? `${session.conditions.clouds}%` : '–' },
                     { label: 'Kp', value: session.conditions.kp != null ? session.conditions.kp.toFixed(1) : '–' },

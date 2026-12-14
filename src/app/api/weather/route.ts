@@ -1,10 +1,12 @@
-// /api/weather — server-side weather with a real backup source.
+// /api/weather — server-side weather with real backup sources.
 // The app first asks Open-Meteo from the browser. When that fails (for
 // example a per-connection daily limit), it asks here: Open-Meteo again from
-// the server, then MET Norway. If neither answers, weather is null and the
-// app shows "sin datos" instead of inventing values.
+// the server, then MET Norway, then the nearest METAR (a real airport
+// observation). METAR also fills what MET Norway lacks (visibility, gusts).
+// Nothing is invented: a value no source gives stays null.
 import { NextRequest, NextResponse } from 'next/server';
 import { openMeteoUrl, parseOpenMeteo, parseMetNo, type WeatherNow } from '@/lib/weather/sources';
+import { metarUrl, nearestMetar, fillFromMetar, weatherFromMetar, metarLabel } from '@/lib/weather/metar';
 
 // MET Norway asks every client to identify itself with a site or contact.
 const MET_NO_UA = 'Zefyrio/1.0 https://zefyrio.vercel.app';
@@ -48,6 +50,23 @@ export async function GET(req: NextRequest) {
       tried['MET Norway'] = weather ? 'ok' : 'malformed';
     } catch (e) {
       tried['MET Norway'] = e instanceof Error ? e.message : 'error';
+    }
+  }
+
+  // Third source: the nearest METAR, for gaps or for the whole reading.
+  const hasGaps = (x: WeatherNow) =>
+    x.gustKmh === null || x.visM === null || x.dewC === null || x.cloudPct === null || x.precipMm === null;
+  if (!weather || hasGaps(weather)) {
+    try {
+      const obs = nearestMetar(await getJson(metarUrl(lat, lon), { next: { revalidate: 300 } }, 6000), lat, lon);
+      if (obs) {
+        tried['METAR'] = metarLabel(obs);
+        weather = weather ? fillFromMetar(weather, obs) : weatherFromMetar(obs);
+      } else {
+        tried['METAR'] = 'ninguna estación cerca con reporte reciente';
+      }
+    } catch (e) {
+      tried['METAR'] = e instanceof Error ? e.message : 'error';
     }
   }
 

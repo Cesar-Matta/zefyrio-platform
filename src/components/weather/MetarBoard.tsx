@@ -288,7 +288,7 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
               <div className="flex flex-col">
                 <span className="text-[8px] text-[var(--z-muted)] tracking-tight">{t('metar_flight_cat')}</span>
                 <span className={`font-black text-[10px] ${selectedMetar.fltcat === 'VFR' ? 'text-green-600' : selectedMetar.fltcat === 'IFR' || selectedMetar.fltcat === 'LIFR' ? 'text-red-500' : 'text-orange-500'}`}>
-                  {selectedMetar.fltcat || 'Sin dato'}
+                  {selectedMetar.fltcat || '—'}
                 </span>
               </div>
             </div>
@@ -300,7 +300,7 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
                 <span className="font-black text-[var(--z-text)] text-[10px]">
                   {(() => {
                     // Lowest cloud base reported in the METAR (base is in feet AGL).
-                    if (!Array.isArray(selectedMetar.clouds)) return 'Sin dato';
+                    if (!Array.isArray(selectedMetar.clouds)) return '—';
                     const bases = selectedMetar.clouds
                       .map(c => c.base)
                       .filter((b): b is number => typeof b === 'number');

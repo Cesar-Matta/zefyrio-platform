@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { TrendingUp, BarChart2, Activity, Wind, Thermometer, Zap } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { kt, kmhToKt } from '@/lib/units';
 import {
   loadCachedSessions,
   fetchSessions,
@@ -130,7 +131,7 @@ export default function FlightAnalytics() {
     const nogo    = sessions.filter(s => s.status === 'NO-GO').length;
 
     const temps = sessions.map(s => Number(s.conditions.temp)).filter(n => !isNaN(n));
-    const winds = sessions.map(s => parseFloat(s.conditions.wind ?? '')).filter(n => !isNaN(n));
+    const winds = sessions.map(s => parseFloat(s.conditions.wind ?? '')).filter(n => !isNaN(n)).map(kmhToKt);
     const kps   = sessions.map(s => Number(s.conditions.kp)).filter(n => !isNaN(n));
 
     const avgTemp = temps.reduce((a, b) => a + b, 0) / (temps.length || 1);
@@ -144,8 +145,11 @@ export default function FlightAnalytics() {
     const topProfile = Object.entries(profileCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
     const last10 = [...sessions].slice(0, 10).reverse();
+    // Saved wind is in km/h; shown in knots.
+    const lastWind = parseFloat(last10[last10.length - 1]?.conditions.wind ?? '');
+    const lastWindKt = Number.isFinite(lastWind) ? kt(lastWind) : null;
 
-    return { go, caution, nogo, total: sessions.length, avgTemp, avgWind, avgKp, topProfile, last10, profileCounts };
+    return { go, caution, nogo, total: sessions.length, avgTemp, avgWind, avgKp, topProfile, last10, lastWindKt, profileCounts };
   }, [sessions]);
 
   if (!stats) {
@@ -205,7 +209,7 @@ export default function FlightAnalytics() {
       {/* Average Stats Grid */}
       <div className="grid grid-cols-3 gap-2">
         <StatCard label={t('weather_temp')} value={`${stats.avgTemp.toFixed(1)}°`} sub="avg" color="var(--z-cyan)" />
-        <StatCard label={t('wind_surface')} value={`${stats.avgWind.toFixed(0)}`} sub="kts avg" color="var(--color-system-orange)" />
+        <StatCard label={t('wind_surface')} value={`${stats.avgWind.toFixed(0)}`} sub="kt promedio" color="var(--color-system-orange)" />
         <StatCard label="Kp avg" value={stats.avgKp.toFixed(1)} sub="geomagnetic" color="#a78bfa" />
       </div>
 
@@ -234,7 +238,7 @@ export default function FlightAnalytics() {
           <span className="text-[11px] font-bold tracking-widest uppercase text-zinc-500 mb-1">{t('analytics_wind_trend')}</span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-[28px] font-semibold tracking-tighter leading-none" style={{ color: 'var(--z-text)' }}>
-              {stats.last10[stats.last10.length - 1]?.conditions.wind ?? '—'} <span className="text-[14px]">nudos</span>
+              {stats.lastWindKt ?? '—'} <span className="text-[14px]">kt</span>
             </span>
           </div>
           <Sparkline values={stats.last10.map(s => parseFloat(s.conditions.wind ?? '0') || 0)} color="var(--color-system-orange)" gradId="spark-wind" />

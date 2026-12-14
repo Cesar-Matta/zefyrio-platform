@@ -196,7 +196,7 @@ export default function Home() {
     } catch {
       // The previous place's weather must not stay on screen for the new
       // place, so switch to the explicit "no live data" state.
-      setTelemetryData(getMockTelemetry('dron', 'No pude cargar el clima de este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
+      setTelemetryData(getMockTelemetry('dron', 'Ninguna fuente de clima respondió y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
       setOfflineMode(true);
     }
     setLoadingTelemetry(false);
@@ -415,10 +415,10 @@ export default function Home() {
                 {telemetryData.isSample ? (
                   <section className="rounded-xl border border-[var(--z-border)] z-card px-3 py-4 text-center shrink-0">
                     <p className="text-[11px] font-bold" style={{ color: 'var(--z-text)' }}>
-                      Sin datos del clima todavía
+                      Buscando el clima de este lugar
                     </p>
                     <p className="text-[10px] mt-1" style={{ color: 'var(--z-muted)' }}>
-                      Viento, temperatura, visibilidad y techo aparecerán aquí cuando lleguen los datos reales.
+                      Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto responda una de las fuentes (Open-Meteo, MET Norway o el METAR más cercano).
                     </p>
                   </section>
                 ) : (
@@ -440,9 +440,19 @@ export default function Home() {
                   <FlightWindow sun={telemetryData.sun} />
 
                   {telemetryData.weatherSource && (
-                    <p className="text-[9px] text-center" style={{ color: 'var(--z-muted)' }}>
-                      Clima: {telemetryData.weatherSource}
-                    </p>
+                    <div className="text-[9px] text-center flex flex-col gap-0.5" style={{ color: 'var(--z-muted)' }}>
+                      <p>
+                        Clima: {telemetryData.weatherSource}
+                        {telemetryData.weatherAgeMin != null && (
+                          <span style={{ color: 'var(--color-system-orange)' }}>
+                            {' '}· última lectura, hace {telemetryData.weatherAgeMin < 60
+                              ? `${telemetryData.weatherAgeMin} min`
+                              : `${Math.floor(telemetryData.weatherAgeMin / 60)} h ${telemetryData.weatherAgeMin % 60} min`}
+                          </span>
+                        )}
+                      </p>
+                      {(telemetryData.weatherNotes ?? []).map((n, i) => <p key={i}>{n}</p>)}
+                    </div>
                   )}
                 </section>
                 )}

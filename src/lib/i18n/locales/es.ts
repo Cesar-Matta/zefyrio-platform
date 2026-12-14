@@ -16,7 +16,7 @@ const es = {
 
   // Status
   status_go: 'DESPEGUE AUTORIZADO',
-  status_nodata: 'SIN DATOS REALES',
+  status_nodata: 'BUSCANDO EL CLIMA',
   status_caution: 'PRECAUCIÓN',
   status_nogo: 'VUELO CANCELADO',
   status_analysis: 'Análisis',

@@ -59,7 +59,7 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds,
           <span className="text-xl font-light tracking-tight" style={{ color: rainColor }}>
             {precipMm === null ? '—' : precipMm.toFixed(1)}
           </span>
-          <span className="text-[9px] text-[var(--z-muted)] font-medium">{precipMm === null ? 'sin dato' : 'mm/h'}</span>
+          <span className="text-[9px] text-[var(--z-muted)] font-medium">{precipMm === null ? '' : 'mm/h'}</span>
         </div>
       </div>
     </div>

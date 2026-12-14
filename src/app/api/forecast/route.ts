@@ -1,6 +1,6 @@
 // /api/forecast — Hourly + daily forecast aggregator for the drone HUD.
-// Source: Open-Meteo (free, no key). Returns the next 24h sliced from the
-// current local hour so the client can render the user-facing windows.
+// Sources: Open-Meteo (free, no key), then MET Norway as a backup. Returns
+// the next 24h from the current hour so the client can render the windows.
 import { NextRequest, NextResponse } from 'next/server';
 
 // Every value is null when Open-Meteo did not give it for that hour.
@@ -26,7 +26,53 @@ export interface ForecastResponse {
   fetchedAt: number;
   source: 'live' | 'error';
   timezone: string;
+  provider?: 'Open-Meteo' | 'MET Norway';
 }
+
+// MET Norway asks every client to identify itself.
+const MET_NO_UA = 'Zefyrio/1.0 https://zefyrio.vercel.app';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * MET Norway hourly forecast in the same shape. Times come in UTC; the hour
+ * label uses the place's solar offset (longitude / 15), which can differ from
+ * the legal time zone by an hour in some places. No visibility in this source.
+ */
+export function parseMetNoHourly(d: any, lon: number, now: Date = new Date()): HourlyForecast[] {
+  const ts = d?.properties?.timeseries;
+  if (!Array.isArray(ts)) return [];
+  const offH = Math.round(lon / 15);
+  const fromHour = now.getTime() - (now.getTime() % 3_600_000);
+  const out: HourlyForecast[] = [];
+  let prev: number | null = null;
+  for (const e of ts) {
+    const t = Date.parse(e?.time);
+    if (!Number.isFinite(t) || t < fromHour) continue;
+    // Hourly steps only (MET Norway switches to 6-hour steps after ~2 days).
+    if (prev !== null && t - prev > 3_600_000) break;
+    prev = t;
+    const x = e?.data?.instant?.details ?? {};
+    const ms = val(x.wind_speed);
+    const g = val(x.wind_speed_of_gust);
+    const local = new Date(t + offH * 3_600_000).toISOString().slice(0, 16);
+    out.push({
+      time: local,
+      hour: local.slice(11, 16),
+      windSpeed: ms === null ? null : ms * 3.6,
+      windGusts: g === null ? null : g * 3.6,
+      windDir: val(x.wind_from_direction),
+      uvIndex: val(x.ultraviolet_index_clear_sky),
+      humidity: val(x.relative_humidity),
+      visibility: null,
+      cloudCover: val(x.cloud_area_fraction),
+      temperature: val(x.air_temperature),
+      precipitation: val(e?.data?.next_1_hours?.details?.precipitation_amount),
+    });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 interface OpenMeteoHourly {
   time: string[];
@@ -124,10 +170,35 @@ export async function GET(req: NextRequest) {
       fetchedAt: Date.now(),
       source: 'live',
       timezone: data.timezone,
+      provider: 'Open-Meteo',
     };
 
     return NextResponse.json(payload);
   } catch (err) {
+    // Backup: MET Norway.
+    try {
+      const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`, {
+        headers: { 'User-Agent': MET_NO_UA },
+        next: { revalidate: 900 },
+      });
+      if (r.ok) {
+        const hourly = parseMetNoHourly(await r.json(), lon);
+        if (hourly.length > 0) {
+          const offH = Math.round(lon / 15);
+          return NextResponse.json({
+            hourly,
+            currentIndex: 0,
+            uvMax: hourly.slice(0, 24).reduce<number | null>((m, h) => (h.uvIndex === null ? m : Math.max(m ?? 0, h.uvIndex)), null),
+            fetchedAt: Date.now(),
+            source: 'live',
+            timezone: `UTC${offH >= 0 ? '+' : ''}${offH}`,
+            provider: 'MET Norway',
+          } satisfies ForecastResponse);
+        }
+      }
+    } catch {
+      // fall through to the error answer
+    }
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       {

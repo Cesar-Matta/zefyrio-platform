@@ -2,11 +2,21 @@
 //
 // Primary: Open-Meteo (has winds aloft and visibility).
 // Backup:  MET Norway (surface only; no visibility or winds aloft).
+// Third:   the nearest METAR (real airport observation, see metar.ts). It
+//          fills what the forecast lacks, or stands in when both fail.
 //
 // Rule: a value the source did not give stays null. Nothing here invents a
 // number to fill a gap, because the HUD and the GO/NO-GO decision read these.
 
-export type WeatherSource = 'Open-Meteo' | 'MET Norway';
+export type WeatherSource = 'Open-Meteo' | 'MET Norway' | 'METAR';
+
+/** A value that did not come from the main source, and where it came from. */
+export type FillField = 'gust' | 'vis' | 'dew' | 'clouds' | 'precip' | 'wind80' | 'wind120' | 'feels' | 'sun';
+export interface FieldFill {
+  field: FillField;
+  label: string;     // shown to the pilot, e.g. "METAR MHTG a 12 km, hace 20 min"
+  blocksGo: boolean; // true when the value is old, estimated or far away
+}
 
 export interface WeatherHour {
   time: string;            // ISO hour in UTC (ends in Z)
@@ -35,6 +45,9 @@ export interface WeatherNow {
   sunset: string | null;
   utcOffsetSec: number | null; // place's offset from UTC (Open-Meteo only)
   hourly: WeatherHour[];       // from the current hour on
+  fills: FieldFill[];          // values taken from another source or calculated
+  ageMin: number | null;       // set when the whole reading is an older saved one
+  rainNow: boolean | null;     // METAR reports rain/drizzle/storm now (no amount)
 }
 
 const n = (v: unknown): number | null =>
@@ -106,6 +119,9 @@ export function parseOpenMeteo(d: any): WeatherNow | null {
     sunset: typeof ss === 'string' && ss.includes('T') ? ss : null,
     utcOffsetSec: n(d.utc_offset_seconds),
     hourly,
+    fills: [],
+    ageMin: null,
+    rainNow: null,
   };
 }
 
@@ -165,6 +181,9 @@ export function parseMetNo(d: any, now: Date = new Date()): WeatherNow | null {
     sunset: null,
     utcOffsetSec: null,
     hourly,
+    fills: [],
+    ageMin: null,
+    rainNow: null,
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

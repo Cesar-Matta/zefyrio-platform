@@ -1,6 +1,9 @@
 import { PilotProfile, TelemetryData, KpForecastHour } from "@/store/useStore";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sources";
+import { kt } from "@/lib/units";
+import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
+import { feelsLike, sunTimes, windAtHeight } from "@/lib/weather/derive";
 
 // Utils
 function degToCompass(num: number): string {
@@ -11,7 +14,9 @@ function degToCompass(num: number): string {
     return arr[idx] ?? arr[0];
 }
 
-// Drone safety thresholds — tuned for sub-25 kg multirotors.
+// Drone safety thresholds — tuned for sub-25 kg multirotors. Kept in km/h
+// (what the sources give); shown to the pilot in knots: 30 ≈ 16 kt,
+// 22 ≈ 12 kt, 25 ≈ 13.5 kt.
 const DRONE_LIMITS = {
   gustsKmh: 30,        // Surface gust ceiling — abort takeoff above this
   gustsCautionKmh: 22, // Marginal gusts
@@ -22,9 +27,11 @@ const DRONE_LIMITS = {
 /**
  * Real weather for a place, from the first source that answers:
  *   1. Open-Meteo, called from the user's browser.
- *   2. Our /api/weather route, which tries Open-Meteo from the server and
- *      then MET Norway (different provider, different network path).
- * Returns null when no source answers. Never returns made-up values.
+ *   2. Our /api/weather route, which tries Open-Meteo from the server,
+ *      then MET Norway, then the nearest METAR.
+ *   3. The last real reading saved on this device (same area, up to 6 h
+ *      old), marked with its age.
+ * Returns null only when none of these exists. Never returns made-up values.
  */
 export async function fetchWeather(lat: number, lon: number): Promise<WeatherNow | null> {
   try {
@@ -45,7 +52,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherNow
   } catch {
     // no source answered
   }
-  return null;
+  return lastReading(lat, lon);
 }
 
 // "2026-12-14T06:12" (place's local time) -> "06:12"
@@ -63,8 +70,32 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
   // `profile` is reserved for future multi-profile expansion; locked to 'dron' today.
   void profile;
   try {
-    const w = await fetchWeather(lat, lon);
-    if (!w) throw new Error('No weather source answered (Open-Meteo, MET Norway)');
+    const live = await fetchWeather(lat, lon);
+    if (!live) throw new Error('No weather source answered and no recent saved reading');
+    // Gaps the live source left: same field from the last saved reading
+    // (read before this reading replaces it).
+    let w = live.ageMin === null ? fillFromLast(live, lat, lon) : live;
+    if (live.ageMin === null) saveReading(live, lat, lon);
+    w = { ...w, fills: [...w.fills] };
+
+    // Calculated from real values when the source does not give them.
+    if (w.feelsC === null) {
+      w.feelsC = Math.round(feelsLike(w.tempC, w.windKmh, w.dewC) * 10) / 10;
+      w.fills.push({ field: 'feels', label: 'calculada con temperatura, viento y humedad', blocksGo: false });
+    }
+    let aloftEstimated = false;
+    if (w.wind120Kmh === null) {
+      w.wind120Kmh = windAtHeight(w.windKmh, 120);
+      w.fills.push({ field: 'wind120', label: 'estimado con el viento de superficie', blocksGo: true });
+    }
+    if (w.wind80Kmh === null) {
+      w.wind80Kmh = windAtHeight(w.windKmh, 80);
+      w.fills.push({ field: 'wind80', label: 'estimado con el viento de superficie', blocksGo: false });
+    }
+    if (w.hourly.length > 0 && w.hourly.every(h => h.speed120m === null)) {
+      w.hourly = w.hourly.map(h => ({ ...h, speed120m: windAtHeight(h.speed10m, 120) }));
+      aloftEstimated = true;
+    }
 
     // 2. Fetch NOAA Kp Index and Forecast through our backend proxy to avoid CORS
     // No invented fallback: when no source answers, Kp stays null and the
@@ -85,6 +116,25 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         }
     } catch {
         console.warn("Kp unavailable");
+    }
+    // Kp moves in 3-hour blocks: keep the last real value on the device and
+    // fall back to it (up to 6 h old, with its time) when NOAA and GFZ fail.
+    let kpFromSaved = false;
+    try {
+      if (kp !== null) {
+        localStorage.setItem('zefyrio:lastKp:v1', JSON.stringify({ kp, time: kpTime, source: kpSource }));
+      } else {
+        const s = JSON.parse(localStorage.getItem('zefyrio:lastKp:v1') ?? 'null') as { kp?: number; time?: string | null; source?: string | null } | null;
+        const t = s?.time ? Date.parse(s.time) : NaN;
+        if (s && typeof s.kp === 'number' && Number.isFinite(t) && Date.now() - t <= 6 * 3_600_000) {
+          kp = s.kp;
+          kpTime = s.time ?? null;
+          kpSource = `${s.source ?? 'NOAA'} (última lectura guardada)`;
+          kpFromSaved = true;
+        }
+      }
+    } catch {
+      // storage blocked: nothing to do
     }
     try {
         const fcstReq = await fetchWithTimeout('/api/telemetry/kp-forecast', {}, 8000);
@@ -121,26 +171,28 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
     if (gusts === null) missing.push('ráfagas');
     if (wind120 === null) missing.push('viento a 400 ft');
     if (visM === null) missing.push('visibilidad');
-    if (precip === null) missing.push('lluvia');
+    if (precip === null && w.rainNow === null) missing.push('lluvia');
 
     let status: 'GO' | 'CAUTION' | 'NO-GO' = 'GO';
     let message = "Condiciones dentro de los límites: viento, lluvia, visibilidad y Kp en rango.";
 
-    if (precip !== null && precip > 0) {
+    if ((precip !== null && precip > 0) || w.rainNow === true) {
         status = 'NO-GO';
-        message = "Precipitación detectada. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica.";
+        message = w.rainNow === true && !(precip !== null && precip > 0)
+          ? "Lluvia reportada en el aeropuerto más cercano. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica."
+          : "Precipitación detectada. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica.";
     } else if (gusts !== null && gusts > DRONE_LIMITS.gustsKmh) {
         status = 'NO-GO';
-        message = `Ráfagas extremas (${Math.round(gusts)} km/h) en superficie. Abortar despegue — riesgo de fly-away.`;
+        message = `Ráfagas extremas (${kt(gusts)} kt) en superficie. Abortar despegue — riesgo de fly-away.`;
     } else if (wind120 !== null && wind120 > DRONE_LIMITS.wind120mKmh) {
         status = 'CAUTION';
-        message = `Vientos altos a 400 ft (${Math.round(wind120)} km/h). Posible drift al ganar altitud — limitar a < 200 ft.`;
+        message = `Vientos altos a 400 ft (${kt(wind120)} kt). Posible drift al ganar altitud — limitar a < 200 ft.`;
     } else if (kp !== null && kp > DRONE_LIMITS.kpStorm) {
         status = 'CAUTION';
         message = "Tormenta geomagnética (Kp alto). Riesgo de pérdida de enlace GPS o fly-away — usar Mode ATTI.";
     } else if (gusts !== null && gusts > DRONE_LIMITS.gustsCautionKmh) {
         status = 'CAUTION';
-        message = `Ráfagas marginales (${Math.round(gusts)} km/h). Pilotos novatos aterricen.`;
+        message = `Ráfagas marginales (${kt(gusts)} kt). Pilotos novatos aterricen.`;
     } else if (visM !== null && visM < 3000) {
         status = 'CAUTION';
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
@@ -154,11 +206,49 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         message = "No pudimos obtener el índice Kp (NOAA y GFZ sin respuesta). Verifica la actividad geomagnética antes de volar.";
     }
 
-    // Solar window, only when the source gave sunrise/sunset. The progress
-    // uses the place's UTC offset, so it is right even when the browser is
-    // in another time zone.
+    // Old, estimated or far-away values are shown, but never authorize a flight.
+    const FIELD_NAME: Record<string, string> = {
+      gust: 'Ráfagas', vis: 'Visibilidad', dew: 'Punto de rocío', clouds: 'Nubes', precip: 'Lluvia',
+      wind80: 'Viento a 250 ft', wind120: 'Viento a 400 ft', feels: 'Sensación térmica', sun: 'Salida y puesta del sol',
+    };
+    const ago = (min: number) => (min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h ${min % 60} min`);
+    if (kpFromSaved && status === 'GO') {
+      status = 'CAUTION';
+      message = "Condiciones en rango, pero el Kp es la última lectura guardada (NOAA y GFZ no responden ahora). Revisa la hora del Kp antes de volar.";
+    }
+    if (w.ageMin !== null) {
+      const note = `Sin respuesta de las fuentes de clima ahora: es la última lectura de ${w.source}, ${ago(w.ageMin)}.`;
+      if (status === 'GO') {
+        status = 'CAUTION';
+        message = `${note} Confirma el clima en el sitio antes de volar.`;
+      } else {
+        message = `${message} (${note})`;
+      }
+    } else if (status === 'GO') {
+      const blocking = w.fills.filter(f => f.blocksGo);
+      if (blocking.length > 0) {
+        status = 'CAUTION';
+        message = `Condiciones en rango, pero ${blocking.map(f => `${FIELD_NAME[f.field].toLowerCase()} (${f.label})`).join('; ')}. Confírmalo en el sitio antes de volar.`;
+      }
+    }
+
+    // Solar window. From the source when it gives sunrise/sunset (with the
+    // place's UTC offset); otherwise calculated for the place.
     let solarProgress: number | null = null;
-    if (w.sunrise && w.sunset && w.utcOffsetSec !== null) {
+    let sunriseStr = hhmm(w.sunrise);
+    let sunsetStr = hhmm(w.sunset);
+    if (!w.sunrise || !w.sunset || w.utcOffsetSec === null) {
+      // Calculated (NOAA solar equations); shown in this device's time zone.
+      // Date at the place's solar time, so the evening doesn't roll to tomorrow.
+      const st = sunTimes(lat, lon, new Date(Date.now() + (lon / 15) * 3_600_000));
+      if (st) {
+        const fmt = (ms: number) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
+        sunriseStr = fmt(st.rise);
+        sunsetStr = fmt(st.set);
+        solarProgress = Math.max(0, Math.min(100, Math.round(((Date.now() - st.rise) / (st.set - st.rise)) * 100)));
+        w.fills.push({ field: 'sun', label: 'calculada para esta ubicación', blocksGo: false });
+      }
+    } else {
       const off = w.utcOffsetSec * 1000;
       const rise = Date.parse(w.sunrise + 'Z') - off;
       const set = Date.parse(w.sunset + 'Z') - off;
@@ -174,7 +264,7 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
       ? Math.round(accuracy)
       : null;
 
-    // Winds by height: only layers the source actually gave.
+    // Winds by height (estimated layers are labelled in fieldNotes).
     const verticalProfile: TelemetryData['verticalProfile'] = [];
     if (wind120 !== null) verticalProfile.push({ alt: '400ft', speed: Math.round(wind120), state: windState(wind120, 15, 25) });
     if (wind80 !== null) verticalProfile.push({ alt: '250ft', speed: Math.round(wind80), state: windState(wind80, 15, 20) });
@@ -227,9 +317,13 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
       precipMm: precip,
       clouds: w.cloudPct,
       weatherSource: w.source,
+      weatherAgeMin: w.ageMin,
+      weatherNotes: w.fills.map(f => `${FIELD_NAME[f.field]}: ${f.label}`),
+      fieldNotes: Object.fromEntries(w.fills.map(f => [f.field, f.label])),
+      aloftEstimated,
       sun: {
-        sunrise: hhmm(w.sunrise),
-        sunset: hhmm(w.sunset),
+        sunrise: sunriseStr,
+        sunset: sunsetStr,
         progressPercent: solarProgress,
       },
       verticalProfile,

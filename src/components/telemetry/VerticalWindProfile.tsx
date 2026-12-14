@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Wind, CalendarDays, X, ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { useStore } from "@/store/useStore";
+import { kt } from '@/lib/units';
 
 interface VerticalWindProfileProps {
   verticalProfile: { alt: string; speed: number; state: string }[];
@@ -42,7 +43,7 @@ export default function VerticalWindProfile({ verticalProfile, className = "" }:
             style={{ color: 'var(--z-muted)' }}>{t('telem_wind_profile')}</span>
         </div>
         <span className="text-[8px] font-medium tracking-widest uppercase opacity-70"
-          style={{ color: 'var(--z-muted)' }}>km/h</span>
+          style={{ color: 'var(--z-muted)' }}>kt</span>
       </div>
       <div className="px-4 py-3.5 flex flex-col gap-3">
           {verticalProfile.map((layer, i) => {
@@ -62,7 +63,7 @@ export default function VerticalWindProfile({ verticalProfile, className = "" }:
                     }} />
                 </div>
                 <span className="w-7 text-right text-sm font-light tabular-nums tracking-tight flex-shrink-0"
-                  style={{ color: cfg.text }}>{layer.speed}</span>
+                  style={{ color: cfg.text }}>{kt(layer.speed)}</span>
               </div>
             );
           })}

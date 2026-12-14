@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { kt } from '@/lib/units';
 
 const VAPID_PUBLIC_KEY  = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY  || '';
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY             || '';
@@ -54,7 +55,7 @@ function buildPayload(status: FlightStatus, prev: FlightStatus | null, eval_: We
   const emoji = status === 'NO-GO' ? '🔴' : status === 'CAUTION' ? '🟡' : '🟢';
   const title = `${emoji} Zefyrio — ${status}`;
   const change = prev ? `${prev} → ${status}` : status;
-  const body = `Estado cambió a ${change}. Viento: ${Math.round(eval_.wind)} km/h, Ráfagas: ${Math.round(eval_.gusts)} km/h, Lluvia: ${eval_.rain}%`;
+  const body = `Estado cambió a ${change}. Viento: ${kt(eval_.wind)} kt, Ráfagas: ${kt(eval_.gusts)} kt, Lluvia: ${eval_.rain}%`;
   return { title, body, tag: 'weather-status', url: '/' };
 }
 

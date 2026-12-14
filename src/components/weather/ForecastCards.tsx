@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, type LucideIcon } from "lucide-react";
 import type { ForecastResponse, HourlyForecast } from "@/app/api/forecast/route";
+import { kt } from '@/lib/units';
 
 export type ForecastMetric = "wind" | "precipitation" | "visibility" | "uv" | "humidity" | "temperature";
 
@@ -33,7 +34,7 @@ const TIER_COLOR: Record<"ok" | "warn" | "crit", string> = {
 const METRIC: Record<ForecastMetric, MetricConfig> = {
   wind: {
     label: "Viento por horas",
-    unit: "km/h",
+    unit: "kt",
     Icon: Wind,
     accent: "var(--color-system-blue)",
     pick: (h) => h.windSpeed,
@@ -44,7 +45,7 @@ const METRIC: Record<ForecastMetric, MetricConfig> = {
         : v >= 15
         ? "Viento marginal — pilotos expertos"
         : "Viento nominal para drones",
-    format: (v) => v.toFixed(0),
+    format: (v) => String(kt(v)),
   },
   precipitation: {
     label: "Lluvia por hora",
@@ -194,10 +195,12 @@ function ForecastCard({
   metric,
   hourly,
   loading,
+  provider,
 }: {
   metric: ForecastMetric;
   hourly: HourlyForecast[];
   loading: boolean;
+  provider: string | null;
 }) {
   const cfg = METRIC[metric];
   const { Icon } = cfg;
@@ -249,7 +252,11 @@ function ForecastCard({
             {cfg.label}
           </span>
         </div>
-        <p className="text-[10px]" style={{ color: "var(--z-muted)" }}>Sin datos</p>
+        <p className="text-[10px]" style={{ color: "var(--z-muted)" }}>
+          {provider && hourly.length > 0
+            ? `${provider} no da este dato por hora. Revísalo en el sitio.`
+            : "Buscando el pronóstico… se vuelve a intentar al recargar."}
+        </p>
       </div>
     );
   }
@@ -266,7 +273,7 @@ function ForecastCard({
           className="ml-auto text-[8px] font-bold tracking-tight px-1.5 py-0.5 rounded-full"
           style={{ background: `${TIER_COLOR[currentTier]}1a`, color: TIER_COLOR[currentTier], border: `1px solid ${TIER_COLOR[currentTier]}40` }}
         >
-          {current === null ? "SIN DATO" : currentTier === "ok" ? "BIEN" : currentTier === "warn" ? "ATENCIÓN" : "PELIGRO"}
+          {current === null ? "—" : currentTier === "ok" ? "BIEN" : currentTier === "warn" ? "ATENCIÓN" : "PELIGRO"}
         </span>
       </div>
 
@@ -289,7 +296,7 @@ function ForecastCard({
       <div className="flex items-center justify-between text-[8px] tracking-tight" style={{ color: "var(--z-muted)" }}>
         <span>Pico {peak === null ? "—" : `${fmt(peak)} ${cfg.unit}`} · {peakHour}</span>
         <span className="font-bold" style={{ color: TIER_COLOR[currentTier] }}>
-          {current === null ? "Sin dato para esta hora" : cfg.tip(current)}
+          {current === null ? "Esta hora no trae el dato" : cfg.tip(current)}
         </span>
       </div>
     </div>
@@ -297,29 +304,80 @@ function ForecastCard({
 }
 
 // ─── Grid wrapper ────────────────────────────────────────────────────────────
+// Last good forecast on this device: shown (with its age) when the server
+// can't get a new one, so the cards never go blank on a bad connection.
+const FC_KEY = "zefyrio:lastForecast:v1";
+const FC_MAX_MIN = 6 * 60;
+type SavedForecast = { lat: number; lon: number; at: number; data: ForecastResponse };
+
+function loadSavedForecast(lat: number, lon: number): { data: ForecastResponse; ageMin: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(FC_KEY) ?? "null") as SavedForecast | null;
+    if (!s?.data?.hourly?.length) return null;
+    const ageMin = Math.round((Date.now() - s.at) / 60000);
+    // ~15 km and up to 6 hours.
+    if (ageMin > FC_MAX_MIN || Math.abs(s.lat - lat) > 0.14 || Math.abs(s.lon - lon) > 0.14) return null;
+    const skip = Math.floor(ageMin / 60); // hours already past
+    return { data: { ...s.data, hourly: s.data.hourly.slice(skip) }, ageMin };
+  } catch {
+    return null;
+  }
+}
+
 export default function ForecastCards({ lat, lon }: { lat: number; lon: number }) {
   const [data, setData] = useState<ForecastResponse | null>(null);
+  const [savedAgeMin, setSavedAgeMin] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // 0 is a valid latitude/longitude, so only reject non-numbers.
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const ctrl = new AbortController();
+    const showSaved = () => {
+      const s = loadSavedForecast(lat, lon);
+      setData(s?.data ?? null);
+      setSavedAgeMin(s?.ageMin ?? null);
+    };
     fetch(`/api/forecast?lat=${lat}&lon=${lon}`, { signal: ctrl.signal })
       .then((r) => r.json())
-      .then((d: ForecastResponse) => setData(d))
-      .catch(() => setData(null))
+      .then((d: ForecastResponse) => {
+        if (d?.source === "live" && d.hourly?.length) {
+          setData(d);
+          setSavedAgeMin(null);
+          try {
+            localStorage.setItem(FC_KEY, JSON.stringify({ lat, lon, at: Date.now(), data: d } satisfies SavedForecast));
+          } catch {
+            // storage blocked
+          }
+        } else {
+          showSaved();
+        }
+      })
+      .catch((e) => {
+        if (e?.name !== "AbortError") showSaved();
+      })
       .finally(() => setLoading(false));
     return () => ctrl.abort();
   }, [lat, lon]);
 
   const hourly = data?.hourly ?? [];
 
+  const provider = data?.provider ?? (data?.source === "live" ? "Open-Meteo" : null);
+
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {(["wind", "precipitation", "visibility", "uv", "humidity", "temperature"] as ForecastMetric[]).map((m) => (
-        <ForecastCard key={m} metric={m} hourly={hourly} loading={loading} />
-      ))}
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        {(["wind", "precipitation", "visibility", "uv", "humidity", "temperature"] as ForecastMetric[]).map((m) => (
+          <ForecastCard key={m} metric={m} hourly={hourly} loading={loading} provider={provider} />
+        ))}
+      </div>
+      {!loading && provider && (
+        <p className="text-[9px] text-center" style={{ color: savedAgeMin !== null ? "var(--color-system-orange)" : "var(--z-muted)" }}>
+          Pronóstico: {provider}
+          {savedAgeMin !== null && ` · guardado hace ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)`}
+          {provider === "MET Norway" && " · horas aproximadas a la zona horaria"}
+        </p>
+      )}
     </div>
   );
 }

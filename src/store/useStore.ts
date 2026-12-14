@@ -68,7 +68,15 @@ export interface TelemetryData {
   cloudBase: number | null;   // ft AGL, ESTIMATED from temp/dew point (Espy), not observed
   precipMm: number | null;    // rain amount in the current hour, mm
   clouds: number | null;      // % sky covered
-  weatherSource?: string | null; // 'Open-Meteo' | 'MET Norway'
+  weatherSource?: string | null; // 'Open-Meteo' | 'MET Norway' | 'METAR'
+  /** Set when every source failed and this is the last saved reading. */
+  weatherAgeMin?: number | null;
+  /** One line per value that came from another source or was calculated. */
+  weatherNotes?: string[];
+  /** Short note per field, shown next to the value (e.g. "estimado"). */
+  fieldNotes?: Partial<Record<'gust' | 'vis' | 'dew' | 'clouds' | 'precip' | 'wind80' | 'wind120' | 'feels' | 'sun', string>>;
+  /** The 400 ft row of the hourly wind table is estimated from the surface wind. */
+  aloftEstimated?: boolean;
   sun: SunData;
   verticalProfile: WindLayer[];
   windForecast?: WindForecastHour[];
