@@ -272,6 +272,9 @@ export default function Home() {
   const effectiveLon = telemetryData.gps?.lon ?? coords?.lon ?? null;
   const hasLocation = effectiveLat !== null && effectiveLon !== null;
 
+  // Demo mode banner (shown when no position came from GPS or IP)
+  const isDemo = !telemetryData.gps?.lat && !coords;
+
   const placeTitle = viewingAirport
     ? (viewingAirport.icao === 'MAPA' ? viewingAirport.name : `${viewingAirport.icao} · ${viewingAirport.name}`)
     : hasLocation
@@ -341,6 +344,9 @@ export default function Home() {
                 <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
               )}
             </div>
+            {!viewingAirport && hasLocation && (
+              <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>Mi posición</span>
+            )}
             {viewingAirport && (
               <button
                 onClick={exitAirportView}
@@ -386,6 +392,16 @@ export default function Home() {
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[110px] flex flex-col gap-3 relative z-10">
+
+            {/* Demo mode banner: no position from GPS or IP */}
+            {activeTab === 'vuelo' && isDemo && (
+              <div className="rounded-[16px] px-3 py-2.5 flex items-center gap-2 shrink-0"
+                style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                <span className="text-[12px] font-medium" style={{ color: 'var(--color-system-orange)' }}>
+                  ⚠️ Modo Demo — Sin señal GPS
+                </span>
+              </div>
+            )}
 
             {activeTab === 'vuelo' && (
               <FlightHome

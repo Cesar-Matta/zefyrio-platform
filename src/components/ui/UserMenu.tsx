@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, LogOut, Moon, Sun } from 'lucide-react';
+import { User, Settings, LogOut, Moon, Sun } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
@@ -104,6 +104,12 @@ export default function UserMenu() {
             </p>
           </div>
 
+          {/* Not built yet: kept visible, marked "Pronto" */}
+          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <MenuItem icon={User} label="Mi perfil" onClick={() => setOpen(false)} disabled />
+            <MenuItem icon={Settings} label="Configuración" onClick={() => setOpen(false)} disabled />
+          </div>
+
           {/* Weather alerts */}
           <div className="p-3 flex flex-col gap-1.5">
             <p className="text-[10px] font-semibold" style={{ color: 'var(--z-muted)' }}>Alertas</p>
@@ -134,17 +140,19 @@ export default function UserMenu() {
   );
 }
 
-function MenuItem({ icon: Icon, label, onClick, danger }: {
-  icon: typeof User; label: string; onClick: () => void; danger?: boolean;
+function MenuItem({ icon: Icon, label, onClick, disabled, danger }: {
+  icon: typeof User; label: string; onClick: () => void; disabled?: boolean; danger?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5"
+      disabled={disabled}
+      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5 disabled:opacity-60 disabled:cursor-not-allowed"
       style={{ color: danger ? 'var(--color-system-red)' : 'var(--z-text)' }}
     >
       <Icon className="w-3.5 h-3.5" />
       <span className="flex-1 text-left">{label}</span>
+      {disabled && <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>Pronto</span>}
     </button>
   );
 }

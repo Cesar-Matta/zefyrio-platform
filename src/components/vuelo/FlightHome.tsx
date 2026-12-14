@@ -346,8 +346,17 @@ function Note({ children, tone }: { children: React.ReactNode; tone?: 'warn' }) 
   );
 }
 
-function Searching({ text = 'Buscando el clima de este lugar…' }: { text?: string }) {
-  return <p className="text-[13px] text-center py-8 animate-pulse" style={{ color: 'var(--z-muted)' }}>{text}</p>;
+function Searching({ text }: { text?: string }) {
+  if (text) return <p className="text-[13px] text-center py-8 animate-pulse" style={{ color: 'var(--z-muted)' }}>{text}</p>;
+  return (
+    <div className="text-center py-6 px-2">
+      <p className="text-[14px] font-semibold animate-pulse" style={{ color: 'var(--z-text)' }}>Buscando el clima de este lugar</p>
+      <p className="text-[12px] mt-1" style={{ color: 'var(--z-muted)' }}>
+        Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto responda una de las fuentes
+        (Open-Meteo, MET Norway o el METAR más cercano).
+      </p>
+    </div>
+  );
 }
 
 function SourceNotes({ data }: { data: TelemetryData }) {

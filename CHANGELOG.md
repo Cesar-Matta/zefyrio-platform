@@ -44,6 +44,7 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
   - **Mapa:** un solo mapa con capas, una capa nueva de radar de lluvia y un botón de viento animado. Ya no hay pestañas separadas de Radar y Viento.
   - **Bitácora:** selector entre Vuelos y Estadísticas.
   - La búsqueda de lugar pasa a una lupa arriba. Las alertas y el modo claro u oscuro están en el menú del avatar.
+  - Revisión pieza por pieza contra la app publicada: se devolvieron las capas de nubes infrarrojas y nubes visibles (ahora en el mapa), el aviso "Modo Demo", la etiqueta "Mi posición", las opciones "Mi perfil" y "Configuración" (siguen marcadas "Pronto") y el texto que nombra las fuentes mientras se busca el clima.
 
 ## Pendiente
 

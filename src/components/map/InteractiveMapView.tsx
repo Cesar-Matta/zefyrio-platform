@@ -71,6 +71,8 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
   { id: 'goes',       label: 'Nubes GOES‑19',    icon: Cloud,      color: '#38BDF8', group: 'base' },
   { id: 'rain',       label: 'Radar de lluvia',  icon: CloudRain,  color: '#3B82F6', group: 'base' },
+  { id: 'cloudsIr',   label: 'Nubes infrarrojas', icon: Cloud,     color: '#9333EA', group: 'base' },
+  { id: 'cloudsVis',  label: 'Nubes visibles',   icon: Sun,        color: '#FBBF24', group: 'base' },
 ];
 
 const LAYER_INITIAL: Record<string, boolean> = {
@@ -78,7 +80,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
   classAD: false,
-  adsb: true, satellite: false, goes: false, airports: true, rain: false,
+  adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
 };
 
 const GROUP_META: Record<string, { label: string; icon: LucideIcon; accent: string }> = {
@@ -406,6 +408,21 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             zIndex={3}
             maxNativeZoom={7}
             maxZoom={18}
+          />
+        )}
+
+        {/* GOES-East infrared and visible cloud imagery (Iowa Environmental Mesonet),
+            the same layers the old Radar tab offered */}
+        {layers.cloudsIr && (
+          <TileLayer
+            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch13/{z}/{x}/{y}.png"
+            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
+          />
+        )}
+        {layers.cloudsVis && (
+          <TileLayer
+            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch02/{z}/{x}/{y}.png"
+            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
           />
         )}
 

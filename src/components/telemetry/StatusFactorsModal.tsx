@@ -2,15 +2,15 @@
 // StatusFactorsModal — opens when CopilotStatus is tapped.
 // Shows AI message + table of every factor (value, threshold, pass/fail).
 
-import { CheckCircle, AlertTriangle, XOctagon, Minus, type LucideIcon } from 'lucide-react';
+import { CheckCircle, AlertTriangle, XOctagon, Minus, ShieldCheck, ShieldAlert, ShieldX, type LucideIcon } from 'lucide-react';
 import Sheet from '@/components/ui/Sheet';
 import type { FlightStatus, TelemetryData } from '@/store/useStore';
 import { computeFactors, type FactorTier } from '@/lib/api/factors';
 
-const STATUS_CONFIG: Record<FlightStatus, { label: string; color: string }> = {
-  'GO':      { label: 'Se puede volar', color: 'var(--color-system-green)' },
-  'CAUTION': { label: 'Precaución',     color: 'var(--color-system-orange)' },
-  'NO-GO':   { label: 'No volar',       color: 'var(--color-system-red)' },
+const STATUS_CONFIG: Record<FlightStatus, { label: string; color: string; icon: LucideIcon }> = {
+  'GO':      { label: 'Se puede volar', color: 'var(--color-system-green)', icon: ShieldCheck },
+  'CAUTION': { label: 'Precaución',     color: 'var(--color-system-orange)', icon: ShieldAlert },
+  'NO-GO':   { label: 'No volar',       color: 'var(--color-system-red)', icon: ShieldX },
 };
 
 const TIER_VISUAL: Record<FactorTier, { bg: string; color: string; icon: LucideIcon }> = {
@@ -33,9 +33,13 @@ export default function StatusFactorsModal({ open, onClose, status, aiMessage, p
   if (!open) return null;
   const cfg = STATUS_CONFIG[status];
   const factors = computeFactors(data);
+  const StatusIcon = cfg.icon;
 
   return (
-    <Sheet open={open} onClose={onClose} title={cfg.label} subtitle={`Análisis · ${profileLabel}`} accent={cfg.color}>
+    <Sheet
+      open={open} onClose={onClose} title={cfg.label} subtitle={`Análisis · ${profileLabel}`} accent={cfg.color}
+      icon={<StatusIcon className="w-7 h-7" style={{ color: cfg.color }} strokeWidth={2.4} />}
+    >
           {/* AI explanation */}
           <section>
             <h3 className="text-[10px] font-bold tracking-tight mb-2" style={{ color: 'var(--z-text)' }}>

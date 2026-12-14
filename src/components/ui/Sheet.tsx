@@ -14,12 +14,14 @@ interface SheetProps {
   subtitle?: string;
   /** Color of the title and the top edge (CSS color). */
   accent?: string;
+  /** Optional icon shown before the title. */
+  icon?: ReactNode;
   children: ReactNode;
 }
 
 const CLOSE_DISTANCE_PX = 90;
 
-export default function Sheet({ open, onClose, title, subtitle, accent, children }: SheetProps) {
+export default function Sheet({ open, onClose, title, subtitle, accent, icon, children }: SheetProps) {
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const startY = useRef<number | null>(null);
@@ -83,6 +85,7 @@ export default function Sheet({ open, onClose, title, subtitle, accent, children
             <div className="w-10 h-1.5 rounded-full" style={{ background: 'var(--z-muted)', opacity: 0.5 }} />
           </div>
           <div className="flex items-center gap-3 px-5 pb-3 pt-1">
+            {icon && <div className="shrink-0">{icon}</div>}
             <div className="flex-1 min-w-0">
               <h2 className="text-[17px] font-semibold leading-tight truncate" style={{ color: accent ?? 'var(--z-text)' }}>
                 {title}
