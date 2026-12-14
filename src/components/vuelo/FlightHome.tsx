@@ -96,8 +96,9 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       .sort((a, b) => AIRSPACE_SEVERITY[a.type].priority - AIRSPACE_SEVERITY[b.type].priority)[0];
     if (insideZone) {
       const sev = AIRSPACE_SEVERITY[insideZone.type];
-      airValue = sev.label;
-      airDetail = `Estás dentro de ${insideZone.name}${src}`;
+      // "Dentro" fits the card; the zone and its kind go in the line under it.
+      airValue = 'Dentro';
+      airDetail = `${insideZone.name} (${sev.label.toLowerCase()})${src}`;
       airTone = AIRSPACE_TONE[sev.tone] ?? 'warn';
     }
     else if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
