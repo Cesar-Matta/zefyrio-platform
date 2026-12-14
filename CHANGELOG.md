@@ -121,6 +121,16 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - Comprobado: el correo llega a contact@nodyt.com con el asunto y texto nuevos, el código abre la sesión, y el aviso de "espera un minuto" aparece si se pide otro muy rápido. Quedó creada la cuenta de Zefyrio de contact@nodyt.com.
 - Supabase permite 30 correos por hora con este servicio; se puede subir en Authentication → Rate Limits.
 
+### 14 de diciembre de 2026 · Espacio aéreo en cada vuelo de la bitácora · Publicado
+
+- Al guardar un vuelo nuevo se revisa el espacio aéreo **en el punto del vuelo** (el del GPS o el que se marque en el mapa) y se guarda: la zona, el mensaje, la fuente (OpenAIP o el AIP del país con su fecha AIRAC), las 5 zonas más cercanas y la hora de la revisión.
+- El **estado del vuelo** ahora es el peor entre el clima y el espacio aéreo, igual que el aviso del panel Vuelo. Antes un vuelo dentro de una zona restringida con buen clima quedaba como "Se podía volar"; ahora queda "No volar" y nombra la zona.
+- Si el vuelo se anota después, el espacio aéreo se guarda igual, con la aclaración "revisado ahora, no a la hora del vuelo" (las zonas no cambian con la hora; las restricciones temporales sí podrían).
+- Mientras se revisa, el botón dice que espere. Si no hay señal y el servicio no responde en 8 segundos, el vuelo se guarda como "Sin verificar" (Precaución): la bitácora nunca queda bloqueada en el campo.
+- El detalle del vuelo muestra un recuadro "Espacio aéreo" con la fuente y la hora de revisión. El CSV trae dos columnas nuevas: `espacio_aereo` y `espacio_aereo_fuente`.
+- Los vuelos ya guardados no cambian; al editarlos se conserva lo que tenían.
+- Comprobado en el demo con la posición en Toncontín: el formulario muestra la zona MHR4, el vuelo queda "No volar" y al editarlo se conserva. Con el servicio bloqueado, a los 8 segundos se guarda como "Sin verificar". Pruebas de la lógica: 7 de 7.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -148,7 +158,6 @@ El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 - **Ver la app publicada en un teléfono real.** Desde aquí solo se puede revisar en un navegador.
 - **Guardar un vuelo y el perfil en la nube con una cuenta real.** Desde aquí no se entra con cuentas; se revisó la base de datos por dentro y el demo.
 
-- **Estado guardado en la bitácora:** al registrar un vuelo se guarda el estado del clima de ese momento; todavía no incluye el espacio aéreo.
 - **Aeródromos sin METAR:** no se pudo comprobar desde aquí con la fuente de aviationweather.gov.
 
 ### Propuestas para decidir

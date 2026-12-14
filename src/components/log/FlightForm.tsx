@@ -3,14 +3,15 @@
 // and can be moved on the map; the weather of that moment is attached by the
 // app only when it really is that flight's weather.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Crosshair, CloudSun, CloudOff } from 'lucide-react';
+import { Crosshair, CloudSun, CloudOff, ShieldAlert } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { createSession, updateSession, type FlightSessionRow, type NewSessionInput } from '@/lib/api/sessions';
 import { droneLabel } from '@/lib/api/pilot';
 import { usePilotData } from '@/components/profile/usePilotData';
-import { useNearbyMetar } from '@/components/vuelo/useNearby';
+import { useNearbyMetar, useAirspaceSummary } from '@/components/vuelo/useNearby';
+import { airspaceSnapshot, worseStatus, type AirspaceInput } from '@/lib/airspaceDecision';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
 import { kt } from '@/lib/units';
 import {
@@ -31,6 +32,7 @@ export interface FlightFormProps {
 }
 
 const LAST_PILOT_KEY = 'zefyrio_last_pilot';
+const AIR_WAIT_MS = 8000;
 const LAST_PERMIT_KEY = 'zefyrio_last_permit';
 
 function readLast(key: string): string {
@@ -82,6 +84,28 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
   const metar = useNearbyMetar(fit.ok ? lat : null, fit.ok ? lon : null);
   const nearest = metar.stations[0];
 
+  // Airspace at the flight's spot. Zones don't depend on the hour, so it is
+  // saved even for a flight entered later, marked with when it was checked.
+  const airLat = editing ? null : lat;
+  const airLon = editing ? null : lon;
+  const airspace = useAirspaceSummary(airLat, airLon);
+  // With a weak signal in the field the check must not block saving: after
+  // AIR_WAIT_MS the flight is saved with the airspace "sin verificar".
+  const airKey = airLat !== null && airLon !== null ? `${airLat.toFixed(3)},${airLon.toFixed(3)}` : '';
+  const [airTimedOutKey, setAirTimedOutKey] = useState('');
+  useEffect(() => {
+    if (!airspace.loading || !airKey) return;
+    const t = setTimeout(() => setAirTimedOutKey(airKey), AIR_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [airspace.loading, airKey]);
+  const airTimedOut = airspace.loading && airTimedOutKey === airKey;
+  const airInput: AirspaceInput = airLat === null || airLon === null ? { kind: 'no-location' }
+    : airspace.error || airTimedOut ? { kind: 'error' }
+    : airspace.summary ? { kind: 'ready', verified: airspace.summary.verified, zones: airspace.summary.zones }
+    : { kind: 'loading' };
+  const airSnap = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
+  const airChecking = !editing && airSnap === null;
+
   const activeDrones = drones.filter((d) => !d.retired || d.id === droneId);
   const chosenDrone = drones.find((d) => d.id === droneId);
 
@@ -94,9 +118,13 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
     const batN = batteries.trim() ? Number(batteries) : null;
     if (batN != null && (!Number.isInteger(batN) || batN < 0)) { setError('Las baterías tienen que ser un número entero.'); return; }
 
+    if (airChecking) { setError('Espera a que termine la revisión del espacio aéreo.'); return; }
+
     setSaving(true);
     setError(null);
     const t = telemetryData;
+    // Re-stamp at save time so checkedAt is when the pilot saved, not the last render.
+    const air = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
     const input: NewSessionInput = {
       started_at: startD.toISOString(),
       ended_at: endD.toISOString(),
@@ -104,8 +132,11 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
       profile: editing?.profile ?? activeProfile,
       latitude: lat,
       longitude: lon,
-      status: editing ? editing.status : fit.ok && t ? t.status : null,
-      conditions: editing ? editing.conditions : fit.ok && t ? {
+      // Same rule as the Vuelo panel: the worse of the weather and the airspace.
+      status: editing ? editing.status : fit.ok && t ? worseStatus(t.status, air?.level ?? 'CAUTION') : null,
+      conditions: editing ? editing.conditions : {
+        ...(air ? { airspace: air } : {}),
+        ...(fit.ok && t ? {
         temp: t.temperature,
         wind: t.surfaceWind?.speedStr,
         gusts: t.maxGusts ?? undefined,
@@ -117,7 +148,8 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         metarStation: nearest?.icaoId,
         metarRaw: nearest?.rawOb,
         metarKm: nearest?.distanceKm != null ? Math.round(nearest.distanceKm) : undefined,
-      } : {},
+        } : {}),
+      },
       weather_attached: editing ? editing.weather_attached ?? true : fit.ok,
       drone_id: droneId || null,
       drone_label: chosenDrone ? droneLabel(chosenDrone) : editing?.drone_label ?? null,
@@ -228,6 +260,20 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         )}
       </Group>
 
+      <Group title="Espacio aéreo del vuelo">
+        {editing ? (
+          <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={editing.conditions.airspace
+            ? `Se conserva lo revisado al guardar: ${editing.conditions.airspace.short}.`
+            : 'Este vuelo se guardó sin revisar el espacio aéreo.'} />
+        ) : airSnap ? (
+          <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={
+            `Se guarda: ${airSnap.message || airSnap.short} (${airSnap.source}).`
+            + (fit.ok ? '' : ' Revisado ahora, no a la hora del vuelo.')} />
+        ) : (
+          <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text="Revisando el espacio aéreo en este punto…" />
+        )}
+      </Group>
+
       <Group title="Incidentes" footer="Cualquier pérdida de enlace, aterrizaje forzoso, daño o reporte a la autoridad.">
         <TextArea value={incidents} onChange={setIncidents} placeholder="Sin incidentes" />
       </Group>
@@ -238,7 +284,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
       {error && <Note tone="error">{error}</Note>}
       <div className="flex gap-2">
         <Button tone="plain" onClick={onCancel} disabled={saving}>Cancelar</Button>
-        <div className="flex-1"><Button full onClick={save} disabled={saving}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar vuelo'}</Button></div>
+        <div className="flex-1"><Button full onClick={save} disabled={saving || airChecking}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar vuelo'}</Button></div>
       </div>
     </div>
   );

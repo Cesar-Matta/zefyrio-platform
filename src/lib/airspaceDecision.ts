@@ -19,6 +19,8 @@
 //  - Airspace not checked (no location, still loading, service down, or no
 //    source covers the spot) → never GO: CAUTION at most.
 
+import { aipLabel, type AipBackupInfo } from '@/lib/airac';
+
 export type DecisionStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
 export interface ZoneHit {
@@ -126,6 +128,47 @@ export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
       message: 'No pudimos confirmar el espacio aéreo aquí. Revisa el mapa oficial de tu país antes de volar.' };
   }
   return { level: 'GO', pending: false, short: zones.length ? 'Fuera de zonas' : 'Libre', message: '' };
+}
+
+/** The airspace as it was checked when a flight was saved to the log. */
+export interface SavedAirspace {
+  level: DecisionStatus;
+  short: string;
+  message: string;
+  verified: boolean;
+  /** "OpenAIP", "AIP Honduras · AIRAC 20 mar 2025" or "Sin verificar". */
+  source: string;
+  /** Nearest zones, closest first (at most 5). */
+  zones: { name: string; type: number; distanceNm: number | null }[];
+  /** When the check was made (ISO). For a flight entered later it is not the flight's time. */
+  checkedAt: string;
+}
+
+/** Snapshot for the flight log. Null while the airspace is still being checked. */
+export function airspaceSnapshot(
+  input: AirspaceInput,
+  backup: AipBackupInfo | null,
+  checkedAt: Date = new Date(),
+): SavedAirspace | null {
+  const v = airspaceVerdict(input);
+  if (v.pending) return null;
+  const ready = input.kind === 'ready';
+  const verified = ready && input.verified;
+  const zones = ready
+    ? [...input.zones]
+        .sort((a, b) => (a.distanceNm ?? Infinity) - (b.distanceNm ?? Infinity))
+        .slice(0, 5)
+        .map((z) => ({ name: z.name, type: z.type, distanceNm: z.distanceNm }))
+    : [];
+  return {
+    level: v.level,
+    short: v.short,
+    message: v.message,
+    verified,
+    source: backup ? aipLabel(backup) : verified ? 'OpenAIP' : 'Sin verificar',
+    zones,
+    checkedAt: checkedAt.toISOString(),
+  };
 }
 
 /** True when a published floor ("GND", "SFC", "0 FT", "500FT AGL") lets a drone reach the zone. */

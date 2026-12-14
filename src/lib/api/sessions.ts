@@ -1,6 +1,8 @@
 // Sessions client — talks to /api/sessions with localStorage as offline cache + fallback.
 // Always returns DB-shaped rows so the UI never branches on storage origin.
 
+import type { SavedAirspace } from '@/lib/airspaceDecision';
+
 export type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
 export interface FlightSessionRow {
@@ -27,6 +29,8 @@ export interface FlightSessionRow {
     metarStation?: string;   // ICAO of the nearest METAR at save time
     metarRaw?: string;
     metarKm?: number;
+    /** Airspace at the flight's spot, checked when the flight was saved. */
+    airspace?: SavedAirspace;
   };
   notes: string | null;
   created_at: string;

@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon,
-  Play, Square, Plane, Pencil, AlertTriangle, ChevronDown,
+  Play, Square, Plane, Pencil, AlertTriangle, ChevronDown, ShieldAlert,
 } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import {
@@ -165,7 +165,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     const header = [
       'inicio', 'fin', 'duracion_min', 'lugar', 'lat', 'lon', 'dron', 'piloto', 'funcion', 'operacion',
       'altura_max_ft', 'baterias', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
-      'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'incidentes', 'notas',
+      'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'espacio_aereo', 'espacio_aereo_fuente', 'incidentes', 'notas',
     ];
     const rows = sessions.map((s) => [
       s.started_at, s.ended_at ?? '', hasRealTime(s) ? Math.round(flightSeconds(s) / 60) : '',
@@ -173,7 +173,8 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
       labelOf(CREW_ROLES, s.crew_role), labelOf(OPERATION_TYPES, s.operation_type),
       s.max_altitude_ft, s.batteries_used, s.permit_authority, s.permit_number, s.status,
       ktStr(s.conditions.wind), ktStr(s.conditions.gusts), s.conditions.kp, s.conditions.visibility,
-      s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation, s.incidents, s.notes,
+      s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation,
+      s.conditions.airspace?.short, s.conditions.airspace?.source, s.incidents, s.notes,
     ].map(csvCell).join(','));
     const csv = '﻿' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -350,6 +351,21 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                     )}
                   </>
                 )}
+
+                {s.conditions?.airspace && (() => {
+                  const a = s.conditions.airspace;
+                  const tone = STATUS_LABEL[a.level];
+                  return (
+                    <div className="flex gap-2 rounded-xl p-3" style={{ background: 'var(--z-surface)' }}>
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" style={{ color: tone?.color ?? 'var(--z-muted)' }} />
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <span className="text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>Espacio aéreo: {a.short}</span>
+                        {a.message && <span className="text-[12px] leading-snug" style={{ color: 'var(--z-muted)' }}>{a.message}</span>}
+                        <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{a.source} · revisado {formatDate(a.checkedAt)}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {s.incidents && (
                   <div className="flex gap-2 rounded-xl p-3" style={{ background: 'rgba(255,149,0,0.1)' }}>
