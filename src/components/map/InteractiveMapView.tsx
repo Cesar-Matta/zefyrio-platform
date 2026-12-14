@@ -34,6 +34,10 @@ interface AirspaceFeature {
 
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
+
+/** Colombian airport details shown in the airport popup. */
+type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; [key: string]: unknown };
+
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
   green: 'var(--color-system-green)',
@@ -199,13 +203,13 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const [rainPath, setRainPath] = useState<string | null>(null);
   const [rainError, setRainError] = useState(false);
   const [airspaces, setAirspaces] = useState<AirspaceFeature[]>([]);
-  const [navaidsData, setNavaidsData] = useState<any>(null);
-  const [hangGlidingData, setHangGlidingData] = useState<any>(null);
-  const [obstaclesData, setObstaclesData] = useState<any>(null);
+  const [navaidsData, setNavaidsData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [hangGlidingData, setHangGlidingData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [obstaclesData, setObstaclesData] = useState<GeoJSON.FeatureCollection | null>(null);
   // GOES-19 GeoColor satellite layer (cloud cover, both hemispheres)
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
   // Colombia local airport info (from co_airports.geojson)
-  const [coAirports, setCoAirports] = useState<Record<string, any>>({});
+  const [coAirports, setCoAirports] = useState<Record<string, AirportProps>>({});
   const lastAeroFetch = React.useRef<{lat: number, lon: number}>({ lat: -999, lon: -999 });
   
   const [mapState, setMapState] = useState({
@@ -217,8 +221,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     // Load Colombia local airport info for enriched popups
     fetch('/data/co_airports.geojson')
       .then(r => r.json())
-      .then((d: { features: Array<{ properties: any, geometry: any }> }) => {
-        const map: Record<string, any> = {};
+      .then((d: { features: Array<{ properties: AirportProps & { icaoCode?: string }, geometry?: { coordinates?: number[] } }> }) => {
+        const map: Record<string, AirportProps> = {};
         d.features.forEach(f => {
           const icao = f.properties.icaoCode;
           if (icao && f.geometry?.coordinates) {
@@ -525,11 +529,11 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
               ))}
             {/* Render local Colombia airports that don't have METAR data */}
             {Object.values(coAirports)
-              .filter(ap => ap.icaoCode && !metars.find(m => m.icaoId === ap.icaoCode.toUpperCase()))
+              .filter((ap): ap is AirportProps & { icaoCode: string } => !!ap.icaoCode && !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()))
               .map(ap => (
                 <SmartAirportMarker 
                   key={ap.icaoCode}
-                  metar={{ icaoId: ap.icaoCode, name: ap.name, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
+                  metar={{ icaoId: ap.icaoCode, name: ap.name ?? ap.icaoCode, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
                   airportInfo={ap}
                 />
               ))}

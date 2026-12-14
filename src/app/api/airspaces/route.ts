@@ -5,6 +5,18 @@ import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
 
+
+/** Fields read from the FAA airspace layers (class airspace and special use). */
+interface FaaFeature {
+  properties: { CLASS?: string; NAME?: string; IDENT?: string; TYPE_CODE?: string; LOWER_VAL?: number; UPPER_VAL?: number };
+  geometry: unknown;
+}
+/** Fields read from an OpenAIP airspace item. */
+interface OpenAipItem {
+  _id?: string; name?: string; type?: number; icaoClass?: number; activity?: number;
+  upperLimit?: unknown; lowerLimit?: unknown; geometry?: unknown;
+}
+
 async function getLocalFallback(south: string, west: string, north: string, east: string) {
   try {
     const filePath = path.join(process.cwd(), 'public', 'data', 'co_asp.geojson');
@@ -55,7 +67,7 @@ async function getFAAAirspaces(south: string, west: string, north: string, east:
     if (classRes && classRes.ok) {
       const classData = await classRes.json();
       if (classData.features) {
-        const mapped = classData.features.map((f: any) => {
+        const mapped = (classData.features as FaaFeature[]).map((f) => {
           let t = '';
           let c = '';
           if (f.properties.CLASS === 'B' || f.properties.CLASS === 'C') t = 'TMA';
@@ -74,14 +86,15 @@ async function getFAAAirspaces(south: string, west: string, north: string, east:
             geometry: f.geometry
           };
         });
-        features = [...features, ...mapped];
+        // FAA layers use text labels for type and class; the map reads both forms.
+        features = [...features, ...(mapped as unknown as AirspaceFeature[])];
       }
     }
     
     if (suaRes && suaRes.ok) {
       const suaData = await suaRes.json();
       if (suaData.features) {
-        const mapped = suaData.features.map((f: any) => {
+        const mapped = (suaData.features as FaaFeature[]).map((f) => {
           let t = '';
           const tc = f.properties.TYPE_CODE;
           if (tc === 'R') t = 'R';
@@ -100,7 +113,8 @@ async function getFAAAirspaces(south: string, west: string, north: string, east:
             geometry: f.geometry
           };
         });
-        features = [...features, ...mapped];
+        // FAA layers use text labels for type and class; the map reads both forms.
+        features = [...features, ...(mapped as unknown as AirspaceFeature[])];
       }
     }
     
@@ -153,7 +167,7 @@ export async function GET(req: NextRequest) {
     }
 
     const data = await response.json();
-    const features = ((data.items as any[]) || [])
+    const features = ((data.items as OpenAipItem[] | undefined) || [])
       .filter((item) => item?.geometry)
       .map((item) => ({
         type: "Feature",

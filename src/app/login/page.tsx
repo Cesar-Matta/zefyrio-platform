@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { PlaneTakeoff, Mail, Eye, EyeOff, Loader2 } from 'lucide-react';
 
 const GoogleIcon = () => (
@@ -22,15 +22,14 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    // Surface any error returned by the OAuth callback (?error=...)
+    if (typeof window === 'undefined') return '';
+    const urlError = new URLSearchParams(window.location.search).get('error');
+    return urlError ? decodeURIComponent(urlError) : '';
+  });
   const supabase = createClient();
 
-  // Surface any error returned by the OAuth callback (?error=...)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlError = params.get('error');
-    if (urlError) setError(decodeURIComponent(urlError));
-  }, []);
 
   const handlePassword = async (e: React.FormEvent) => {
     e.preventDefault();
