@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { ShieldAlert, AlertOctagon, Ban, Lock, ChevronDown } from 'lucide-react';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
+import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM } from '@/lib/airspace';
 
 interface AirspaceItem {
   properties: {
@@ -21,16 +22,7 @@ interface AirspaceItem {
   };
 }
 
-// Severity bucket for drones — color, label, priority (lower = more dangerous)
-// Keys are OpenAIP v2 airspace type codes (see /api/notams).
-const SEVERITY: Record<number, { tone: string; label: string; priority: number }> = {
-  3:  { tone: 'red',    label: 'PROHIBIDO',   priority: 1 }, // Prohibited
-  1:  { tone: 'red',    label: 'RESTRINGIDO', priority: 2 }, // Restricted
-  31: { tone: 'red',    label: 'TFR',         priority: 2 }, // Temporary flight restriction
-  2:  { tone: 'orange', label: 'PELIGRO',     priority: 3 }, // Danger
-  4:  { tone: 'amber',  label: 'CTR',         priority: 4 }, // Control Zone
-  7:  { tone: 'yellow', label: 'TMA',         priority: 6 }, // Terminal Maneuvering
-};
+const SEVERITY = AIRSPACE_SEVERITY;
 
 const TONE_STYLES: Record<string, { border: string; bg: string; text: string; dot: string }> = {
   red:    { border: 'border-[var(--color-system-red)]/20',    bg: 'bg-[var(--color-system-red)]/10',    text: 'text-[var(--color-system-red)]',    dot: 'bg-[var(--color-system-red)]' },
@@ -66,7 +58,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
     // Drone-relevant radius: 15 nm (~28 km).
     // Consumer drones range 1-5 km, pro drones 10-30 km.
     // Anything beyond 15 nm is informational noise for a drone pilot.
-    const DRONE_RADIUS_NM = 15;
+    const DRONE_RADIUS_NM = DRONE_AIRSPACE_RADIUS_NM;
 
     fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_RADIUS_NM}`, { signal: ctrl.signal })
       .then(r => r.json())

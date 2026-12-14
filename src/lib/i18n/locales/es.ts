@@ -61,12 +61,10 @@ const es = {
   wind_gusts: 'RÁFAGAS',
 
   // Navigation
-  nav_hud: 'PANEL',
-  nav_radar: 'RADAR',
-  nav_wind: 'VIENTO',
-  nav_forecast: 'PREV',
-  nav_map: 'MAPA',
-  nav_log: 'BITÁCORA',
+  nav_flight: 'Vuelo',
+  nav_weather: 'Clima',
+  nav_map: 'Mapa',
+  nav_log: 'Bitácora',
 
   // Map
   map_initializing: 'INICIALIZANDO RADAR...',

@@ -70,6 +70,7 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'airports',   label: 'Aeropuertos y METAR', icon: RadioTower, color: 'var(--color-system-blue)', group: 'airports' },
   { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
   { id: 'goes',       label: 'Nubes GOES‑19',    icon: Cloud,      color: '#38BDF8', group: 'base' },
+  { id: 'rain',       label: 'Radar de lluvia',  icon: CloudRain,  color: '#3B82F6', group: 'base' },
 ];
 
 const LAYER_INITIAL: Record<string, boolean> = {
@@ -77,7 +78,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
   classAD: false,
-  adsb: true, satellite: false, goes: false, airports: true,
+  adsb: true, satellite: false, goes: false, airports: true, rain: false,
 };
 
 const GROUP_META: Record<string, { label: string; icon: LucideIcon; accent: string }> = {
@@ -192,7 +193,9 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
   const [notams, setNotams] = useState<Array<{ icaoId: string; id?: string; content?: string }>>([]);
+  // Latest RainViewer radar frame; 'error' when the service did not answer.
   const [rainPath, setRainPath] = useState<string | null>(null);
+  const [rainError, setRainError] = useState(false);
   const [airspaces, setAirspaces] = useState<AirspaceFeature[]>([]);
   const [navaidsData, setNavaidsData] = useState<any>(null);
   const [hangGlidingData, setHangGlidingData] = useState<any>(null);
@@ -253,6 +256,27 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const interval = setInterval(load, 5 * 60 * 1000);
     return () => { alive = false; clearInterval(interval); };
   }, [layers.goes]);
+
+  // Rain radar (RainViewer): fetch the newest frame only while the layer is on.
+  // No invented fallback frame: if the service fails, the layer stays empty
+  // and a note says so.
+  useEffect(() => {
+    if (!layers.rain) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetchWithTimeout('https://api.rainviewer.com/public/weather-maps.json', {}, 6000);
+        const d = await r.json() as { radar?: { past?: Array<{ path: string }> } };
+        const past = d.radar?.past ?? [];
+        if (!alive) return;
+        if (past.length > 0) { setRainPath(past[past.length - 1].path); setRainError(false); }
+        else setRainError(true);
+      } catch { if (alive) setRainError(true); }
+    };
+    load();
+    const interval = setInterval(load, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(interval); };
+  }, [layers.rain]);
 
   useEffect(() => {
     if (!layers.adsb) return;
@@ -370,6 +394,18 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             maxNativeZoom={8}
             maxZoom={18}
             className="goes-tiles"
+          />
+        )}
+
+        {/* Rain radar (RainViewer) */}
+        {layers.rain && rainPath && (
+          <TileLayer
+            key={rainPath}
+            url={`https://tilecache.rainviewer.com${rainPath}/256/{z}/{x}/{y}/2/1_1.png`}
+            opacity={0.65}
+            zIndex={3}
+            maxNativeZoom={7}
+            maxZoom={18}
           />
         )}
 
@@ -543,6 +579,16 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           <Cloud className="w-3 h-3" style={{ color: '#38BDF8' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             GOES‑19{goesTile?.iso ? ` · ${new Date(goesTile.iso).toUTCString().slice(17, 22)}Z` : ''}
+          </span>
+        </div>
+      )}
+
+      {layers.rain && rainError && (
+        <div className="absolute bottom-32 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <CloudRain className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
+            El radar de lluvia no respondió
           </span>
         </div>
       )}

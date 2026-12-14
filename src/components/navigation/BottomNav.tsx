@@ -1,66 +1,56 @@
 "use client";
-// BottomNav — Redesign Premium v4.0
-// i18n-ready — now includes LOG tab
+// BottomNav — four tabs, each one a clear task: Vuelo (can I fly now?),
+// Clima (forecast), Mapa (one map with layers) and Bitácora (my flights).
 
-import { Activity, CloudLightning, Wind, Navigation, BookOpen, BarChart2, type LucideIcon } from "lucide-react";
-import { useTheme } from "@/components/providers/ThemeProvider";
+import { PlaneTakeoff, CloudSun, Map as MapIcon, BookOpen, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import type { TranslationKey } from "@/lib/i18n/locales/en";
 
+export type TabId = 'vuelo' | 'clima' | 'mapa' | 'bitacora';
+
 interface BottomNavProps {
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
+  activeTab: TabId;
+  setActiveTab: (tab: TabId) => void;
 }
 
-const TABS: { id: string; Icon: LucideIcon; labelKey: TranslationKey }[] = [
-  { id: 'telemetry',  Icon: Activity,       labelKey: 'nav_hud'      },
-  { id: 'weather',    Icon: CloudLightning, labelKey: 'nav_radar'    },
-  { id: 'wind',       Icon: Wind,           labelKey: 'nav_wind'     },
-  { id: 'forecast',   Icon: BarChart2,      labelKey: 'nav_forecast' },
-  { id: 'map',        Icon: Navigation,     labelKey: 'nav_map'      },
-  { id: 'log',        Icon: BookOpen,       labelKey: 'nav_log'      },
+const TABS: { id: TabId; Icon: LucideIcon; labelKey: TranslationKey }[] = [
+  { id: 'vuelo',    Icon: PlaneTakeoff, labelKey: 'nav_flight'  },
+  { id: 'clima',    Icon: CloudSun,     labelKey: 'nav_weather' },
+  { id: 'mapa',     Icon: MapIcon,      labelKey: 'nav_map'     },
+  { id: 'bitacora', Icon: BookOpen,     labelKey: 'nav_log'     },
 ];
 
 export default function BottomNav({ activeTab, setActiveTab }: BottomNavProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="absolute bottom-6 left-0 right-0 flex justify-center z-20 pointer-events-none px-4">
-      <nav 
-        className="pointer-events-auto rounded-[20px] w-[95%] max-w-[420px] transition-all"
-        style={{ 
-          background: 'var(--z-glass-bg)', 
+    <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none px-3"
+      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <nav
+        className="pointer-events-auto rounded-[24px] w-full flex"
+        style={{
+          background: 'var(--z-nav-bg)',
           backdropFilter: 'var(--z-glass-blur)',
           WebkitBackdropFilter: 'var(--z-glass-blur)',
-          border: '0.5px solid rgba(0,0,0,0.15)',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.04)'
+          border: '0.5px solid var(--z-border)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
         }}
       >
-        <div className="flex items-center justify-between px-5 py-3">
-          {TABS.map(({ id, Icon, labelKey }) => {
-            const isActive = activeTab === id;
-            return (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                aria-label={t(labelKey)}
-                className="relative flex flex-col items-center justify-center cursor-pointer transition-transform duration-200 active:scale-95"
-                style={{ 
-                    width: '56px',
-                    color: isActive ? 'var(--z-cyan)' : 'var(--z-muted)'
-                }}
-              >
-                <div className="relative">
-                  <Icon size={20} className="transition-all duration-300" strokeWidth={isActive ? 2.5 : 1.5} />
-                </div>
-                  
-                <span className="text-[9px] font-medium tracking-widest uppercase transition-all duration-300 mt-1">
-                  {t(labelKey)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {TABS.map(({ id, Icon, labelKey }) => {
+          const isActive = activeTab === id;
+          return (
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              aria-current={isActive ? 'page' : undefined}
+              className="flex-1 flex flex-col items-center justify-center gap-1 py-2.5 transition-transform active:scale-95"
+              style={{ color: isActive ? 'var(--z-cyan)' : 'var(--z-muted)' }}
+            >
+              <Icon size={22} strokeWidth={isActive ? 2.3 : 1.7} />
+              <span className="text-[11px] font-medium leading-none">{t(labelKey)}</span>
+            </button>
+          );
+        })}
       </nav>
     </div>
   );

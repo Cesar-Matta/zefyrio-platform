@@ -1,0 +1,125 @@
+"use client";
+// Small data hooks for the Vuelo summary cards: the nearest METAR stations and
+// the airspace around the pilot. Each result is tagged with the place it was
+// fetched for, so a card never shows the previous place's data as current.
+
+import { useEffect, useState } from 'react';
+import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM, type AirspaceTone } from '@/lib/airspace';
+
+export interface MetarStation {
+  icaoId: string;
+  name?: string;
+  fltcat?: string;
+  rawOb?: string;
+  lat?: number;
+  lon?: number;
+  clouds?: Array<{ base?: number }>;
+  /** Distance to the pilot's point, km; null when the station has no position. */
+  distanceKm: number | null;
+}
+
+export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+interface Tagged<T> { key: string; data: T | null; error: boolean }
+
+/** METAR stations near a point, nearest first. */
+export function useNearbyMetar(lat: number | null, lon: number | null) {
+  const key = lat != null && lon != null ? `${lat.toFixed(3)},${lon.toFixed(3)}` : '';
+  const [res, setRes] = useState<Tagged<MetarStation[]>>({ key: '', data: null, error: false });
+
+  useEffect(() => {
+    if (lat == null || lon == null) return;
+    const ctrl = new AbortController();
+    const k = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+    fetch(`/api/aero?lat=${lat}&lon=${lon}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d: { metar?: Omit<MetarStation, 'distanceKm'>[] }) => {
+        const seen = new Set<string>();
+        const list: MetarStation[] = [];
+        for (const m of d.metar ?? []) {
+          if (!m?.icaoId || seen.has(m.icaoId)) continue;
+          seen.add(m.icaoId);
+          const dist = typeof m.lat === 'number' && typeof m.lon === 'number'
+            ? distanceKm(lat, lon, m.lat, m.lon) : null;
+          list.push({ ...m, distanceKm: dist });
+        }
+        list.sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9));
+        setRes({ key: k, data: list, error: false });
+      })
+      .catch((err: Error) => {
+        if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });
+      });
+    return () => ctrl.abort();
+  }, [lat, lon]);
+
+  const current = res.key === key && key !== '';
+  return {
+    loading: key !== '' && !current,
+    error: current && res.error,
+    stations: current ? res.data ?? [] : [],
+  };
+}
+
+export interface AirspaceSummary {
+  count: number;
+  /** Most restrictive zone nearby, or null when there is none. */
+  worst: { label: string; tone: AirspaceTone; distanceNm: number | null } | null;
+  /** False when the server could not confirm the airspace for this spot. */
+  verified: boolean;
+}
+
+interface AirspaceItem {
+  properties: { airspaceType: number; typeLabel?: string; distanceNm: number | null };
+}
+
+/** Restricted or controlled airspace within the drone radius. */
+export function useAirspaceSummary(lat: number | null, lon: number | null) {
+  const key = lat != null && lon != null ? `${lat.toFixed(3)},${lon.toFixed(3)}` : '';
+  const [res, setRes] = useState<Tagged<AirspaceSummary>>({ key: '', data: null, error: false });
+
+  useEffect(() => {
+    if (lat == null || lon == null) return;
+    const ctrl = new AbortController();
+    const k = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+    fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_AIRSPACE_RADIUS_NM}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d: { items?: AirspaceItem[]; verified?: boolean }) => {
+        const items = (d.items ?? []).filter((z) => {
+          const dist = z.properties?.distanceNm;
+          return dist == null || dist <= DRONE_AIRSPACE_RADIUS_NM;
+        });
+        let worst: AirspaceSummary['worst'] = null;
+        let worstPri = Infinity;
+        for (const z of items) {
+          const sev = AIRSPACE_SEVERITY[z.properties.airspaceType];
+          const pri = sev?.priority ?? 99;
+          if (pri < worstPri) {
+            worstPri = pri;
+            worst = {
+              label: sev?.label ?? (z.properties.typeLabel || 'ZONA').toUpperCase(),
+              tone: sev?.tone ?? 'amber',
+              distanceNm: z.properties.distanceNm,
+            };
+          }
+        }
+        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false }, error: false });
+      })
+      .catch((err: Error) => {
+        if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });
+      });
+    return () => ctrl.abort();
+  }, [lat, lon]);
+
+  const current = res.key === key && key !== '';
+  return {
+    loading: key !== '' && !current,
+    error: current && res.error,
+    summary: current ? res.data : null,
+  };
+}

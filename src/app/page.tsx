@@ -2,34 +2,24 @@
 
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { MapPin, Plane, PlaneTakeoff, Search, X, Loader2 } from "lucide-react";
+import { MapPin, Plane, Search, X, Loader2, Wind } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
 import { getMockTelemetry } from "@/lib/api/weatherMock";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-// Atomic Components
-import CopilotStatus from "@/components/telemetry/CopilotStatus";
-import NoFlyZones from "@/components/telemetry/NoFlyZones";
-import NotamAlert from "@/components/telemetry/NotamAlert";
-// SigmetAlert removed from drone HUD — SIGMETs cover FL100-FL450 (10k-45k ft),
-// not relevant for drone ops (<400 ft). Keep for future fixed-wing fork.
-// import SigmetAlert from "@/components/telemetry/SigmetAlert";
-import TacticalTopBar from "@/components/telemetry/TacticalTopBar";
+import FlightHome from "@/components/vuelo/FlightHome";
 import KpTimelineScrubber from "@/components/weather/KpTimelineScrubber";
-import WeatherCards from "@/components/telemetry/WeatherCards";
-import FlightWindow from "@/components/telemetry/FlightWindow";
 import FlightLog from "@/components/telemetry/FlightLog";
 import FlightAnalytics from "@/components/telemetry/FlightAnalytics";
-import AtmosphereCards from "@/components/telemetry/AtmosphereCards";
-import PushNotificationManager from "@/components/ui/PushNotificationManager";
-import BottomNav from "@/components/navigation/BottomNav";
-import MetarBoard from "@/components/weather/MetarBoard";
+import BottomNav, { type TabId } from "@/components/navigation/BottomNav";
 import WindyView from "@/components/weather/WindyView";
 import ForecastBar8Day from "@/components/weather/ForecastBar8Day";
 import WindForecastTable from "@/components/weather/WindForecastTable";
 import ForecastCards from "@/components/weather/ForecastCards";
+import Sheet from "@/components/ui/Sheet";
+import Segmented from "@/components/ui/Segmented";
 
 // FIX: Leaflet SSR Error - Import Map component ONLY on client
 const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMapView"), { 
@@ -41,7 +31,11 @@ import UserMenu from "@/components/ui/UserMenu";
 import { useTheme } from "@/components/providers/ThemeProvider";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState('telemetry');
+  const [activeTab, setActiveTab] = useState<TabId>('vuelo');
+  const [climaView, setClimaView] = useState<'horas' | 'dias' | 'viento'>('horas');
+  const [logView, setLogView] = useState<'vuelos' | 'stats'>('vuelos');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [showWindy, setShowWindy] = useState(false);
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
   // True when neither the IP lookup nor the browser GPS gave a position
@@ -51,7 +45,7 @@ export default function Home() {
   const [icaoLoading, setIcaoLoading] = useState(false);
   const [icaoError, setIcaoError] = useState('');
 
-  const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode } = useStore();
+  const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
   const { t } = useTranslation();
 
@@ -181,7 +175,8 @@ export default function Home() {
   }, []);
 
   const handleSyncLocation = async (lat: number, lon: number) => {
-    setActiveTab('telemetry'); // Go back to HUD
+    setActiveTab('vuelo'); // Go back to the flight summary
+    setSearchOpen(false);
     setLoadingTelemetry(true);
     try {
       setCoords({ lat, lon });
@@ -277,280 +272,234 @@ export default function Home() {
   const effectiveLon = telemetryData.gps?.lon ?? coords?.lon ?? null;
   const hasLocation = effectiveLat !== null && effectiveLon !== null;
 
-  // Demo mode banner (shown when offline fallback triggered)
-  const isDemo = !telemetryData.gps?.lat && !coords;
+  const placeTitle = viewingAirport
+    ? (viewingAirport.icao === 'MAPA' ? viewingAirport.name : `${viewingAirport.icao} · ${viewingAirport.name}`)
+    : hasLocation
+      ? (telemetryData.locationName || 'Mi ubicación')
+      : locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…';
+  const placeCoords = viewingAirport
+    ? `${toAeronautical(viewingAirport.lat, true)}  ${toAeronautical(viewingAirport.lon, false)}`
+    : hasLocation
+      ? `${toAeronautical(effectiveLat as number, true)}  ${toAeronautical(effectiveLon as number, false)}`
+      : locationFailed ? 'Permite la ubicación o busca tu ciudad con la lupa' : '';
+
+  const noLocation = (
+    <div className="flex-1 w-full rounded-[22px] flex flex-col items-center justify-center gap-2 p-6 text-center z-card"
+      style={{ border: '1px solid var(--z-border)' }}>
+      <span className="text-[15px] font-semibold" style={{ color: 'var(--z-text)' }}>
+        {locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…'}
+      </span>
+      {locationFailed && (
+        <span className="text-[13px] max-w-xs" style={{ color: 'var(--z-muted)' }}>
+          Permite la ubicación en el navegador y recarga la página, o busca tu ciudad o un código OACI con la lupa de arriba.
+        </span>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex items-center justify-center p-0 md:p-8 font-sans theme-transition"
       style={{ backgroundColor: 'var(--z-bg)' }}>
-      <main className="w-full max-w-[430px] h-[100dvh] md:h-[932px] relative overflow-hidden md:rounded-[3rem] shadow-2xl flex flex-col items-center border-[10px] md:border-x-[12px] md:border-y-[24px] theme-transition"
+      <main className="w-full max-w-[430px] h-[100dvh] md:h-[932px] relative overflow-hidden md:rounded-[3rem] shadow-2xl flex flex-col border-[10px] md:border-x-[12px] md:border-y-[24px] theme-transition"
         style={{
           backgroundColor: 'var(--z-surface)',
           borderColor: 'var(--z-bg)',
           boxShadow: 'var(--z-shadow)',
         }}>
-        
-        {/* Background Grid - only in dark mode */}
-        {isDark && <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:24px_24px]" />}
-        
-        <div className="w-full h-full overflow-y-auto px-5 pt-3 pb-36 scrollbar-hide flex flex-col gap-3 relative z-10 transition-all" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-          
-          {/* Demo mode banner */}
-          {isDemo && (
-            <div className="rounded-[16px] px-3 py-2.5 mb-1 flex items-center gap-2 shrink-0"
-              style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
-              <span className="text-[12px] font-medium" style={{ color: 'var(--color-system-orange)' }}>
-                ⚠️ Modo Demo — Sin señal GPS
-              </span>
-            </div>
-          )}
 
-          {/* Main App Header */}
-          <header className="flex justify-between items-center shrink-0 mb-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center shrink-0">
-                <img
-                  src={isDark ? "/logo-dark.png" : "/logo-light.png"}
-                  alt="Zefyrio Logo"
-                  className="h-8 w-auto object-contain"
-                />
-              </div>
-              <span className="text-xl font-extrabold tracking-tight" style={{ color: 'var(--z-text)' }}>ZEFYRIO</span>
-            </div>
+        {/* ── Top bar: logo, place, search and the settings menu ── */}
+        <header className="shrink-0 px-4 pb-2 flex flex-col gap-2 relative z-30" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <div className="flex items-center gap-2">
+            <img
+              src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+              alt="Zefyrio"
+              className="h-7 w-auto object-contain"
+            />
+            <span className="text-[19px] font-bold tracking-tight flex-1" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="w-[38px] h-[38px] rounded-full flex items-center justify-center transition active:scale-95"
+              style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
+              aria-label="Buscar lugar"
+            >
+              <Search className="w-[18px] h-[18px]" style={{ color: 'var(--z-text)' }} />
+            </button>
             <UserMenu />
-          </header>
+          </div>
 
-          {/* Location Bar — current coords OR airport badge */}
-          {viewingAirport ? (
-            <div className="rounded-[16px] px-3 py-2.5 flex items-center gap-2 shrink-0"
-              style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
-              <Plane className="w-4 h-4 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xs font-black tracking-wider" style={{ color: 'var(--color-system-orange)' }}>
-                    {viewingAirport.icao}
-                  </span>
-                  <span className="text-[10px] truncate" style={{ color: 'var(--z-text)' }}>
-                    {viewingAirport.name}
-                  </span>
-                </div>
-                <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
-                  {toAeronautical(viewingAirport.lat, true)}  {toAeronautical(viewingAirport.lon, false)}
-                </span>
-              </div>
+          {/* Place being shown */}
+          <div className="flex items-center gap-2 min-w-0">
+            {viewingAirport
+              ? <Plane className="w-4 h-4 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
+              : <MapPin className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />}
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold truncate leading-tight" style={{ color: 'var(--z-text)' }}>
+                {placeTitle}
+                {isLoadingTelemetry && hasLocation && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" style={{ color: 'var(--z-muted)' }} />}
+              </p>
+              {placeCoords && (
+                <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+              )}
+            </div>
+            {viewingAirport && (
               <button
                 onClick={exitAirportView}
-                className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center hover:bg-white/10 transition"
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium"
+                style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '0.5px solid var(--z-border)' }}
                 title="Volver a mi ubicación"
               >
-                <X className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} />
+                <X className="w-3.5 h-3.5" /> Mi ubicación
               </button>
-            </div>
-          ) : hasLocation ? (
-            <div className="rounded-[16px] px-3 py-2 flex items-center gap-2 shrink-0"
-              style={{ background: 'var(--z-glass-bg)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
-              <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--z-cyan)' }} />
-              <span className="text-[10px] font-medium tracking-wider" style={{ color: 'var(--z-text)' }}>
-                {toAeronautical(effectiveLat as number, true)}  {toAeronautical(effectiveLon as number, false)}
-              </span>
-              <span className="ml-auto text-[8px] tracking-tight" style={{ color: 'var(--z-cyan)' }}>
-                MI POSICIÓN
-              </span>
-            </div>
-          ) : null}
+            )}
+          </div>
+        </header>
 
-          {/* ICAO Airport Search */}
-          <form onSubmit={handleIcaoSearch} className="shrink-0">
-            <div className="flex items-center gap-2 rounded-[16px] px-3 py-2 transition-all"
+        {/* ── Tab content ── */}
+        {activeTab === 'mapa' ? (
+          <div className="flex-1 relative px-3 pb-[92px] flex flex-col">
+            {hasLocation ? (
+              <div className="flex-1 w-full rounded-[22px] overflow-hidden relative" style={{ border: '1px solid var(--z-border)' }}>
+                {showWindy ? (
+                  <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
+                ) : (
+                  <InteractiveMapView
+                    initialLat={effectiveLat as number}
+                    initialLon={effectiveLon as number}
+                    onSyncLocation={handleSyncLocation}
+                  />
+                )}
+                {/* Animated wind (Windy) instead of the layered map */}
+                <button
+                  onClick={() => setShowWindy((v) => !v)}
+                  className="absolute top-3 left-3 z-[1100] flex items-center gap-1.5 px-3 py-2 rounded-full text-[12px] font-medium shadow-lg"
+                  style={{
+                    background: showWindy ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
+                    color: showWindy ? '#ffffff' : 'var(--z-text)',
+                    border: '0.5px solid var(--z-border)',
+                    backdropFilter: 'var(--z-glass-blur)',
+                  }}
+                >
+                  <Wind className="w-4 h-4" /> {showWindy ? 'Volver al mapa' : 'Viento animado'}
+                </button>
+              </div>
+            ) : noLocation}
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[110px] flex flex-col gap-3 relative z-10">
+
+            {activeTab === 'vuelo' && (
+              <FlightHome
+                data={telemetryData}
+                lat={effectiveLat}
+                lon={effectiveLon}
+                profileLabel={profileLabel}
+                online={!isOfflineMode}
+              />
+            )}
+
+            {activeTab === 'clima' && (
+              <>
+                <Segmented
+                  options={[
+                    { id: 'horas', label: 'Próximas horas' },
+                    { id: 'dias', label: '8 días' },
+                    { id: 'viento', label: 'Viento y Kp' },
+                  ]}
+                  value={climaView}
+                  onChange={setClimaView}
+                />
+                {!hasLocation ? noLocation : (
+                  <div key={climaView} className="flex flex-col gap-4 animate-in fade-in duration-300">
+                    {climaView === 'horas' && (
+                      <ForecastCards lat={effectiveLat as number} lon={effectiveLon as number} />
+                    )}
+                    {climaView === 'dias' && (
+                      <div className="rounded-[22px] overflow-hidden p-4 z-card" style={{ border: '1px solid var(--z-border)' }}>
+                        <ForecastBar8Day
+                          lat={effectiveLat as number}
+                          lon={effectiveLon as number}
+                          locationName={viewingAirport ? viewingAirport.name : (telemetryData.locationName || 'Mi ubicación')}
+                        />
+                      </div>
+                    )}
+                    {climaView === 'viento' && (
+                      <>
+                        <WindForecastTable />
+                        {telemetryData.kpForecast && !telemetryData.isSample && (
+                          <KpTimelineScrubber kpForecast={telemetryData.kpForecast} />
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {activeTab === 'bitacora' && (
+              <>
+                <Segmented
+                  options={[
+                    { id: 'vuelos', label: 'Vuelos' },
+                    { id: 'stats', label: 'Estadísticas' },
+                  ]}
+                  value={logView}
+                  onChange={setLogView}
+                />
+                <div key={logView} className="flex flex-col gap-4 animate-in fade-in duration-300">
+                  {logView === 'vuelos' ? <FlightLog /> : <FlightAnalytics />}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+
+        {/* Portal target for sheets — keeps them inside the phone frame */}
+        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[60]" />
+
+        {/* Search a place: airport code or town */}
+        <Sheet open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar lugar" subtitle="Código de aeropuerto (MHTG) o ciudad (Tegucigalpa)">
+          <form onSubmit={handleIcaoSearch} className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 rounded-[14px] px-3 py-2.5"
               style={{
-                background: 'var(--z-glass-bg)',
+                background: 'var(--z-card)',
                 border: `1px solid ${icaoError ? 'var(--color-system-red)' : 'var(--z-border)'}`,
-                boxShadow: 'var(--z-shadow)'
               }}>
               <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
               <input
                 type="text"
+                autoFocus
                 value={icaoInput}
                 onChange={(e) => { setIcaoInput(e.target.value); setIcaoError(''); }}
-                placeholder="Aeropuerto (SKBO) o Población (Guatapé)"
-                className="flex-1 bg-transparent outline-none text-[13px] font-medium tracking-wide placeholder:text-gray-500"
+                placeholder="Aeropuerto o ciudad"
+                className="flex-1 bg-transparent outline-none text-[15px]"
                 style={{ color: 'var(--z-text)' }}
               />
-              <button
-                type="submit"
-                disabled={icaoLoading || icaoInput.trim().length < 2}
-                className="shrink-0 px-4 py-1.5 rounded-full text-[11px] font-semibold tracking-wide transition-all disabled:opacity-50"
-                style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
-              >
-                {icaoLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Buscar'}
-              </button>
             </div>
             {icaoError && (
-              <p className="text-[10px] mt-1 px-1" style={{ color: 'var(--color-system-red)' }}>{icaoError}</p>
+              <p className="text-[12px] px-1" style={{ color: 'var(--color-system-red)' }}>{icaoError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={icaoLoading || icaoInput.trim().length < 2}
+              className="w-full py-3 rounded-[14px] text-[15px] font-semibold transition disabled:opacity-50 flex items-center justify-center"
+              style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
+            >
+              {icaoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Buscar'}
+            </button>
+            {viewingAirport && (
+              <button
+                type="button"
+                onClick={() => { setSearchOpen(false); exitAirportView(); }}
+                className="w-full py-3 rounded-[14px] text-[15px] font-medium"
+                style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                Volver a mi ubicación
+              </button>
             )}
           </form>
-
-          {/* TELEMETRY TAB */}
-          {activeTab === 'telemetry' && (
-             <div className="flex flex-col gap-5 animate-in fade-in slide-in-from-bottom-8 duration-500 pb-10">
-                <CopilotStatus
-                  status={telemetryData.status}
-                  aiMessage={telemetryData.aiMessage}
-                  profileLabel={profileLabel}
-                  data={telemetryData}
-                />
-                
-                {/* TFR / NO-FLY ZONES — skip while we have no real location */}
-                {hasLocation && (
-                  <NoFlyZones lat={effectiveLat as number} lon={effectiveLon as number} />
-                )}
-
-                {/* NOTAM ALERTS */}
-                {hasLocation && (
-                  <NotamAlert lat={effectiveLat as number} lon={effectiveLon as number} />
-                )}
-      
-                {/* Sample data is never shown as numbers: a pilot could read
-                    them as real conditions. */}
-                {telemetryData.isSample ? (
-                  <section className="rounded-xl border border-[var(--z-border)] z-card px-3 py-4 text-center shrink-0">
-                    <p className="text-[11px] font-bold" style={{ color: 'var(--z-text)' }}>
-                      Buscando el clima de este lugar
-                    </p>
-                    <p className="text-[10px] mt-1" style={{ color: 'var(--z-muted)' }}>
-                      Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto responda una de las fuentes (Open-Meteo, MET Norway o el METAR más cercano).
-                    </p>
-                  </section>
-                ) : (
-                <section className="flex flex-col gap-4 shrink-0">
-                  <TacticalTopBar 
-                    gpsAccuracyM={telemetryData.gpsAccuracyM} 
-                    kpIndex={telemetryData.kpIndex} 
-                    kpTime={telemetryData.kpTime}
-                    kpSource={telemetryData.kpSource}
-                    surfaceWind={telemetryData.surfaceWind} 
-                    maxGusts={telemetryData.maxGusts} 
-                    online={!isOfflineMode}
-                  />
-
-                  <WeatherCards temperature={telemetryData.temperature} feelsLike={telemetryData.feelsLike} precipMm={telemetryData.precipMm} clouds={telemetryData.clouds} />
-                  
-                  <AtmosphereCards visibility={telemetryData.visibility} cloudBase={telemetryData.cloudBase} />
-                  
-                  <FlightWindow sun={telemetryData.sun} />
-
-                  {telemetryData.weatherSource && (
-                    <div className="text-[9px] text-center flex flex-col gap-0.5" style={{ color: 'var(--z-muted)' }}>
-                      <p>
-                        Clima: {telemetryData.weatherSource}
-                        {telemetryData.weatherAgeMin != null && (
-                          <span style={{ color: 'var(--color-system-orange)' }}>
-                            {' '}· última lectura, hace {telemetryData.weatherAgeMin < 60
-                              ? `${telemetryData.weatherAgeMin} min`
-                              : `${Math.floor(telemetryData.weatherAgeMin / 60)} h ${telemetryData.weatherAgeMin % 60} min`}
-                          </span>
-                        )}
-                      </p>
-                      {(telemetryData.weatherNotes ?? []).map((n, i) => <p key={i}>{n}</p>)}
-                    </div>
-                  )}
-                </section>
-                )}
-             </div>
-          )}
-
-          {/* WEATHER/METAR TAB */}
-          {activeTab === 'weather' && hasLocation && (
-             <MetarBoard lat={effectiveLat as number} lon={effectiveLon as number} />
-          )}
-
-          {/* FORECAST TAB */}
-          {activeTab === 'forecast' && hasLocation && (
-            <div className="flex-1 w-full flex flex-col gap-5 animate-in fade-in slide-in-from-bottom-8 duration-500 pb-10">
-              {/* Section header */}
-              <div className="flex items-center gap-2">
-                <div className="w-1 h-5 rounded-full" style={{ background: '#f97316' }} />
-                <h2 className="text-sm font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Pronósticos</h2>
-                <span className="text-[10px] font-medium" style={{ color: 'var(--z-muted)' }}>8 días</span>
-              </div>
-              {/* 8-day forecast — rendered inline, not over the map */}
-              <div
-                className="rounded-2xl border overflow-hidden p-4"
-                style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}
-              >
-                <ForecastBar8Day 
-                  lat={effectiveLat as number} 
-                  lon={effectiveLon as number} 
-                  locationName={viewingAirport ? viewingAirport.name : (telemetryData?.locationName || 'Mi Ubicación')} 
-                />
-              </div>
-
-              {/* UAV-Style Wind Forecast Table */}
-              <WindForecastTable />
-
-              {telemetryData?.kpForecast && !telemetryData.isSample && (
-                <KpTimelineScrubber kpForecast={telemetryData.kpForecast} />
-              )}
-              {/* Hourly drone outlook — wind, UV, humidity, visibility */}
-              <div className="flex items-center gap-2 mt-1">
-                <div className="w-1 h-5 rounded-full" style={{ background: 'var(--color-system-blue)' }} />
-                <h2 className="text-sm font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Próximas 24h</h2>
-                <span className="text-[10px] font-medium" style={{ color: 'var(--z-muted)' }}>drone outlook</span>
-              </div>
-              <ForecastCards lat={effectiveLat as number} lon={effectiveLon as number} />
-            </div>
-          )}
-
-          {/* WIND TAB — Windy embed (full colour wind field + particles) */}
-          {activeTab === 'wind' && hasLocation && (
-            <div className="flex-1 w-full rounded-3xl overflow-hidden border border-white/5 animate-in fade-in zoom-in duration-500">
-              <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
-            </div>
-          )}
-
-          {/* MAP TAB — without a position there is nothing to centre on, so say why */}
-          {activeTab === 'map' && !hasLocation && (
-            <div className="flex-1 w-full rounded-3xl border border-white/5 flex flex-col items-center justify-center gap-2 p-6 text-center bg-[var(--z-card)]">
-              <span className="text-[11px] font-bold text-[var(--z-text)]">
-                {locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…'}
-              </span>
-              {locationFailed && (
-                <span className="text-[10px] text-[var(--z-muted)] max-w-xs">
-                  Permite la ubicación en el navegador y recarga la página, o escribe tu ciudad o un código OACI en el buscador de la pestaña principal.
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* MAP TAB */}
-          {activeTab === 'map' && hasLocation && (
-            <div className="flex-1 w-full rounded-3xl overflow-hidden border border-white/5 animate-in fade-in zoom-in duration-500">
-              <InteractiveMapView
-                initialLat={effectiveLat as number}
-                initialLon={effectiveLon as number}
-                onSyncLocation={handleSyncLocation}
-              />
-            </div>
-          )}
-
-          {/* LOG TAB */}
-          {activeTab === 'log' && (
-            <div className="flex-1 w-full overflow-y-auto px-1 pb-20 flex flex-col gap-4">
-              {/* Push Alerts */}
-              <PushNotificationManager />
-              {/* Session Logger */}
-              <FlightLog />
-              {/* Analytics Dashboard */}
-              <FlightAnalytics />
-            </div>
-          )}
-
-        </div>
-
-        <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
-
-        {/* Portal target for modals — keeps them inside the phone frame */}
-        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[60]" />
+        </Sheet>
       </main>
     </div>
   );

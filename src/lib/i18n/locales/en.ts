@@ -61,12 +61,10 @@ const en = {
   wind_gusts: 'GUSTS',
 
   // Navigation
-  nav_hud: 'HUD',
-  nav_radar: 'RADAR',
-  nav_wind: 'WIND',
-  nav_forecast: 'FCST',
-  nav_map: 'MAP',
-  nav_log: 'LOG',
+  nav_flight: 'Flight',
+  nav_weather: 'Weather',
+  nav_map: 'Map',
+  nav_log: 'Log',
 
   // Map
   map_initializing: 'INITIALIZING RADAR...',
