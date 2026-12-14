@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Next.js](https://img.shields.io/badge/Next.js_16.2-black?style=for-the-badge&logo=next.js&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js_16.5-black?style=for-the-badge&logo=next.js&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript_5-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
@@ -12,9 +12,69 @@
 
 **Plataforma de inteligencia meteorológica aeronáutica en tiempo real y Heads-Up Display (HUD) de seguridad para pilotos de drones, parapentistas, paracaidistas y aviación general.**
 
-[Previsualización en Vivo](https://zefyrio.vercel.app) · [Plan de Trabajo / Hoja de Ruta](./PLAN.md)
+[App en vivo](https://zefyrio.vercel.app) · [Demo sin cuenta](https://zefyrio.vercel.app/demo) · [Cambios y pendientes](./CHANGELOG.md) · [Plan de trabajo](./PLAN.md)
 
 </div>
+
+---
+
+## 📋 Pendientes (al 14 de diciembre de 2026)
+
+Esta es la lista corta para seguir trabajando. El detalle de cada punto, y todo lo que ya está hecho, está en [CHANGELOG.md](./CHANGELOG.md).
+
+### Para publicar
+- **Estado de la bitácora con espacio aéreo:** al registrar un vuelo se guarda el estado del clima y del espacio aéreo juntos (dentro de una zona restringida queda como "No volar"). Está hecho y probado en la rama `fix/estado-bitacora`, pero **todavía no está publicado**. Mientras no se publique, la app en vivo guarda solo el estado del clima.
+
+### Necesita una cuenta o clave
+- **Clave nueva de OpenAIP** (`OPENAIP_API_KEY`): la actual es rechazada. Mientras tanto, Honduras usa el AIP oficial de respaldo y el resto del mundo sale como "sin verificar".
+- **Clave de la FAA para los NOTAM** (`FAA_NOTAM_CLIENT_ID` y `FAA_NOTAM_CLIENT_SECRET`): hace falta abrir una cuenta en la FAA.
+
+### Espacio aéreo oficial de otros países
+- **Brasil:** la fuente oficial (DECEA) tiene todas las coordenadas, pero son cientos de zonas. Hay que descargarlas de `aisweb.decea.mil.br` y cargarlas con el script de `scripts/aip`, no a mano.
+- **Colombia:** el AIP de la Aerocivil no publica las coordenadas de las zonas. Por ahora se usa la copia de OpenAIP de enero de 2025.
+- **México y Argentina:** no se encontró la sección ENR 5.1 oficial (SENEAM y ANAC).
+- **CTR y TMA** todavía no se cargan del AIP (están en las secciones ENR 2.1 y AD 2).
+- **Honduras:** confirmar si hay una edición más nueva que la del 20 de marzo de 2025.
+
+### Por revisar
+- **Aeródromos sin METAR:** decidir qué mostrar cuando el aeródromo más cercano no publica METAR.
+- **Prueba en un teléfono real** y **guardar un vuelo con una cuenta real** (hasta ahora se probó en el navegador y en el demo).
+
+### Avisos de seguridad de Supabase (sin cambiar todavía)
+- Las funciones `handle_new_user` y `rls_auto_enable` corren con permisos de administrador y se pueden llamar sin sesión.
+- La función `handle_new_user` no fija su `search_path`.
+- Está apagada la protección que rechaza contraseñas filtradas.
+
+### Ideas para decidir
+- Lista antes de volar (batería, hélices, permiso y zona), guardada en la bitácora.
+- Mejores horas de hoy: una franja por hora en verde, amarillo o rojo.
+- Lugares guardados para abrirlos con un toque.
+- GNSS por constelación (GPS, GLONASS, Galileo, BeiDou): los datos reales solo se pueden leer en la app nativa de Android.
+- Otras en [CHANGELOG.md](./CHANGELOG.md): importar la ruta del vuelo, clima de vuelos pasados y la capa "Mis vuelos" en el mapa.
+
+### Más adelante
+- **Apps para Android e iOS** (por ejemplo con Capacitor), cuando todo lo anterior esté corregido.
+
+---
+
+## 💻 Cómo seguir desde el PC
+
+1. **Guarda primero tu carpeta local.** La copia de `C:\Users\csarm\Documents\Proyectos\ANTIGRAVITY\proyectos\zefyrio` puede ser más vieja que GitHub. Cópiala a otra carpeta (o compárala) antes de traer los cambios, para no perder nada que solo esté ahí.
+2. **Trae la última versión.** Lo más seguro es clonar en una carpeta nueva:
+   ```bash
+   git clone https://github.com/Cesar-Matta/zefyrio-platform.git
+   cd zefyrio-platform
+   ```
+   Si la carpeta local ya es un clon de este repositorio y no tiene cambios sin guardar, basta con `git pull origin master`.
+3. **Instala y arranca:**
+   ```bash
+   npm install
+   npm run dev
+   ```
+   La app abre en http://localhost:3007 y el demo sin cuenta en http://localhost:3007/demo.
+4. **Variables de entorno:** crea `.env.local` con los nombres de la sección *Variables de entorno* más abajo. Los valores están en Vercel (Settings > Environment Variables); no se guardan en el repositorio.
+5. **Base de datos:** la migración `0003_pilot_log.sql` ya está aplicada en Supabase. No hay que correrla otra vez.
+6. **Publicar:** cada `git push` a `master` publica solo en zefyrio.vercel.app. Antes de subir, haz `git pull` porque puede haber cambios nuevos.
 
 ---
 
@@ -30,7 +90,7 @@ El diseño está optimizado para su uso en campo: interfaz oscura nativa, contro
 
 ## 🛠️ Arquitectura y Estructura del Código
 
-El proyecto sigue una estructura limpia utilizando **Next.js 16.2 (App Router)** y **Zustand** para la gestión de estado global reactivo:
+El proyecto sigue una estructura limpia utilizando **Next.js 16.5 (App Router)** y **Zustand** para la gestión de estado global reactivo:
 
 ```
 zefyrio/
@@ -102,30 +162,36 @@ El backend cuenta con un Trigger en base de datos (`handle_new_user()`) que gene
 
 ## ⚙️ Variables de Entorno
 
-Crea un archivo `.env.local` en la raíz del proyecto. Este archivo contiene las claves de conexión de Supabase y las API tokens de los proveedores meteorológicos:
+Crea un archivo `.env.local` en la raíz del proyecto con estos nombres. Los valores están en Vercel; nunca se suben al repositorio.
 
 ```bash
-# Supabase Backend
-NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-clave-anonima-jwt
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=        # solo para el aviso automático de clima (servidor)
 
-# Bypass de Autenticación para Desarrollo Local (true = salta el login)
-NEXT_PUBLIC_DEV_BYPASS_AUTH=true
+# Solo para desarrollo local (true = salta el inicio de sesión)
+NEXT_PUBLIC_DEV_BYPASS_AUTH=
 
-# API Keys de Proveedores de Datos
-OPENAIP_API_KEY=tu-clave-de-open-aip             # Espacios aéreos y NOTAMs globales
-AVIATIONSTACK_API_KEY=tu-clave-de-aviation-stack # Cobertura de telemetría de vuelos comerciales
+# Fuentes de datos
+OPENAIP_API_KEY=                  # espacio aéreo (pendiente: la clave actual es rechazada)
+FAA_NOTAM_CLIENT_ID=              # NOTAM de la FAA (pendiente: falta la cuenta)
+FAA_NOTAM_CLIENT_SECRET=
+AIRPLANES_LIVE_API_KEY=           # tráfico ADS-B de respaldo (opcional)
+AVIATIONSTACK_API_KEY=            # tráfico de respaldo (opcional)
 
-# Configuración de Notificaciones Push (Web Push VAPID)
-# Generar claves con: npx web-push generate-vapid-keys
-NEXT_PUBLIC_VAPID_PUBLIC_KEY=tu-vapid-public-key
-VAPID_PRIVATE_KEY=tu-vapid-private-key
-VAPID_SUBJECT=mailto:tu-correo@dominio.com
+# Notificaciones push
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=
+CRON_SECRET=                      # protege el aviso automático de clima
 ```
 
 ---
 
 ## 🛠️ Reglas del Motor GO / CAUTION / NO-GO (Drones)
+
+> La app muestra el viento en nudos y además limita el estado según el espacio aéreo (dentro de una zona prohibida o restringida: NO-GO). Los límites vigentes están en `src/lib/limits.ts` y las reglas del espacio aéreo en `src/lib/airspaceDecision.ts`; la tabla de abajo es la referencia original.
 
 El sistema de alerta del HUD analiza en tiempo real las variables meteorológicas locales y aplica las siguientes reglas restrictivas por defecto para sub-25 kg multirrotores:
 
