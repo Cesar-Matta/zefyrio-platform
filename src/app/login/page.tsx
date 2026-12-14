@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 const GoogleIcon = () => (
   <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -13,13 +13,8 @@ const GoogleIcon = () => (
 );
 import { createClient } from '@/lib/supabase/client';
 
-type PasswordAction = 'login' | 'signup';
-
+// Google-only sign-in: Zefyrio stores no passwords, so leaked-password checks don't apply.
 export default function LoginPage() {
-  const [action, setAction] = useState<PasswordAction>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() => {
     // Surface any error returned by the OAuth callback (?error=...)
@@ -29,50 +24,19 @@ export default function LoginPage() {
   });
   const supabase = createClient();
 
-
-  const handlePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-
-    if (action === 'login') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        setError('Correo o contraseña incorrectos.');
-      } else {
-        window.location.href = '/';
-      }
-    } else {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-      });
-      if (error) {
-        setError(error.message);
-      } else {
-        // If "Confirm email" is disabled, Supabase returns a session instantly.
-        if (data.session) {
-          window.location.href = '/';
-        } else {
-          setError('Revisa tu correo para confirmar tu cuenta.');
-        }
-      }
-    }
-
-    setLoading(false);
-  };
-
   const handleGoogle = async () => {
     setError('');
+    setLoading(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
-    if (error) setError('No se pudo conectar con Google. Intenta de nuevo.');
+    // On success the browser leaves for Google, so only reset on failure.
+    if (error) {
+      setError('No se pudo conectar con Google. Intenta de nuevo.');
+      setLoading(false);
+    }
   };
-
-
 
   return (
     <div className="min-h-screen bg-[#050505] flex items-center justify-center p-0 md:p-8 font-sans relative overflow-hidden">
@@ -95,78 +59,26 @@ export default function LoginPage() {
 
           <div className="flex flex-col gap-4 w-full">
 
-            {/* Password form */}
-            <form onSubmit={handlePassword} className="flex flex-col gap-3 p-5 rounded-2xl bg-[#111625]/60 border border-[var(--z-border)] backdrop-blur-xl">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
-                  className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-system-blue/20 transition-all text-sm"
-                />
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Contraseña"
-                    className="w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 pr-12 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-system-blue/20 transition-all text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-
-                {error && (
-                  <p className="text-xs px-1" style={{ color: error.includes('confirmar') ? 'var(--color-system-green)' : 'var(--color-system-red)' }}>
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  disabled={loading}
-                  type="submit"
-                  className="w-full bg-white text-dark-bg font-black rounded-xl py-3.5 tracking-tight flex items-center justify-center gap-2 hover:bg-gray-200 transition-colors disabled:opacity-50 text-sm"
-                >
-                  {loading
-                    ? <Loader2 className="w-4 h-4 animate-spin" />
-                    : action === 'login' ? 'Entrar' : 'Crear cuenta'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => { setAction(action === 'login' ? 'signup' : 'login'); setError(''); }}
-                  className="text-xs text-gray-500 hover:text-gray-300 transition-colors text-center mt-1"
-                >
-                  {action === 'login' ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión'}
-                </button>
-              </form>
-
-            {/* Divider */}
-            <div className="flex items-center gap-4">
-              <div className="flex-1 h-px bg-white/5" />
-              <span className="text-[10px] text-gray-600 font-medium">O</span>
-              <div className="flex-1 h-px bg-white/5" />
-            </div>
-
             {/* Google OAuth */}
             <button
               type="button"
               onClick={handleGoogle}
-              className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-3 hover:bg-[#252a3a] transition-colors text-sm"
+              disabled={loading}
+              className="w-full bg-white text-dark-bg font-semibold rounded-xl py-3.5 flex items-center justify-center gap-3 hover:bg-gray-200 transition-colors disabled:opacity-50 text-sm"
             >
-              <GoogleIcon />
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
               Continuar con Google
             </button>
 
+            {error && (
+              <p className="text-xs px-1 text-center" style={{ color: 'var(--color-system-red)' }}>
+                {error}
+              </p>
+            )}
 
-
+            <p className="text-center text-gray-500 text-xs leading-relaxed">
+              Entras con tu cuenta de Google. Si es la primera vez, se crea tu cuenta de Zefyrio.
+            </p>
           </div>
 
           <p className="text-center text-gray-600 text-[10px] mt-8 leading-relaxed">

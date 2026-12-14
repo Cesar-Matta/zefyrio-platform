@@ -105,6 +105,13 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - Comprobado: un registro de prueba (deshecho al final) sigue creando el perfil y el dron por defecto. El revisor de Supabase ya no marca esas dos funciones.
 - Migración 0004 en `src/lib/supabase/migrations/`.
 
+### 14 de diciembre de 2026 · Entrar solo con Google · Publicado
+
+- La pantalla de entrada tiene solo el botón **Continuar con Google**. Se quitó el formulario de correo y contraseña: Zefyrio ya no guarda contraseñas, así que no hace falta revisar si están filtradas.
+- La primera vez que alguien entra con Google se crea su cuenta de Zefyrio, igual que antes.
+- De las 3 cuentas con contraseña, las 2 de Gmail ya tenían Google conectado y siguen entrando con Google (sus vuelos se conservan). La tercera (`info@cesarmatta.com`) era de prueba, sin vuelos, y se borró.
+- Comprobado: la compilación pasa, la pantalla se ve bien en un teléfono y el botón lleva al inicio de sesión de Google.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -124,7 +131,7 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 
 El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 
-- Está apagada la protección que rechaza contraseñas filtradas en internet. Se enciende a mano en el panel de Supabase (Authentication → Sign In / Providers → Email); puede pedir el plan Pro.
+- **César tiene que apagar "Email" en el panel de Supabase** (Authentication → Sign In / Providers → Email). La app ya no muestra el formulario de contraseña, pero mientras "Email" siga encendido alguien con conocimientos técnicos podría crear una cuenta con contraseña por fuera de la app. Al apagarlo, el aviso de "contraseñas filtradas" deja de importar.
 - Las tablas se pueden ver por GraphQL (sus nombres, no los datos de otros pilotos: cada fila sigue protegida). La app no usa GraphQL.
 
 ### Por revisar
