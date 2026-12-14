@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Loader2, Mail } from 'lucide-react';
 
 const GoogleIcon = () => (
   <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -13,9 +13,25 @@ const GoogleIcon = () => (
 );
 import { createClient } from '@/lib/supabase/client';
 
-// Google-only sign-in: Zefyrio stores no passwords, so leaked-password checks don't apply.
+// Passwordless only: Google or a one-time code sent by email. Zefyrio stores
+// no passwords, so there is nothing to leak or to check against breach lists.
+const RESEND_SECONDS = 60; // Supabase allows one code per address per minute.
+
+function codeError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('rate') || m.includes('seconds')) return 'Espera un minuto antes de pedir otro código.';
+  if (m.includes('expired') || m.includes('invalid')) return 'El código no es válido o ya venció. Pide uno nuevo.';
+  if (m.includes('not authorized') || m.includes('sending')) return 'No se pudo enviar el correo ahora. Intenta más tarde o entra con Google.';
+  if (m.includes('email')) return 'Revisa que el correo esté bien escrito.';
+  return 'No se pudo completar. Intenta de nuevo.';
+}
+
 export default function LoginPage() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<'google' | 'send' | 'verify' | null>(null);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState(() => {
     // Surface any error returned by the OAuth callback (?error=...)
     if (typeof window === 'undefined') return '';
@@ -24,9 +40,15 @@ export default function LoginPage() {
   });
   const supabase = createClient();
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
   const handleGoogle = async () => {
     setError('');
-    setLoading(true);
+    setLoading('google');
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -34,9 +56,45 @@ export default function LoginPage() {
     // On success the browser leaves for Google, so only reset on failure.
     if (error) {
       setError('No se pudo conectar con Google. Intenta de nuevo.');
-      setLoading(false);
+      setLoading(null);
     }
   };
+
+  const sendCode = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (cooldown > 0) return;
+    setError('');
+    setLoading('send');
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+    setLoading(null);
+    if (error) {
+      setError(codeError(error.message));
+      return;
+    }
+    setCodeSent(true);
+    setCode('');
+    setCooldown(RESEND_SECONDS);
+  };
+
+  const verifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading('verify');
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'email' });
+    if (error) {
+      setError(codeError(error.message));
+      setLoading(null);
+      return;
+    }
+    // Full reload so the proxy sees the new session cookie.
+    window.location.href = '/';
+  };
+
+  const inputClass =
+    'w-full bg-[#111625]/80 border border-white/5 rounded-xl px-4 py-3.5 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--z-border)]/50 focus:ring-1 focus:ring-system-blue/20 transition-all text-sm';
 
   return (
     <div className="min-h-screen bg-[#050505] flex items-center justify-center p-0 md:p-8 font-sans relative overflow-hidden">
@@ -63,21 +121,97 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={handleGoogle}
-              disabled={loading}
+              disabled={loading !== null}
               className="w-full bg-white text-dark-bg font-semibold rounded-xl py-3.5 flex items-center justify-center gap-3 hover:bg-gray-200 transition-colors disabled:opacity-50 text-sm"
             >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
+              {loading === 'google' ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
               Continuar con Google
             </button>
 
+            <div className="flex items-center gap-4">
+              <div className="flex-1 h-px bg-white/5" />
+              <span className="text-[10px] text-gray-600 font-medium">O CON TU CORREO</span>
+              <div className="flex-1 h-px bg-white/5" />
+            </div>
+
+            {!codeSent ? (
+              <form onSubmit={sendCode} className="flex flex-col gap-3">
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="tu@correo.com"
+                  aria-label="Correo"
+                  className={inputClass}
+                />
+                <button
+                  type="submit"
+                  disabled={loading !== null}
+                  className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-2 hover:bg-[#252a3a] transition-colors disabled:opacity-50 text-sm"
+                >
+                  {loading === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                  Enviarme un código
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={verifyCode} className="flex flex-col gap-3">
+                <p className="text-xs text-gray-400 text-center leading-relaxed">
+                  Te enviamos un código a <span className="text-white font-semibold break-all">{email.trim()}</span>.
+                  Si no llega, revisa la carpeta de spam.
+                </p>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6,10}"
+                  maxLength={10}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Código"
+                  aria-label="Código del correo"
+                  className={`${inputClass} text-center tracking-[0.4em] font-mono text-lg`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading !== null || code.length < 6}
+                  className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-2 hover:bg-[#252a3a] transition-colors disabled:opacity-50 text-sm"
+                >
+                  {loading === 'verify' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Entrar
+                </button>
+                <div className="flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => { setCodeSent(false); setCode(''); setError(''); }}
+                    className="flex items-center gap-1 text-gray-500 hover:text-gray-300 transition-colors"
+                  >
+                    <ArrowLeft className="w-3 h-3" /> Cambiar correo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendCode()}
+                    disabled={cooldown > 0 || loading !== null}
+                    className="text-gray-500 hover:text-gray-300 transition-colors disabled:opacity-50"
+                  >
+                    {cooldown > 0 ? `Reenviar en ${cooldown} s` : 'Reenviar código'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {error && (
-              <p className="text-xs px-1 text-center" style={{ color: 'var(--color-system-red)' }}>
+              <p role="alert" className="text-xs px-1 text-center" style={{ color: 'var(--color-system-red)' }}>
                 {error}
               </p>
             )}
 
             <p className="text-center text-gray-500 text-xs leading-relaxed">
-              Entras con tu cuenta de Google. Si es la primera vez, se crea tu cuenta de Zefyrio.
+              Sin contraseñas. Si es la primera vez, se crea tu cuenta de Zefyrio.
             </p>
           </div>
 

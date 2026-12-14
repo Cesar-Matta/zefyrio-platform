@@ -112,6 +112,12 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - De las 3 cuentas con contraseña, las 2 de Gmail ya tenían Google conectado y siguen entrando con Google (sus vuelos se conservan). La tercera (`info@cesarmatta.com`) era de prueba, sin vuelos, y se borró.
 - Comprobado: la compilación pasa, la pantalla se ve bien en un teléfono y el botón lleva al inicio de sesión de Google.
 
+### 14 de diciembre de 2026 · Entrar con un código por correo · En copia de prueba (`fix/codigo-correo`)
+
+- Además de Google, se puede entrar con **cualquier correo**: se escribe el correo, llega un código y se entra con él. Sin contraseñas.
+- La primera vez se crea la cuenta. Se puede reenviar el código cada minuto o cambiar el correo.
+- **Falta antes de publicar:** conectar un servicio de envío de correos propio en Supabase (el que trae de fábrica solo envía a los miembros del equipo y muy pocos por hora), y poner `{{ .Token }}` en la plantilla del correo para que llegue el código.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -131,7 +137,7 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 
 El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 
-- **César tiene que apagar "Email" en el panel de Supabase** (Authentication → Sign In / Providers → Email). La app ya no muestra el formulario de contraseña, pero mientras "Email" siga encendido alguien con conocimientos técnicos podría crear una cuenta con contraseña por fuera de la app. Al apagarlo, el aviso de "contraseñas filtradas" deja de importar.
+- **No apagar "Email" en Supabase:** el código por correo lo usa. Alguien con conocimientos técnicos aún podría crear una cuenta con contraseña por fuera de la app; solo se afectaría a sí mismo.
 - Las tablas se pueden ver por GraphQL (sus nombres, no los datos de otros pilotos: cada fila sigue protegida). La app no usa GraphQL.
 
 ### Por revisar
