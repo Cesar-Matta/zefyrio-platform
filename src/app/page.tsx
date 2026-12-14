@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { MapPin, Plane, Search, X, Loader2, Wind } from "lucide-react";
 import { useStore } from "@/store/useStore";
@@ -8,6 +8,8 @@ import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
 import { getMockTelemetry } from "@/lib/api/weatherMock";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { useActiveDrone } from "@/components/profile/usePilotData";
+import { limitsFor } from "@/lib/limits";
 
 import FlightHome from "@/components/vuelo/FlightHome";
 import KpTimelineScrubber from "@/components/weather/KpTimelineScrubber";
@@ -19,6 +21,8 @@ import WindyView from "@/components/weather/WindyView";
 import ForecastBar8Day from "@/components/weather/ForecastBar8Day";
 import WindForecastTable from "@/components/weather/WindForecastTable";
 import ForecastCards from "@/components/weather/ForecastCards";
+import BestHours from "@/components/weather/BestHours";
+import GnssHours from "@/components/weather/GnssHours";
 import Sheet from "@/components/ui/Sheet";
 import Segmented from "@/components/ui/Segmented";
 
@@ -51,6 +55,37 @@ export default function Home() {
   const { isDark } = useTheme();
   const { t } = useTranslation();
 
+  // The usual drone's wind limits judge GO / NO-GO. Read through refs so the
+  // boot effect and searches always use the current drone.
+  const activeDrone = useActiveDrone();
+  const limits = limitsFor(activeDrone);
+  const limitsKey = `${limits.gustsKmh}/${limits.wind120mKmh}`;
+  const limitsRef = useRef({ limits, key: limitsKey });
+  // Declared before the effects that read it, so they see the new drone.
+  useEffect(() => { limitsRef.current = { limits, key: limitsKey }; });
+  // Place on screen, so a change of drone re-judges it.
+  const lastFix = useRef<{ lat: number; lon: number; acc: number | null } | null>(null);
+  // Bumped by every search and re-judge: an older request must not overwrite it.
+  const gen = useRef(0);
+  const inFlight = useRef(0);
+
+  // Fetch and judge one place. If the drone's limits change while it is
+  // loading, judge again so the result always uses the current limits.
+  const judgeAt = useCallback(async (lat: number, lon: number, acc: number | null) => {
+    inFlight.current++;
+    try {
+      let data = null;
+      for (let i = 0; i < 3; i++) {
+        const { limits: l, key } = limitsRef.current;
+        data = await fetchLiveTelemetry(activeProfile, lat, lon, acc, l);
+        if (!data || key === limitsRef.current.key) break;
+      }
+      return data;
+    } finally {
+      inFlight.current--;
+    }
+  }, [activeProfile]);
+
   useEffect(() => {
     let cancelled = false;
     // Tracks which source last wrote telemetry — GPS always wins over IP,
@@ -69,13 +104,16 @@ export default function Home() {
         if (source === 'ip' && lastSource === 'gps') return;
         setCoords({ lat, lon });
         setLoadingTelemetry(true);
+        const g = gen.current;
         try {
-          const data = await fetchLiveTelemetry(activeProfile, lat, lon, acc);
-          if (cancelled) return;
+          const data = await judgeAt(lat, lon, acc);
+          // A search made meanwhile wins over the boot location.
+          if (cancelled || g !== gen.current) return;
           // Re-check ordering after the await — GPS may have landed mid-flight.
           if (source === 'ip' && lastSource === 'gps') return;
           if (data) {
             lastSource = source;
+            lastFix.current = { lat, lon, acc };
             setTelemetryData(data);
             setOfflineMode(false);
           } else if (lastSource === 'none') {
@@ -176,21 +214,39 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The pilot changed the usual drone or its limits: judge the same place again.
+  const judgedKey = useRef(limitsKey);
+  useEffect(() => {
+    if (judgedKey.current === limitsKey) return;
+    judgedKey.current = limitsKey;
+    // A load in progress re-judges itself with the new limits (judgeAt).
+    const fix = lastFix.current;
+    if (!fix || inFlight.current > 0) return;
+    const g = ++gen.current;
+    judgeAt(fix.lat, fix.lon, fix.acc)
+      .then((data) => { if (data && g === gen.current) setTelemetryData(data); })
+      .catch(() => {});
+  }, [limitsKey, judgeAt, setTelemetryData]);
+
   const handleSyncLocation = async (lat: number, lon: number) => {
     setActiveTab('vuelo'); // Go back to the flight summary
     setSearchOpen(false);
     setLoadingTelemetry(true);
+    const g = ++gen.current;
     try {
       setCoords({ lat, lon });
       setLocationFailed(false);
-      const data = await fetchLiveTelemetry(activeProfile, lat, lon, null); // searched place: no GPS fix
+      const data = await judgeAt(lat, lon, null); // searched place: no GPS fix
+      if (g !== gen.current) return; // a newer search is on its way
       if (data) {
+        lastFix.current = { lat, lon, acc: null };
         setTelemetryData(data);
         setOfflineMode(false);
       } else {
         throw new Error('no data');
       }
     } catch {
+      if (g !== gen.current) return;
       // The previous place's weather must not stay on screen for the new
       // place, so switch to the explicit "no live data" state.
       setTelemetryData(getMockTelemetry('dron', 'Ninguna fuente de clima respondió y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
@@ -374,6 +430,7 @@ export default function Home() {
                     initialLat={effectiveLat as number}
                     initialLon={effectiveLon as number}
                     onSyncLocation={handleSyncLocation}
+                    drone={activeDrone}
                   />
                 )}
                 {/* Animated wind (Windy) instead of the layered map */}
@@ -429,7 +486,11 @@ export default function Home() {
                 {!hasLocation ? noLocation : (
                   <div key={climaView} className="flex flex-col gap-4 animate-in fade-in duration-300">
                     {climaView === 'horas' && (
-                      <ForecastCards lat={effectiveLat as number} lon={effectiveLon as number} />
+                      <>
+                        <BestHours lat={effectiveLat as number} lon={effectiveLon as number} droneName={activeDrone ? (activeDrone.nickname || activeDrone.model) : null} />
+                        <ForecastCards lat={effectiveLat as number} lon={effectiveLon as number} />
+                        <GnssHours lat={effectiveLat as number} lon={effectiveLon as number} />
+                      </>
                     )}
                     {climaView === 'dias' && (
                       <div className="rounded-[22px] overflow-hidden p-4 z-card" style={{ border: '1px solid var(--z-border)' }}>

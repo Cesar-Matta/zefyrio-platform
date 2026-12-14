@@ -1,7 +1,7 @@
 import { PilotProfile, TelemetryData, KpForecastHour } from "@/store/useStore";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sources";
-import { DRONE_LIMITS } from '@/lib/limits';
+import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 import { kt } from "@/lib/units";
 import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
 import { feelsLike, sunTimes, windAtHeight } from "@/lib/weather/derive";
@@ -61,7 +61,11 @@ const windState = (kmh: number, warn: number, crit: number): 'ok' | 'warn' | 'cr
  * @param accuracy GPS accuracy in meters, or null when the location did not
  *   come from a GPS fix (IP address or a searched place).
  */
-export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon: number, accuracy: number | null): Promise<TelemetryData | null> {
+export async function fetchLiveTelemetry(
+  profile: PilotProfile, lat: number, lon: number, accuracy: number | null,
+  // The pilot's usual drone's limits (limitsFor); the app's when there is none.
+  limits: DroneLimits = DRONE_LIMITS,
+): Promise<TelemetryData | null> {
   // `profile` is reserved for future multi-profile expansion; locked to 'dron' today.
   void profile;
   try {
@@ -136,11 +140,12 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         if (fcstReq.ok) {
           const d = await fcstReq.json() as { blocks?: KpForecastHour[] };
           if (Array.isArray(d.blocks)) {
-            // Current 3-hour block plus the next 7 (24 hours).
+            // Current 3-hour block plus the next 8, so the hourly strip's
+            // last hours (up to now + 24 h) still have a Kp.
             const nowUTC = Date.now();
             kpForecast = d.blocks
               .filter(b => new Date(b.time).getTime() + 3 * 3600 * 1000 > nowUTC)
-              .slice(0, 8);
+              .slice(0, 9);
           }
         }
     } catch {
@@ -176,19 +181,19 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         message = w.rainNow === true && !(precip !== null && precip > 0)
           ? "Lluvia reportada en el aeropuerto más cercano. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica."
           : "Precipitación detectada. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica.";
-    } else if (gusts !== null && gusts > DRONE_LIMITS.gustsKmh) {
+    } else if (gusts !== null && gusts > limits.gustsKmh) {
         status = 'NO-GO';
         message = `Ráfagas extremas (${kt(gusts)} kt) en superficie. Abortar despegue — riesgo de fly-away.`;
-    } else if (wind120 !== null && wind120 > DRONE_LIMITS.wind120mKmh) {
+    } else if (wind120 !== null && wind120 > limits.wind120mKmh) {
         status = 'CAUTION';
         message = `Vientos altos a 400 ft (${kt(wind120)} kt). Posible drift al ganar altitud — limitar a < 200 ft.`;
-    } else if (kp !== null && kp > DRONE_LIMITS.kpStorm) {
+    } else if (kp !== null && kp > limits.kpStorm) {
         status = 'CAUTION';
         message = "Tormenta geomagnética (Kp alto). Riesgo de pérdida de enlace GPS o fly-away — usar Mode ATTI.";
-    } else if (gusts !== null && gusts > DRONE_LIMITS.gustsCautionKmh) {
+    } else if (gusts !== null && gusts > limits.gustsCautionKmh) {
         status = 'CAUTION';
         message = `Ráfagas marginales (${kt(gusts)} kt). Pilotos novatos aterricen.`;
-    } else if (visM !== null && visM < DRONE_LIMITS.visCautionM) {
+    } else if (visM !== null && visM < limits.visCautionM) {
         status = 'CAUTION';
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
     } else if (missing.length > 0) {
@@ -323,6 +328,7 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
       },
       verticalProfile,
       windForecast: w.hourly,
+      limits,
       kpForecast,
       locationName,
     };

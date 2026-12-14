@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { DroneLimits } from '@/lib/limits';
 
 // Drone-only HUD — single profile for now. Type kept for future expansion.
 export type PilotProfile = 'dron';
@@ -36,6 +37,9 @@ export interface WindForecastHour {
   speed120m: number | null;  // km/h, null when the source has no winds aloft
   direction: number;
   gusts: number | null;      // km/h
+  precipMm?: number | null;
+  precipProb?: number | null;
+  visM?: number | null;
 }
 
 export interface KpForecastHour {
@@ -81,6 +85,8 @@ export interface TelemetryData {
   verticalProfile: WindLayer[];
   windForecast?: WindForecastHour[];
   kpForecast?: KpForecastHour[];
+  /** Limits this reading was judged with (the usual drone's, or the app's). */
+  limits?: DroneLimits;
   locationName?: string;
   gps?: GpsCoords;
   // True when these values are placeholders, not real weather for a place.
@@ -95,6 +101,9 @@ interface AppState {
   telemetryData: TelemetryData | null;
   setTelemetryData: (data: TelemetryData) => void;
   isLoadingTelemetry: boolean;
+  /** Zones and notices within drone range of the pilot; null = not known yet. */
+  nearbyZones: number | null;
+  setNearbyZones: (n: number | null) => void;
   setLoadingTelemetry: (loading: boolean) => void;
 
   isOfflineMode: boolean;
@@ -111,6 +120,8 @@ export const useStore = create<AppState>((set) => ({
   telemetryData: null,
   setTelemetryData: (data) => set({ telemetryData: data }),
   isLoadingTelemetry: true,
+  nearbyZones: null,
+  setNearbyZones: (n) => set({ nearbyZones: n }),
   setLoadingTelemetry: (loading) => set({ isLoadingTelemetry: loading }),
 
   isOfflineMode: false,

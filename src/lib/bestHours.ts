@@ -1,0 +1,104 @@
+// Hour-by-hour GO / CAUTION / NO-GO for the next 24 hours, with the same
+// rules and order as the decision engine in fetchLiveTelemetry, so an hour
+// here never looks better than "now" would with the same numbers.
+import type { WindForecastHour, KpForecastHour } from '@/store/useStore';
+import type { DroneLimits } from '@/lib/limits';
+import { kt } from '@/lib/units';
+
+export type HourStatus = 'GO' | 'CAUTION' | 'NO-GO';
+
+export interface HourVerdict {
+  time: string;          // ISO, UTC
+  status: HourStatus;
+  reason: string;        // the rule that decided it, in plain words
+  night: boolean;
+  dataGap: boolean;      // CAUTION only because a value is missing
+}
+
+const RAD = Math.PI / 180;
+
+/** Sun height above the horizon in degrees (NOAA approximation, ±0.5°). */
+export function sunElevation(date: Date, lat: number, lon: number): number {
+  const jd = date.getTime() / 86_400_000 + 2440587.5;
+  const n = jd - 2451545.0;
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = ((357.528 + 0.9856003 * n) % 360) * RAD;
+  const lambda = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
+  const eps = (23.439 - 0.0000004 * n) * RAD;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lambda));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+  const ha = (gmst * 15 + lon) * RAD - ra;
+  const latR = lat * RAD;
+  const sinAlt = Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(ha);
+  return Math.asin(Math.max(-1, Math.min(1, sinAlt))) / RAD;
+}
+
+function kpAt(time: string, blocks: KpForecastHour[]): number | null {
+  const t = Date.parse(time);
+  const b = blocks.find(k => {
+    const s = Date.parse(k.time);
+    return t >= s && t < s + 3 * 3_600_000;
+  });
+  return b ? b.kp : null;
+}
+
+export function judgeHours(
+  hours: WindForecastHour[],
+  kpBlocks: KpForecastHour[],
+  limits: DroneLimits,
+  lat: number,
+  lon: number,
+): HourVerdict[] {
+  return hours.slice(0, 24).map(h => {
+    // Civil twilight ends at −6°: darker than that is night flying.
+    const night = sunElevation(new Date(h.time), lat, lon) < -6;
+    const kp = kpAt(h.time, kpBlocks);
+    const precip = h.precipMm ?? null;
+    const prob = h.precipProb ?? null;
+    const vis = h.visM ?? null;
+    const missing: string[] = [];
+    if (h.gusts === null) missing.push('ráfagas');
+    if (h.speed120m === null) missing.push('viento a 400 ft');
+    if (vis === null) missing.push('visibilidad');
+    if (precip === null) missing.push('lluvia');
+    if (kp === null) missing.push('Kp');
+
+    let status: HourStatus = 'GO';
+    let reason = 'Todo dentro de los límites';
+    if (precip !== null && precip > 0) {
+      status = 'NO-GO'; reason = `Lluvia (${precip.toFixed(1)} mm)`;
+    } else if (h.gusts !== null && h.gusts > limits.gustsKmh) {
+      status = 'NO-GO'; reason = `Ráfagas de ${kt(h.gusts)} kt`;
+    } else if (h.speed120m !== null && h.speed120m > limits.wind120mKmh) {
+      status = 'CAUTION'; reason = `Viento a 400 ft de ${kt(h.speed120m)} kt`;
+    } else if (kp !== null && kp > limits.kpStorm) {
+      status = 'CAUTION'; reason = `Kp ${kp.toFixed(1)} (tormenta geomagnética)`;
+    } else if (h.gusts !== null && h.gusts > limits.gustsCautionKmh) {
+      status = 'CAUTION'; reason = `Ráfagas marginales de ${kt(h.gusts)} kt`;
+    } else if (prob !== null && prob >= 50) {
+      status = 'CAUTION'; reason = `${Math.round(prob)} % de probabilidad de lluvia`;
+    } else if (vis !== null && vis < limits.visCautionM) {
+      status = 'CAUTION'; reason = `Visibilidad de ${(vis / 1000).toFixed(1)} km`;
+    } else if (missing.length > 0) {
+      status = 'CAUTION'; reason = `Sin dato de ${missing.join(', ')}`;
+    }
+    return { time: h.time, status, reason, night, dataGap: status === 'CAUTION' && reason.startsWith('Sin dato') };
+  });
+}
+
+/** Longest run of consecutive GO daylight hours, or null when there is none. */
+export function bestWindow(v: HourVerdict[]): { start: number; end: number } | null {
+  let best: { start: number; end: number } | null = null;
+  let start = -1;
+  v.forEach((h, i) => {
+    const ok = h.status === 'GO' && !h.night;
+    if (ok && start < 0) start = i;
+    if ((!ok || i === v.length - 1) && start >= 0) {
+      const end = ok ? i : i - 1;
+      if (!best || end - start > best.end - best.start) best = { start, end };
+      start = -1;
+    }
+  });
+  return best;
+}

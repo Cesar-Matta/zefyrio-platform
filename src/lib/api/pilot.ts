@@ -67,6 +67,13 @@ export interface Drone {
   registration: string | null;
   registration_expires: string | null;
   mtow_g: number | null;
+  /** Range circles on the map (migration 0005). */
+  flight_time_min?: number | null;
+  cruise_speed_kmh?: number | null;
+  radio_range_km?: number | null;
+  /** The pilot's own wind limits for this drone; null = the app's. */
+  max_gust_kmh?: number | null;
+  max_wind120_kmh?: number | null;
   photo_paths: string[];
   notes: string | null;
   retired: boolean;

@@ -3,7 +3,7 @@ import { formatAirac } from '@/lib/airac';
 import { countryCodeAt } from '@/lib/countryCode';
 import type { PointKind, PointProps, PointsResponse } from '@/lib/openaipPoints';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, Circle, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Shield, Wind, Plane, Map as MapIcon, X, CloudRain, Navigation, RadioTower, Layers, Cloud, Sun, Crosshair, MapPin, Flag, Eye, AlertTriangle, ShieldAlert, Target, type LucideIcon } from 'lucide-react';
@@ -12,6 +12,10 @@ import SmartAirportMarker from './SmartAirportMarker';
 import ForecastBar8Day from '../weather/ForecastBar8Day';
 import type { MetarData, AircraftPosition } from '@/lib/types/api';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
+import { useStore } from '@/store/useStore';
+import type { Drone } from '@/lib/api/pilot';
+import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
+import { kt } from '@/lib/units';
 
 interface AirspaceProps {
   type?: number | string;
@@ -76,6 +80,7 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'parachuting',label: 'Paracaidismo',     icon: Crosshair,  color: '#FFD700', group: 'navigation',  filter: p => p.activity === ACT.PARACHUTING },
   // Last on purpose: only catches controlled airspace that no layer above matched
   { id: 'classAD',    label: 'Clase A–D (otros)', icon: MapPin,    color: '#2E86C1', group: 'navigation',  filter: p => typeof p.icaoClass === 'string' && ['A', 'B', 'C', 'D'].includes(p.icaoClass) },
+  { id: 'range',      label: 'Alcance de tu dron', icon: Target,     color: '#22C55E', group: 'navigation' },
   { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane, color: 'var(--color-system-green)', group: 'traffic' },
   { id: 'airports',   label: 'Aeropuertos y METAR', icon: RadioTower, color: 'var(--color-system-blue)', group: 'airports' },
   { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
@@ -123,7 +128,7 @@ const POINT_ICON: Record<PointKind, string> = {
 const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
-  military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
+  military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
@@ -214,9 +219,11 @@ interface InteractiveMapViewProps {
   initialLat: number;
   initialLon: number;
   onSyncLocation?: (lat: number, lon: number) => void;
+  /** The pilot's usual drone, for the range circles. */
+  drone?: Drone | null;
 }
 
-export default function InteractiveMapView({ initialLat, initialLon, onSyncLocation }: InteractiveMapViewProps) {
+export default function InteractiveMapView({ initialLat, initialLon, onSyncLocation, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
   const [layers, setLayers] = useState<Record<string, boolean>>(LAYER_INITIAL);
   const [showControls, setShowControls] = useState(false);
@@ -408,6 +415,20 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const googleVectorUrl = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
   const googleSatelliteUrl = "https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}";
   const activeBaseUrl = layers.satellite ? googleSatelliteUrl : googleVectorUrl;
+
+  // Range circles: wind at 400 ft for the current hour, from the last reading.
+  const wind120 = useStore(s => s.telemetryData?.windForecast?.[0]?.speed120m ?? null);
+  const radioKm = drone?.radio_range_km ?? null;
+  const canReturn = !!drone?.flight_time_min && !!drone?.cruise_speed_kmh;
+  const returnKm = canReturn
+    ? returnRadiusKm({ flightTimeMin: drone!.flight_time_min!, speedKmh: drone!.cruise_speed_kmh!, windKmh: wind120 ?? 0 })
+    : 0;
+  const rangeNote = !layers.range ? null
+    : !drone ? 'Añade tu dron en Mis drones para ver su alcance.'
+    : !canReturn && !radioKm ? `Añade los minutos de vuelo, la velocidad y el alcance de radio de tu ${drone.nickname || drone.model} en Mis drones.`
+    : canReturn && returnKm === 0 ? `El viento a 400 ft (${kt(wind120 ?? 0)} kt) iguala o supera la velocidad de tu dron: no podría volver.`
+    : canReturn && wind120 === null ? 'Sin dato de viento a 400 ft: el círculo de vuelta no lo tiene en cuenta.'
+    : null;
 
   return (
     <div className="w-full h-full relative z-0">
@@ -624,6 +645,22 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         })}>
           <Tooltip permanent direction="bottom">MI UBICACIÓN</Tooltip>
         </Marker>
+
+        {layers.range && radioKm && (
+          <Circle center={[initialLat, initialLon]} radius={radioKm * 1000}
+            pathOptions={{ color: '#0EA5E9', weight: 2, dashArray: '6 6', fill: false }}>
+            <Tooltip sticky>Alcance de la radio: {radioKm.toLocaleString('es')} km en campo abierto, sin interferencias</Tooltip>
+          </Circle>
+        )}
+        {layers.range && returnKm > 0 && (
+          <Circle center={[initialLat, initialLon]} radius={returnKm * 1000}
+            pathOptions={{ color: '#22C55E', weight: 2, fillOpacity: 0.08 }}>
+            <Tooltip sticky>
+              Ida y vuelta: {returnKm.toLocaleString('es', { maximumFractionDigits: 1 })} km
+              {wind120 !== null ? ` con viento de ${kt(wind120)} kt a 400 ft` : ''} y {Math.round(BATTERY_RESERVE * 100)} % de batería de reserva
+            </Tooltip>
+          </Circle>
+        )}
       </MapContainer>
 
       {layers.goes && (
@@ -653,6 +690,14 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             Carta © openAIP
           </a>
+        </div>
+      )}
+
+      {rangeNote && (
+        <div className="absolute bottom-56 left-4 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <Target className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>{rangeNote}</span>
         </div>
       )}
 

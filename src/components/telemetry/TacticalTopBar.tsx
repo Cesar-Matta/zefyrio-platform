@@ -3,6 +3,7 @@ import { ShieldAlert, ShieldCheck, Shield, Navigation, Satellite, Wind } from 'l
 import { SurfaceWind } from '@/store/useStore';
 import { formatKpBlock } from '@/lib/kpFormat';
 import { kt } from '@/lib/units';
+import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 
 interface TacticalTopBarProps {
   // GPS accuracy in meters; null when the location is not from a GPS fix.
@@ -14,9 +15,11 @@ interface TacticalTopBarProps {
   maxGusts: string | null;   // km/h
   // False when the last weather update failed: the values shown are not current.
   online?: boolean;
+  /** Limits the reading was judged with, so the colours match the decision. */
+  limits?: DroneLimits;
 }
 
-export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
+export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true, limits: L = DRONE_LIMITS }: TacticalTopBarProps) {
   // Determine Kp status
   let kpStatus = 'OK';
   let kpColor = 'text-green-500';
@@ -25,28 +28,28 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
     kpStatus = 'REVISAR';
     kpColor = 'text-[var(--color-system-orange)]';
     KpIcon = Shield;
-  } else if (kpIndex > 4) {
+  } else if (kpIndex > L.kpStorm) {
     kpStatus = 'PELIGRO';
     kpColor = 'text-red-500';
     KpIcon = ShieldAlert;
-  } else if (kpIndex >= 3) {
+  } else if (kpIndex >= L.kpWarn) {
     kpStatus = 'ALERTA';
     kpColor = 'text-yellow-500';
     KpIcon = Shield;
   }
 
   // Wind and gusts arrive in km/h and are shown in knots. Colors follow the same limits as the
-  // GO/NO-GO engine (telemetry.ts DRONE_LIMITS): gusts 22 caution, 30 abort.
+  // GO/NO-GO engine: the drone's gust limit is red, its caution level amber.
   const windSpeed = parseFloat(surfaceWind.speedStr || '0');
   let windColor = 'text-green-500';
-  if (windSpeed > 30) windColor = 'text-red-500';
-  else if (windSpeed > 20) windColor = 'text-yellow-500';
+  if (windSpeed > L.gustsKmh) windColor = 'text-red-500';
+  else if (windSpeed > L.gustsCautionKmh) windColor = 'text-yellow-500';
 
   const gustSpeed = maxGusts === null ? null : parseFloat(maxGusts);
   let gustColor = 'text-green-500';
   if (gustSpeed === null || !Number.isFinite(gustSpeed)) gustColor = 'text-[var(--color-system-orange)]';
-  else if (gustSpeed > 30) gustColor = 'text-red-500';
-  else if (gustSpeed > 22) gustColor = 'text-yellow-500';
+  else if (gustSpeed > L.gustsKmh) gustColor = 'text-red-500';
+  else if (gustSpeed > L.gustsCautionKmh) gustColor = 'text-yellow-500';
 
   // Horizontal accuracy reported by the device: lower is better.
   let gpsColor = 'text-[var(--z-muted)]';

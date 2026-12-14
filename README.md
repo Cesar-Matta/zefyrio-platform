@@ -26,6 +26,8 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Por revisar
 
+- **Alertas al móvil con los límites de cada dron:** hoy usan los de la app, porque la suscripción no está ligada a la cuenta.
+- **Probar con una cuenta:** el editor de drones y los círculos de alcance.
 - **Licencia de OpenAIP:** CC BY-NC 4.0 (no comercial). Si la app se cobra, pedir permiso a OpenAIP.
 
 - **Prueba en un teléfono real** y **guardar un vuelo con una cuenta real** (hasta ahora: navegador, demo y la base de datos por dentro).
@@ -36,9 +38,8 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 ### Ideas para decidir
 
 - Lista antes de volar (batería, hélices, permiso y zona), guardada con cada vuelo.
-- Mejores horas de hoy: una franja por hora en verde, amarillo o rojo.
 - Lugares guardados, capa "Mis vuelos" en el mapa, clima de vuelos pasados, importar la ruta del vuelo (Airdata, Litchi).
-- GNSS por constelación (GPS, GLONASS, Galileo, BeiDou): solo se puede leer en la app nativa de Android.
+- Satélites que el teléfono engancha de verdad: solo se puede leer en la app nativa de Android.
 
 ### Más adelante
 
@@ -81,7 +82,7 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ## Reglas de decisión (drones)
 
-Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la tabla de factores y las alertas.
+Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la tabla de factores, las mejores horas y las alertas. Cada dron puede tener sus propios límites de ráfagas y de viento a 400 ft (Mis drones); las alertas siempre usan los de la app.
 
 | Condición | Resultado |
 | :--- | :--- |
@@ -116,6 +117,7 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Obstáculos, vuelo libre, radioayudas | OpenAIP por país (en Colombia, sumada la copia de junio de 2026) | La copia de Colombia; fuera de Colombia, "no se pudo revisar" |
 | Carta aeronáutica | Teselas de OpenAIP, pasadas por el servidor | — |
 | País de la ubicación | BigDataCloud | OpenStreetMap |
+| Satélites por hora | Órbitas de CelesTrak (grupo GNSS), calculadas con satellite.js | — (si no responde, lo dice) |
 
 Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y correr `node scripts/aip/build-aip.mjs hn`.
 

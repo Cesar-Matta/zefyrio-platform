@@ -9,6 +9,20 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Datos de cada dron, mejores horas, satélites y alcance
+
+Ideas sacadas de revisar la app UAV Forecast (sin copiar su código ni usar su servidor), hechas con fuentes públicas propias.
+
+- **Mis drones:** cada dron guarda sus minutos de vuelo, su velocidad, el alcance de su radio y, si quieres, sus propios límites de viento (ráfagas y viento a 400 ft, en nudos). Vacío = los de la app.
+- **La decisión de vuelo usa los límites de tu dron habitual.** El panel, la tabla de factores y la barra del viento usan los mismos números. Si cambias de dron, el lugar se vuelve a juzgar. Las alertas al móvil siguen con los límites de la app (las suscripciones no están ligadas a la cuenta).
+- **Clima → Horas → Mejores horas para volar:** una franja de 24 horas en verde, ámbar o rojo con las mismas reglas del semáforo (lluvia, ráfagas, viento a 400 ft, Kp, probabilidad de lluvia de 50 % o más, visibilidad). Marca la noche y dice el mejor tramo con luz. Al tocar una hora dice por qué. Solo mira el clima: las zonas restringidas siguen aplicando.
+- **Clima → Horas → Satélites a la vista por hora:** GPS, GLONASS, Galileo y BeiDou sobre el horizonte, calculados con las órbitas públicas de CelesTrak. Botones "cielo abierto", "con árboles" y "entre edificios" (ángulo mínimo de 5°, 15° y 25°). No inventa cuántos enganchará el dron.
+- **Mapa → Navegación → Alcance de tu dron:** un círculo con el alcance de la radio y otro con la distancia de ida y vuelta con el viento a 400 ft de ahora y un 25 % de batería de reserva. Si faltan datos del dron, o el viento supera su velocidad, lo dice.
+- **Botón Mapa:** muestra cuántas zonas o avisos hay cerca.
+- Base de datos: columnas nuevas en `drones` (migración 0005, ya aplicada).
+- Comprobado en el PC: Bogotá (mejores horas, 38 a 42 satélites con cielo abierto y unos 20 entre edificios, insignia "1" en Mapa, aviso del alcance sin dron). Revisión de tipos, lint y compilación sin errores. Los círculos con un dron guardado y el editor de drones necesitan una cuenta: quedan por probar en la app publicada.
+- **Auditoría:** ronda 1 de revisión automática con 10 hallazgos, todos corregidos (una carga vieja podía pisar a una nueva al cambiar de dron, la barra del viento usaba límites fijos, la lluvia de Open-Meteo salía una hora tarde, faltaba el Kp de las últimas horas, los nudos se redondeaban al guardar, un error de CelesTrak podía quedar guardado 6 horas y un mensaje confuso con MET Norway). La ronda 2 automática no corrió (se agotó el cupo de la herramienta): se revisó a mano y se repitió la prueba real.
+
 ### 14 de diciembre de 2026 · Publicado · Obstáculos, vuelo libre y carta aeronáutica de OpenAIP
 
 - **Aviso de obstáculos cerca del vuelo:** en la tarjeta de espacio aéreo sale el obstáculo registrado más cercano (por ejemplo "edificio a 410 m"). Su panel lista los de menos de 1 km con su tipo (torre, edificio, aerogenerador, chimenea), su distancia y su altura. Es solo un aviso: la lista de OpenAIP está incompleta y no cambia la decisión de vuelo. Si no se pudo revisar, lo dice; nunca dice "no hay" sin haber revisado.

@@ -3,12 +3,12 @@
 // top and six summary cards under it. Tapping any card opens its full detail
 // in a sheet from the bottom (Apple Weather style), instead of one long page.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ShieldCheck, ShieldAlert, ShieldX, ChevronRight,
   Wind, Activity, RadioTower, ShieldAlert as AirspaceIcon, Thermometer, Sunrise,
 } from 'lucide-react';
-import type { TelemetryData } from '@/store/useStore';
+import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { kt } from '@/lib/units';
 import { DRONE_LIMITS } from '@/lib/limits';
@@ -64,19 +64,25 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   const obstacles = useNearbyObstacles(lat, lon);
   const sample = !!data.isSample;
 
+  // The Mapa button shows how many zones or notices are near; unknown = no badge.
+  const setNearbyZones = useStore(s => s.setNearbyZones);
+  const zoneCount = sample || airspace.loading || airspace.error ? null : airspace.summary?.count ?? null;
+  useEffect(() => { setNearbyZones(zoneCount); }, [zoneCount, setNearbyZones]);
+
+  const L = data.limits ?? DRONE_LIMITS;
   // ── Wind ──
   const windKmh = parseFloat(data.surfaceWind.speedStr);
   const gustKmh = data.maxGusts === null ? null : parseFloat(data.maxGusts);
   const windKnown = !sample && Number.isFinite(windKmh);
   const gustKnown = !sample && gustKmh !== null && Number.isFinite(gustKmh);
   const windTone: Tone = !windKnown ? 'neutral'
-    : gustKnown && (gustKmh as number) > DRONE_LIMITS.gustsKmh ? 'bad'
-    : !gustKnown || (gustKmh as number) > DRONE_LIMITS.gustsCautionKmh ? 'warn'
+    : gustKnown && (gustKmh as number) > L.gustsKmh ? 'bad'
+    : !gustKnown || (gustKmh as number) > L.gustsCautionKmh ? 'warn'
     : 'good';
 
   // ── Kp ──
   const kp = data.kpIndex;
-  const kpTone: Tone = kp === null ? 'warn' : kp > DRONE_LIMITS.kpWarn ? 'warn' : 'good';
+  const kpTone: Tone = kp === null ? 'warn' : kp > L.kpWarn ? 'warn' : 'good';
 
   // ── METAR ──
   const nearest: MetarStation | null = metar.stations[0] ?? null;
@@ -194,7 +200,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
           <>
             <TacticalTopBar
               gpsAccuracyM={data.gpsAccuracyM} kpIndex={data.kpIndex} kpTime={data.kpTime} kpSource={data.kpSource}
-              surfaceWind={data.surfaceWind} maxGusts={data.maxGusts} online={online}
+              surfaceWind={data.surfaceWind} maxGusts={data.maxGusts} online={online} limits={L}
             />
             {data.verticalProfile?.length > 0 && <VerticalWindProfile verticalProfile={data.verticalProfile} />}
             <WindForecastTable />

@@ -3,7 +3,7 @@
 // lists with the profile screen and the flight log, so a drone added in one
 // place shows up in the other without being entered twice.
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   loadDrones, loadProfile, loadDocuments,
   cachedDrones, cachedProfile, cachedDocuments,
@@ -72,6 +72,19 @@ export function usePilotData() {
     return () => window.removeEventListener('online', onOnline);
   }, []);
   return { ...data, reload };
+}
+
+/**
+ * The drone the app plans with: the profile's usual drone, or else the first
+ * one in use. null when the pilot has no drone (the app's default limits apply).
+ */
+export function useActiveDrone(): Drone | null {
+  const { drones, profile } = usePilotData();
+  const wanted = profile?.settings?.defaultDroneId ?? null;
+  return useMemo(() => {
+    const inUse = drones.filter((d) => !d.retired);
+    return inUse.find((d) => d.id === wanted) ?? inUse[0] ?? null;
+  }, [drones, wanted]);
 }
 
 /** One line telling the pilot why saving won't work, or null when it does. */

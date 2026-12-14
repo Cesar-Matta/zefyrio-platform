@@ -8,12 +8,38 @@ import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone 
 import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
 import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
 import PhotoStrip from './PhotoStrip';
+import { DRONE_LIMITS } from '@/lib/limits';
+import { KMH_PER_KT, kt } from '@/lib/units';
+
+// Same ranges as the database checks (migration 0005).
+type NumField = 'flight_time_min' | 'cruise_speed_kmh' | 'radio_range_km' | 'max_gust_kmh' | 'max_wind120_kmh';
+const RANGE: Record<NumField, { min: number; max: number; label: string }> = {
+  flight_time_min:  { min: 1,   max: 300, label: 'Tiempo de vuelo: entre 1 y 300 minutos.' },
+  cruise_speed_kmh: { min: 1,   max: 300, label: 'Velocidad: entre 1 y 300 km/h.' },
+  radio_range_km:   { min: 0.1, max: 200, label: 'Alcance de la radio: entre 0,1 y 200 km.' },
+  max_gust_kmh:     { min: 5,   max: 150, label: 'Ráfagas máximas: entre 3 y 81 kt.' },
+  max_wind120_kmh:  { min: 5,   max: 150, label: 'Viento máximo a 400 ft: entre 3 y 81 kt.' },
+};
+
+/** Text the pilot typed → number, accepting a comma as decimal mark. */
+const parseNum = (s: string): number | null => {
+  const v = Number(s.trim().replace(',', '.'));
+  return s.trim() && Number.isFinite(v) ? v : null;
+};
 
 function blankDrone(): Omit<Drone, 'user_id'> {
   return {
     id: crypto.randomUUID(), nickname: null, manufacturer: null, model: '', serial_number: null,
     registration: null, registration_expires: null, mtow_g: null, photo_paths: [], notes: null, retired: false,
+    flight_time_min: null, cruise_speed_kmh: null, radio_range_km: null, max_gust_kmh: null, max_wind120_kmh: null,
   };
+}
+
+/** Number typed as text so "4," or "0." survive while typing. */
+function NumRow({ label, hint, value, onChange, placeholder }: {
+  label: string; hint: string; value: string; onChange: (v: string) => void; placeholder?: string;
+}) {
+  return <TextRow label={label} hint={hint} type="text" inputMode="decimal" value={value} onChange={onChange} placeholder={placeholder} maxLength={6} />;
 }
 
 export default function DroneManager() {
@@ -90,12 +116,42 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
   const isNew = !drones.some((x) => x.id === initial.id);
   const up = (patch: Partial<Drone>) => setD((prev) => ({ ...prev, ...patch }));
   const txt = (v: string) => (v.trim() ? v : null);
+  // Wind limits are typed in knots (the app shows wind in knots) and kept in km/h.
+  const [start] = useState<Record<NumField, string>>(() => ({
+    flight_time_min: initial.flight_time_min != null ? String(initial.flight_time_min) : '',
+    cruise_speed_kmh: initial.cruise_speed_kmh != null ? String(initial.cruise_speed_kmh) : '',
+    radio_range_km: initial.radio_range_km != null ? String(initial.radio_range_km) : '',
+    max_gust_kmh: initial.max_gust_kmh != null ? String(kt(initial.max_gust_kmh)) : '',
+    max_wind120_kmh: initial.max_wind120_kmh != null ? String(kt(initial.max_wind120_kmh)) : '',
+  }));
+  const [num, setNum] = useState(start);
+  const setField = (k: NumField) => (v: string) => setNum((prev) => ({ ...prev, [k]: v }));
+
+  /** Typed numbers in the database's units, or an error line. */
+  const readNumbers = (): { values: Pick<Drone, NumField> } | { error: string } => {
+    const values = {} as Pick<Drone, NumField>;
+    for (const k of Object.keys(RANGE) as NumField[]) {
+      const raw = num[k];
+      if (!raw.trim()) { values[k] = null; continue; }
+      // Untouched: keep the stored value, not the rounded knots shown.
+      if (raw === start[k] && initial[k] != null) { values[k] = initial[k]; continue; }
+      let v = parseNum(raw);
+      if (v === null) return { error: `${RANGE[k].label.split(':')[0]}: escribe solo un número.` };
+      if (k === 'max_gust_kmh' || k === 'max_wind120_kmh') v = Math.round(v * KMH_PER_KT * 10) / 10;
+      if (k === 'flight_time_min') v = Math.round(v);
+      if (v < RANGE[k].min || v > RANGE[k].max) return { error: RANGE[k].label };
+      values[k] = v;
+    }
+    return { values };
+  };
 
   const save = async () => {
     if (!d.model.trim()) { setError('Escribe el modelo del dron.'); return; }
+    const nums = readNumbers();
+    if ('error' in nums) { setError(nums.error); return; }
     setSaving(true);
     setError(null);
-    const res = await saveDrone({ ...d, model: d.model.trim() });
+    const res = await saveDrone({ ...d, ...nums.values, model: d.model.trim() });
     setSaving(false);
     if (res.data) {
       const dropped = initial.photo_paths.filter((p) => !d.photo_paths.includes(p));
@@ -136,6 +192,18 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
           value={d.mtow_g != null ? String(d.mtow_g) : ''}
           onChange={(v) => up({ mtow_g: v ? Math.max(1, Math.round(Number(v))) || null : null })}
         />
+      </Group>
+      <Group title="Vuelo y alcance" footer="Para los círculos de alcance del mapa. Pon el tiempo de vuelo real que te dura la batería, no el de la caja.">
+        <NumRow label="Tiempo de vuelo" hint="minutos" value={num.flight_time_min} onChange={setField('flight_time_min')} placeholder="25" />
+        <NumRow label="Velocidad de crucero" hint="km/h" value={num.cruise_speed_kmh} onChange={setField('cruise_speed_kmh')} placeholder="40" />
+        <NumRow label="Alcance de la radio" hint="km" value={num.radio_range_km} onChange={setField('radio_range_km')} placeholder="8" />
+      </Group>
+      <Group
+        title="Tus límites de viento"
+        footer={`Si tu dron es el habitual, la decisión de vuelo usa estos límites (las alertas al móvil siguen con los de la app). Vacío = los de la app (${kt(DRONE_LIMITS.gustsKmh)} kt de ráfagas y ${kt(DRONE_LIMITS.wind120mKmh)} kt a 400 ft).`}
+      >
+        <NumRow label="Ráfagas máximas" hint="nudos" value={num.max_gust_kmh} onChange={setField('max_gust_kmh')} placeholder={String(kt(DRONE_LIMITS.gustsKmh))} />
+        <NumRow label="Viento máx. a 400 ft" hint="nudos" value={num.max_wind120_kmh} onChange={setField('max_wind120_kmh')} placeholder={String(kt(DRONE_LIMITS.wind120mKmh))} />
       </Group>
       <Group title="Registro ante la autoridad" footer="La app te avisa 30 días antes de que venza.">
         <TextRow label="Matrícula o registro" value={d.registration ?? ''} onChange={(v) => up({ registration: txt(v) })} />

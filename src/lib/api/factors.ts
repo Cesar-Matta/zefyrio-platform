@@ -3,7 +3,7 @@
 
 import type { TelemetryData } from '@/store/useStore';
 import { kt } from '@/lib/units';
-import { DRONE_LIMITS } from '@/lib/limits';
+import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 
 export type FactorTier = 'good' | 'warn' | 'bad' | 'info';
 
@@ -14,18 +14,21 @@ export interface Factor {
   tier: FactorTier;     // good = green, warn = amber, bad = red, info = neutral
 }
 
-// Drone thresholds: the same limits the decision engine uses (src/lib/limits.ts).
-const T = {
-  gustsBad:  DRONE_LIMITS.gustsKmh,
-  gustsWarn: DRONE_LIMITS.gustsCautionKmh,
-  wind400Bad:  DRONE_LIMITS.wind120mKmh,
-  wind400Warn: DRONE_LIMITS.wind120mCautionKmh,
-  visKmGood: DRONE_LIMITS.visCautionM / 1000,
-  cloudBaseFtGood: 400,
-  gpsAccuracyGoodM: 15,
-  kpBad: DRONE_LIMITS.kpStorm,
-  kpWarn: DRONE_LIMITS.kpWarn,
-};
+// Drone thresholds: the same limits the decision engine judged this reading
+// with (the usual drone's, see src/lib/limits.ts).
+function thresholds(L: DroneLimits) {
+  return {
+    gustsBad:  L.gustsKmh,
+    gustsWarn: L.gustsCautionKmh,
+    wind400Bad:  L.wind120mKmh,
+    wind400Warn: L.wind120mCautionKmh,
+    visKmGood: L.visCautionM / 1000,
+    cloudBaseFtGood: 400,
+    gpsAccuracyGoodM: 15,
+    kpBad: L.kpStorm,
+    kpWarn: L.kpWarn,
+  };
+}
 
 // Shown only when no source, saved reading or calculation gives the value;
 // the panel's message then says what to check on site.
@@ -40,6 +43,7 @@ function short(label: string): string {
 }
 
 export function computeFactors(data: TelemetryData): Factor[] {
+  const T = thresholds(data.limits ?? DRONE_LIMITS);
   const num = (v: string | null | undefined): number | null => {
     if (v === null || v === undefined) return null;
     const n = parseFloat(v);

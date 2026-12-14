@@ -24,6 +24,9 @@ export interface WeatherHour {
   speed120m: number | null;
   direction: number;       // degrees
   gusts: number | null;    // km/h
+  precipMm?: number | null;   // rain in that hour
+  precipProb?: number | null; // % chance of rain (Open-Meteo, MET Norway)
+  visM?: number | null;       // Open-Meteo only
 }
 
 export interface WeatherNow {
@@ -55,7 +58,7 @@ const n = (v: unknown): number | null =>
 
 export const OPEN_METEO_PARAMS =
   'current=temperature_2m,apparent_temperature,dew_point_2m,precipitation,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
-  '&hourly=wind_speed_10m,wind_speed_80m,wind_speed_120m,wind_direction_10m,wind_gusts_10m' +
+  '&hourly=wind_speed_10m,wind_speed_80m,wind_speed_120m,wind_direction_10m,wind_gusts_10m,precipitation,precipitation_probability,visibility' +
   '&daily=sunrise,sunset&timezone=auto&forecast_days=3';
 
 export function openMeteoUrl(lat: number, lon: number): string {
@@ -95,6 +98,11 @@ export function parseOpenMeteo(d: any): WeatherNow | null {
       speed120m: n(h.wind_speed_120m?.[i]),
       direction: di,
       gusts: n(h.wind_gusts_10m?.[i]),
+      // Open-Meteo sums rain over the hour BEFORE each time: the hour that
+      // starts at time[i] is reported at time[i + 1].
+      precipMm: n(h.precipitation?.[i + 1]),
+      precipProb: n(h.precipitation_probability?.[i + 1]),
+      visM: n(h.visibility?.[i]),
     });
   }
 
@@ -159,6 +167,9 @@ export function parseMetNo(d: any, now: Date = new Date()): WeatherNow | null {
       speed120m: null,
       direction: di,
       gusts: g === null ? null : g * MS_TO_KMH,
+      precipMm: n(e?.data?.next_1_hours?.details?.precipitation_amount),
+      precipProb: n(e?.data?.next_1_hours?.details?.probability_of_precipitation),
+      visM: null,
     });
   }
 
