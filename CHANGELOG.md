@@ -3,7 +3,7 @@
 Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza con cada tanda de trabajo.
 
 - **Publicado:** ya está en la app en vivo (zefyrio.vercel.app).
-- **En copia de prueba:** está hecho y revisado en la rama `fix/tanda-2`, pero no se publica hasta que César diga que sí.
+- **En copia de prueba:** está hecho y revisado en la rama `fix/bitacora-perfil`, pero no se publica hasta que César diga que sí.
 
 Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
