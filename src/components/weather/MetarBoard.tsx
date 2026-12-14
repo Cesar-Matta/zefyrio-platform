@@ -18,6 +18,27 @@ interface MetarStation {
   [key: string]: unknown;
 }
 
+// Great-circle distance in km (haversine).
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+// The station closest to a point, among those that report a position.
+function nearestStation(list: MetarStation[], lat: number, lon: number): MetarStation | null {
+  let best: MetarStation | null = null;
+  let bestKm = Infinity;
+  for (const m of list) {
+    if (typeof m.lat !== 'number' || typeof m.lon !== 'number') continue;
+    const d = distanceKm(lat, lon, m.lat, m.lon);
+    if (d < bestKm) { bestKm = d; best = m; }
+  }
+  return best ?? list[0] ?? null;
+}
+
 const RadarMap = dynamic(() => import('./RadarMap'), { 
   ssr: false, 
   loading: () => <div className="w-full h-[220px] rounded-3xl bg-[var(--z-surface)] border border-[var(--z-border)]/30 animate-pulse flex items-center justify-center text-xs font-medium text-[var(--z-muted)]">Inicializando Enlace Cartográfico Satelital...</div>
@@ -39,6 +60,8 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
   const [showAircraft, setShowAircraft] = useState(false);
   const [adsbError, setAdsbError] = useState(false);
   const currentBboxRef = useRef<string | null>(null);
+  // The user's (or searched) place: the base station is the closest to it.
+  const originRef = useRef({ lat: initialLat, lon: initialLon });
   const adsbIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ── METAR fetch (acumulativo) ──────────────────────────────────────────────
@@ -75,11 +98,20 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
         });
 
         if (uniqueMetars.length > 0) {
-          setSelectedMetar((prev) => {
-            if (!prev) return uniqueMetars[0];
-            const stillExists = uniqueMetars.find((m) => m.icaoId === prev.icaoId);
-            return stillExists ?? prev;
-          });
+          if (typeof bboxOrLat === 'number' && typeof mapLon === 'number') {
+            // A new place: pick the station nearest to it.
+            setSelectedMetar(nearestStation(uniqueMetars, bboxOrLat, mapLon));
+          } else {
+            // Map moved: keep the user's choice, refreshed if it came back.
+            setSelectedMetar((prev) => {
+              if (!prev) return nearestStation(uniqueMetars, originRef.current.lat, originRef.current.lon);
+              const stillExists = uniqueMetars.find((m) => m.icaoId === prev.icaoId);
+              return stillExists ?? prev;
+            });
+          }
+        } else if (typeof bboxOrLat === 'number') {
+          // No station near the new place: don't keep showing the old place's.
+          setSelectedMetar(null);
         }
       }
     } catch (err) {
@@ -123,6 +155,7 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
   }, [fetchAeroData, showAircraft, startAdsbPolling]);
 
   useEffect(() => {
+    originRef.current = { lat: initialLat, lon: initialLon };
     fetchAeroData(initialLat, initialLon);
     const delta = 1.5;
     const initialBbox = `${(initialLat - delta).toFixed(2)},${(initialLon - delta).toFixed(2)},${(initialLat + delta).toFixed(2)},${(initialLon + delta).toFixed(2)}`;
@@ -212,9 +245,9 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
       {!loading && metarList.length === 0 && (
         <div className="z-card p-6 rounded-[24px] border-[var(--z-border)] flex flex-col items-center text-center mt-2">
           <Wind className="w-8 h-8 text-[var(--z-cyan)] mb-3" />
-          <span className="text-sm text-[var(--z-text)] font-bold mb-1">Modo GPS Exacto</span>
+          <span className="text-sm text-[var(--z-text)] font-bold mb-1">Sin METAR cerca</span>
           <span className="text-xs text-[var(--z-muted)] font-medium">
-            No hay aeropuertos (METAR) cerca de tu ubicación. El "Perfil de Viento" en la parte superior ya te está mostrando las condiciones meteorológicas exactas de tu coordenada satelital.
+            No hay aeropuertos con reporte METAR en esta zona del mapa. El perfil de viento de arriba es un pronóstico de modelo para tu punto, no una observación. Mueve el mapa para buscar la estación más cercana.
           </span>
         </div>
       )}
@@ -233,6 +266,11 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
                   {selectedMetar.name || t('metar_airport')}
                 </span>
               </div>
+              {typeof selectedMetar.lat === 'number' && typeof selectedMetar.lon === 'number' && (
+                <span className="text-[9px] text-[var(--z-muted)] font-medium">
+                  A {Math.round(distanceKm(initialLat, initialLon, selectedMetar.lat, selectedMetar.lon))} km de tu punto
+                </span>
+              )}
             </div>
             <div className="w-8 h-8 rounded-full bg-[var(--z-bg)] flex items-center justify-center border border-[var(--z-border)] shrink-0">
               <Radio className={`w-4 h-4 text-[var(--z-cyan)] ${loading ? 'animate-ping' : ''}`} />
@@ -250,7 +288,7 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
               <div className="flex flex-col">
                 <span className="text-[8px] text-[var(--z-muted)] tracking-tight">{t('metar_flight_cat')}</span>
                 <span className={`font-black text-[10px] ${selectedMetar.fltcat === 'VFR' ? 'text-green-600' : selectedMetar.fltcat === 'IFR' || selectedMetar.fltcat === 'LIFR' ? 'text-red-500' : 'text-orange-500'}`}>
-                  {selectedMetar.fltcat || 'VFR'}
+                  {selectedMetar.fltcat || 'Sin dato'}
                 </span>
               </div>
             </div>
@@ -262,7 +300,8 @@ export default function MetarBoard({ lat: initialLat, lon: initialLon }: MetarBo
                 <span className="font-black text-[var(--z-text)] text-[10px]">
                   {(() => {
                     // Lowest cloud base reported in the METAR (base is in feet AGL).
-                    const bases = (selectedMetar.clouds ?? [])
+                    if (!Array.isArray(selectedMetar.clouds)) return 'Sin dato';
+                    const bases = selectedMetar.clouds
                       .map(c => c.base)
                       .filter((b): b is number => typeof b === 'number');
                     return bases.length ? `${Math.min(...bases)} ft` : t('metar_ceiling_clear');

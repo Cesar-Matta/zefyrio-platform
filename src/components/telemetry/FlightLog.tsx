@@ -62,11 +62,11 @@ export default function FlightLog() {
       conditions: {
         temp: telemetryData.temperature,
         wind: telemetryData.surfaceWind?.speedStr,
-        gusts: telemetryData.maxGusts,
-        rain: telemetryData.rainChance,
-        clouds: telemetryData.clouds,
+        gusts: telemetryData.maxGusts ?? undefined,
+        precipMm: telemetryData.precipMm ?? undefined,
+        clouds: telemetryData.clouds ?? undefined,
         kp: telemetryData.kpIndex ?? undefined,
-        visibility: telemetryData.visibility,
+        visibility: telemetryData.visibility ?? undefined,
       },
     });
     setSessions(prev => [row, ...prev.filter(r => r.id !== row.id)]);
@@ -79,7 +79,7 @@ export default function FlightLog() {
 
   const exportLog = () => {
     const csv = [
-      'date,profile,status,duration_s,lat,lon,temp,wind,gusts,rain%,clouds%,kp',
+      'date,profile,status,duration_s,lat,lon,temp_c,wind_kmh,gusts_kmh,rain_mm,clouds_pct,kp',
       ...sessions.map(s =>
         [
           s.started_at,
@@ -91,7 +91,7 @@ export default function FlightLog() {
           s.conditions.temp ?? '',
           s.conditions.wind ?? '',
           s.conditions.gusts ?? '',
-          s.conditions.rain ?? '',
+          s.conditions.precipMm ?? '',
           s.conditions.clouds ?? '',
           s.conditions.kp ?? '',
         ].join(','),
@@ -212,9 +212,9 @@ export default function FlightLog() {
                 <div className="grid grid-cols-3 gap-2 mb-3">
                   {[
                     { label: 'TEMP', value: session.conditions.temp != null ? `${session.conditions.temp}°C` : '–' },
-                    { label: 'VIENTO', value: session.conditions.wind ? `${session.conditions.wind} nudos` : '–' },
-                    { label: 'RÁFAGAS', value: session.conditions.gusts ? `${session.conditions.gusts} nudos` : '–' },
-                    { label: 'LLUVIA', value: session.conditions.rain != null ? `${session.conditions.rain}%` : '–' },
+                    { label: 'VIENTO', value: session.conditions.wind ? `${session.conditions.wind} km/h` : '–' },
+                    { label: 'RÁFAGAS', value: session.conditions.gusts ? `${session.conditions.gusts} km/h` : '–' },
+                    { label: 'LLUVIA', value: session.conditions.precipMm != null ? `${session.conditions.precipMm} mm` : '–' },
                     { label: 'NUBES', value: session.conditions.clouds != null ? `${session.conditions.clouds}%` : '–' },
                     { label: 'Kp', value: session.conditions.kp != null ? session.conditions.kp.toFixed(1) : '–' },
                   ].map((item) => (

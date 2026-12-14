@@ -21,7 +21,8 @@ export default function WindForecastTable() {
   // We take the next 24 hours for the horizontal table
   const forecast = telemetryData.windForecast.slice(0, 24);
 
-  const getStateFromSpeed = (speed: number) => {
+  const getStateFromSpeed = (speed: number | null) => {
+    if (speed === null) return { color: 'var(--z-muted)' };
     if (speed > 25) return STATE_CONFIG.critical;
     if (speed > 15) return STATE_CONFIG.warn;
     return STATE_CONFIG.calm;
@@ -32,7 +33,7 @@ export default function WindForecastTable() {
       {/* Header */}
       <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--z-border)' }}>
         <h3 className="text-sm font-medium tracking-tight" style={{ color: 'var(--z-text)' }}>Pronóstico de Viento</h3>
-        <p className="text-[9px] font-bold uppercase tracking-widest mt-0.5" style={{ color: 'var(--z-muted)' }}>Superficie vs 400ft (Nudos)</p>
+        <p className="text-[9px] font-bold uppercase tracking-widest mt-0.5" style={{ color: 'var(--z-muted)' }}>Superficie vs 400 ft · km/h</p>
       </div>
       
       {/* Scrollable Table Container */}
@@ -95,11 +96,11 @@ export default function WindForecastTable() {
               <span className="text-[9px] font-medium tracking-wide" style={{ color: 'var(--z-text)' }}>Ráfagas</span>
             </div>
             {forecast.map((h, i) => {
-              const cfg = getStateFromSpeed(h.gusts || 0);
+              const cfg = getStateFromSpeed(h.gusts);
               return (
                 <div key={i} className="w-8 shrink-0 py-0.5 flex items-center justify-center">
                   <span className="text-[11px] font-semibold font-data" style={{ color: cfg.color }}>
-                    {Math.round(h.gusts || 0)}
+                    {h.gusts === null ? '—' : Math.round(h.gusts)}
                   </span>
                 </div>
               );
@@ -116,7 +117,7 @@ export default function WindForecastTable() {
               return (
                 <div key={i} className="w-8 shrink-0 py-0.5 flex items-center justify-center">
                   <span className="text-[11px] font-semibold font-data" style={{ color: cfg.color }}>
-                    {Math.round(h.speed120m)}
+                    {h.speed120m === null ? '—' : Math.round(h.speed120m)}
                   </span>
                 </div>
               );

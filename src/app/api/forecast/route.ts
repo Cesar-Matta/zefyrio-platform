@@ -3,24 +3,26 @@
 // current local hour so the client can render the user-facing windows.
 import { NextRequest, NextResponse } from 'next/server';
 
+// Every value is null when Open-Meteo did not give it for that hour.
+// Never 0 in its place: 0 m of visibility or 0 mm of rain mean something.
 export interface HourlyForecast {
   time: string;        // ISO local hour
   hour: string;        // "14:00"
-  windSpeed: number;   // km/h at 10m
-  windGusts: number;   // km/h
-  windDir: number;     // degrees
-  uvIndex: number;
-  humidity: number;    // %
-  visibility: number;  // metres
-  cloudCover: number;  // %
-  temperature: number; // °C
-  precipitation: number; // mm
+  windSpeed: number | null;   // km/h at 10m
+  windGusts: number | null;   // km/h
+  windDir: number | null;     // degrees
+  uvIndex: number | null;
+  humidity: number | null;    // %
+  visibility: number | null;  // metres
+  cloudCover: number | null;  // %
+  temperature: number | null; // °C
+  precipitation: number | null; // mm in the hour
 }
 
 export interface ForecastResponse {
   hourly: HourlyForecast[];
   currentIndex: number;
-  uvMax: number;
+  uvMax: number | null;
   fetchedAt: number;
   source: 'live' | 'error';
   timezone: string;
@@ -49,6 +51,9 @@ interface OpenMeteoResponse {
   daily: OpenMeteoDaily;
   timezone: string;
 }
+
+const val = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -100,22 +105,22 @@ export async function GET(req: NextRequest) {
       slice.push({
         time:          hourly.time[i],
         hour:          hourly.time[i].slice(11, 16),
-        windSpeed:     hourly.wind_speed_10m[i],
-        windGusts:     hourly.wind_gusts_10m[i],
-        windDir:       hourly.wind_direction_10m[i],
-        uvIndex:       hourly.uv_index[i] ?? 0,
-        humidity:      hourly.relative_humidity_2m[i] ?? 0,
-        visibility:    hourly.visibility[i] ?? 0,
-        cloudCover:    hourly.cloud_cover[i] ?? 0,
-        temperature:   hourly.temperature_2m[i] ?? 0,
-        precipitation: hourly.precipitation[i] ?? 0,
+        windSpeed:     val(hourly.wind_speed_10m?.[i]),
+        windGusts:     val(hourly.wind_gusts_10m?.[i]),
+        windDir:       val(hourly.wind_direction_10m?.[i]),
+        uvIndex:       val(hourly.uv_index?.[i]),
+        humidity:      val(hourly.relative_humidity_2m?.[i]),
+        visibility:    val(hourly.visibility?.[i]),
+        cloudCover:    val(hourly.cloud_cover?.[i]),
+        temperature:   val(hourly.temperature_2m?.[i]),
+        precipitation: val(hourly.precipitation?.[i]),
       });
     }
 
     const payload: ForecastResponse = {
       hourly: slice,
       currentIndex: 0,
-      uvMax: data.daily?.uv_index_max?.[0] ?? 0,
+      uvMax: val(data.daily?.uv_index_max?.[0]),
       fetchedAt: Date.now(),
       source: 'live',
       timezone: data.timezone,
@@ -128,7 +133,7 @@ export async function GET(req: NextRequest) {
       {
         hourly: [],
         currentIndex: 0,
-        uvMax: 0,
+        uvMax: null,
         fetchedAt: Date.now(),
         source: 'error',
         timezone: 'UTC',

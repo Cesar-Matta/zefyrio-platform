@@ -68,7 +68,7 @@ export default function Home() {
       const mock = getMockTelemetry('dron');
       setTelemetryData(mock);
 
-      const loadTelemetry = async (source: 'ip' | 'gps', lat: number, lon: number, acc: number) => {
+      const loadTelemetry = async (source: 'ip' | 'gps', lat: number, lon: number, acc: number | null) => {
         // GPS supersedes IP — drop late IP writes that arrive after a GPS fix.
         if (source === 'ip' && lastSource === 'gps') return;
         setCoords({ lat, lon });
@@ -150,7 +150,7 @@ export default function Home() {
         ipLoc = loc;
         if (loc && lastSource !== 'gps') {
           setGpsCoords({ lat: loc.lat, lon: loc.lon });
-          loadTelemetry('ip', loc.lat, loc.lon, 5000);
+          loadTelemetry('ip', loc.lat, loc.lon, null); // IP location: no GPS fix
         } else if (gpsDone && !gpsLoc && !loc) {
           // Both sources failed — keep mock, mark offline
           setLocationFailed(true);
@@ -186,7 +186,7 @@ export default function Home() {
     try {
       setCoords({ lat, lon });
       setLocationFailed(false);
-      const data = await fetchLiveTelemetry(activeProfile, lat, lon, 5000);
+      const data = await fetchLiveTelemetry(activeProfile, lat, lon, null); // searched place: no GPS fix
       if (data) {
         setTelemetryData(data);
         setOfflineMode(false);
@@ -424,7 +424,7 @@ export default function Home() {
                 ) : (
                 <section className="flex flex-col gap-4 shrink-0">
                   <TacticalTopBar 
-                    satellites={telemetryData.satellites} 
+                    gpsAccuracyM={telemetryData.gpsAccuracyM} 
                     kpIndex={telemetryData.kpIndex} 
                     kpTime={telemetryData.kpTime}
                     kpSource={telemetryData.kpSource}
@@ -433,11 +433,17 @@ export default function Home() {
                     online={!isOfflineMode}
                   />
 
-                  <WeatherCards temperature={telemetryData.temperature} feelsLike={telemetryData.feelsLike} rainChance={telemetryData.rainChance} clouds={telemetryData.clouds} />
+                  <WeatherCards temperature={telemetryData.temperature} feelsLike={telemetryData.feelsLike} precipMm={telemetryData.precipMm} clouds={telemetryData.clouds} />
                   
                   <AtmosphereCards visibility={telemetryData.visibility} cloudBase={telemetryData.cloudBase} />
                   
                   <FlightWindow sun={telemetryData.sun} />
+
+                  {telemetryData.weatherSource && (
+                    <p className="text-[9px] text-center" style={{ color: 'var(--z-muted)' }}>
+                      Clima: {telemetryData.weatherSource}
+                    </p>
+                  )}
                 </section>
                 )}
              </div>

@@ -42,7 +42,7 @@ export default function VerticalWindProfile({ verticalProfile, className = "" }:
             style={{ color: 'var(--z-muted)' }}>{t('telem_wind_profile')}</span>
         </div>
         <span className="text-[8px] font-medium tracking-widest uppercase opacity-70"
-          style={{ color: 'var(--z-muted)' }}>Nudos</span>
+          style={{ color: 'var(--z-muted)' }}>km/h</span>
       </div>
       <div className="px-4 py-3.5 flex flex-col gap-3">
           {verticalProfile.map((layer, i) => {

@@ -1,5 +1,6 @@
 import { PilotProfile, TelemetryData, KpForecastHour } from "@/store/useStore";
 import { fetchWithTimeout } from "./fetchWithTimeout";
+import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sources";
 
 // Utils
 function degToCompass(num: number): string {
@@ -18,22 +19,52 @@ const DRONE_LIMITS = {
   kpStorm: 4.5,        // Geomagnetic Kp — fly-away risk above
 };
 
-export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon: number, accuracy: number): Promise<TelemetryData | null> {
+/**
+ * Real weather for a place, from the first source that answers:
+ *   1. Open-Meteo, called from the user's browser.
+ *   2. Our /api/weather route, which tries Open-Meteo from the server and
+ *      then MET Norway (different provider, different network path).
+ * Returns null when no source answers. Never returns made-up values.
+ */
+export async function fetchWeather(lat: number, lon: number): Promise<WeatherNow | null> {
+  try {
+    const r = await fetchWithTimeout(openMeteoUrl(lat, lon), {}, 6000);
+    if (r.ok) {
+      const w = parseOpenMeteo(await r.json());
+      if (w) return w;
+    }
+  } catch {
+    // fall through to the server-side backup
+  }
+  try {
+    const r = await fetchWithTimeout(`/api/weather?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {}, 14000);
+    if (r.ok) {
+      const d = await r.json() as { weather?: WeatherNow | null };
+      if (d.weather) return d.weather;
+    }
+  } catch {
+    // no source answered
+  }
+  return null;
+}
+
+// "2026-12-14T06:12" (place's local time) -> "06:12"
+const hhmm = (local: string | null): string | null =>
+  local && local.includes('T') ? local.split('T')[1].slice(0, 5) : null;
+
+const windState = (kmh: number, warn: number, crit: number): 'ok' | 'warn' | 'critical' =>
+  kmh > crit ? 'critical' : kmh > warn ? 'warn' : 'ok';
+
+/**
+ * @param accuracy GPS accuracy in meters, or null when the location did not
+ *   come from a GPS fix (IP address or a searched place).
+ */
+export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon: number, accuracy: number | null): Promise<TelemetryData | null> {
   // `profile` is reserved for future multi-profile expansion; locked to 'dron' today.
   void profile;
   try {
-    // 1. Fetch Open-Meteo (SFC, Temp, Ráfagas, Lluvia, Vientos Altura)
-    // Usamos hourly array para wind_speed a diferentes alturas: 10m(~sfc), 80m(~250ft), 120m(~400ft), 180m(~600ft)
-    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,dew_point_2m,precipitation,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=wind_speed_10m,wind_speed_80m,wind_speed_120m,wind_speed_180m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=auto`;
-    const meteoReq = await fetchWithTimeout(meteoUrl, {}, 6000);
-    if (!meteoReq.ok) throw new Error(`Open-Meteo HTTP ${meteoReq.status}`);
-    const meteoData = await meteoReq.json();
-
-    // Guard against malformed payloads — mobile carriers / captive portals
-    // sometimes intercept HTTPS with HTML, returning JSON without our fields.
-    if (!meteoData?.current || !meteoData?.hourly?.time || !meteoData?.daily?.sunrise) {
-        throw new Error('Open-Meteo returned malformed payload');
-    }
+    const w = await fetchWeather(lat, lon);
+    if (!w) throw new Error('No weather source answered (Open-Meteo, MET Norway)');
 
     // 2. Fetch NOAA Kp Index and Forecast through our backend proxy to avoid CORS
     // No invented fallback: when no source answers, Kp stays null and the
@@ -71,67 +102,51 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         console.warn("Kp forecast unavailable");
     }
 
-    const currentMeteo = meteoData.current;
+    const sfcWind = w.windKmh;
+    const gusts = w.gustKmh;
+    const wind80 = w.wind80Kmh;
+    const wind120 = w.wind120Kmh;
+    const precip = w.precipMm;
+    const visM = w.visM;
 
-    // Defensive numeric coercion — Open-Meteo can omit fields at edge lat/lon
-    // (e.g. ocean tiles return null wind_speed_120m). Calling .toFixed on
-    // undefined throws and white-screens the entire HUD on mobile.
-    const num = (v: unknown, fallback = 0): number => {
-      const n = typeof v === 'number' ? v : parseFloat(String(v));
-      return Number.isFinite(n) ? n : fallback;
-    };
-
-    // Wind layers handling
-    // We grab the hourly index closest to current hour (since hourly represents 24 hours of forecast, open-meteo sorts by time)
-    // Simply picking index 0 (if fetched current) or we can just grab index 12 (mid-day). To be precise, let's use the first hour matching current time.
-    const currentTimeStr = (currentMeteo.time ?? '').substring(0, 14) + "00"; // roughly current hour block
-    let hourIdx = meteoData.hourly.time.indexOf(currentTimeStr);
-    if(hourIdx === -1) hourIdx = 0; // fallback
-
-    const wind10m = num(meteoData.hourly.wind_speed_10m?.[hourIdx]) || num(currentMeteo.wind_speed_10m);
-    const wind50m = wind10m + ((num(meteoData.hourly.wind_speed_80m?.[hourIdx]) || wind10m * 1.5) - wind10m) * 0.6; // Interpolated 150ft
-    const wind80m = num(meteoData.hourly.wind_speed_80m?.[hourIdx]) || wind10m * 1.5;
-    const wind120m = num(meteoData.hourly.wind_speed_120m?.[hourIdx]) || wind80m * 1.2;
-
-    // Safe scalar reads for current weather — every downstream component
-    // assumes finite numbers; any NaN/undefined makes WeatherCards/WindCompass crash.
-    const sfcWindSpeed = num(currentMeteo.wind_speed_10m);
-    const sfcWindDir = num(currentMeteo.wind_direction_10m);
-    const sfcGusts = num(currentMeteo.wind_gusts_10m);
-    const precip = num(currentMeteo.precipitation);
-    const tempC = num(currentMeteo.temperature_2m);
-    const feelsC = num(currentMeteo.apparent_temperature, tempC);
-    const dewC = num(currentMeteo.dew_point_2m, tempC - 5);
-    const cloudPct = num(currentMeteo.cloud_cover);
-    const visM = num(currentMeteo.visibility, 10000);
-
-    // Cloud base (Espy formula): ~125m per 1°C dew-point spread.
-    // Converted to feet AGL. Capped at 10,000 ft (above drone ceiling anyway).
-    const spreadC = Math.max(0, tempC - dewC);
-    const cloudBaseFt = Math.min(10000, Math.round(spreadC * 125 * 3.281));
+    // Cloud base ESTIMATE (Espy): ~125 m per 1 °C of temperature/dew-point
+    // spread, in ft AGL, capped at 10,000 ft. Only when the dew point is real.
+    const cloudBaseFt = w.dewC === null
+      ? null
+      : Math.min(10000, Math.round(Math.max(0, w.tempC - w.dewC) * 125 * 3.281));
 
     // ─── GO / CAUTION / NO-GO Decision Engine (Drone) ─────────────────────────
-    let status: 'GO' | 'CAUTION' | 'NO-GO' = 'GO';
-    let message = "Ventana de vuelo inmejorable. Vientos nominales, GPS estable y espacio aéreo seguro.";
+    // A value no source gave can never count as "fine": missing data → CAUTION.
+    const missing: string[] = [];
+    if (gusts === null) missing.push('ráfagas');
+    if (wind120 === null) missing.push('viento a 400 ft');
+    if (visM === null) missing.push('visibilidad');
+    if (precip === null) missing.push('lluvia');
 
-    if (precip > 0) {
+    let status: 'GO' | 'CAUTION' | 'NO-GO' = 'GO';
+    let message = "Condiciones dentro de los límites: viento, lluvia, visibilidad y Kp en rango.";
+
+    if (precip !== null && precip > 0) {
         status = 'NO-GO';
         message = "Precipitación detectada. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica.";
-    } else if (sfcGusts > DRONE_LIMITS.gustsKmh) {
+    } else if (gusts !== null && gusts > DRONE_LIMITS.gustsKmh) {
         status = 'NO-GO';
-        message = `Ráfagas extremas (${Math.round(sfcGusts)} km/h) en superficie. Abortar despegue — riesgo de fly-away.`;
-    } else if (wind120m > DRONE_LIMITS.wind120mKmh) {
+        message = `Ráfagas extremas (${Math.round(gusts)} km/h) en superficie. Abortar despegue — riesgo de fly-away.`;
+    } else if (wind120 !== null && wind120 > DRONE_LIMITS.wind120mKmh) {
         status = 'CAUTION';
-        message = `Vientos altos a 400 ft (${Math.round(wind120m)} km/h). Posible drift al ganar altitud — limitar a < 200 ft.`;
+        message = `Vientos altos a 400 ft (${Math.round(wind120)} km/h). Posible drift al ganar altitud — limitar a < 200 ft.`;
     } else if (kp !== null && kp > DRONE_LIMITS.kpStorm) {
         status = 'CAUTION';
         message = "Tormenta geomagnética (Kp alto). Riesgo de pérdida de enlace GPS o fly-away — usar Mode ATTI.";
-    } else if (sfcGusts > DRONE_LIMITS.gustsCautionKmh) {
+    } else if (gusts !== null && gusts > DRONE_LIMITS.gustsCautionKmh) {
         status = 'CAUTION';
-        message = `Ráfagas marginales (${Math.round(sfcGusts)} km/h). Pilotos novatos aterricen.`;
-    } else if (visM < 3000) {
+        message = `Ráfagas marginales (${Math.round(gusts)} km/h). Pilotos novatos aterricen.`;
+    } else if (visM !== null && visM < 3000) {
         status = 'CAUTION';
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
+    } else if (missing.length > 0) {
+        status = 'CAUTION';
+        message = `Datos incompletos: ${w.source} no da ${missing.join(', ')}. Revisa esas condiciones en el sitio antes de volar.`;
     } else if (kp === null) {
         // Weather is fine but we could not read the geomagnetic index:
         // don't authorize without it.
@@ -139,37 +154,31 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
         message = "No pudimos obtener el índice Kp (NOAA y GFZ sin respuesta). Verifica la actividad geomagnética antes de volar.";
     }
 
-    // Solar Window Calculation — guard against missing daily payload.
-    const sunriseRaw = String(meteoData.daily.sunrise?.[0] ?? '');
-    const sunsetRaw = String(meteoData.daily.sunset?.[0] ?? '');
-    const sunriseStr = sunriseRaw.includes('T') ? sunriseRaw.split('T')[1] : '06:00';
-    const sunsetStr = sunsetRaw.includes('T') ? sunsetRaw.split('T')[1] : '18:00';
-
-    // Calculate real solar progress percentage
-    let solarProgress = 0;
-    if (sunriseRaw && sunsetRaw) {
-      const now = new Date();
-      const sunriseFull = new Date(sunriseRaw);
-      const sunsetFull = new Date(sunsetRaw);
-      const totalDaylight = sunsetFull.getTime() - sunriseFull.getTime();
-      const elapsed = now.getTime() - sunriseFull.getTime();
-      solarProgress = totalDaylight > 0
-        ? Math.max(0, Math.min(100, Math.round((elapsed / totalDaylight) * 100)))
-        : 0;
+    // Solar window, only when the source gave sunrise/sunset. The progress
+    // uses the place's UTC offset, so it is right even when the browser is
+    // in another time zone.
+    let solarProgress: number | null = null;
+    if (w.sunrise && w.sunset && w.utcOffsetSec !== null) {
+      const off = w.utcOffsetSec * 1000;
+      const rise = Date.parse(w.sunrise + 'Z') - off;
+      const set = Date.parse(w.sunset + 'Z') - off;
+      const total = set - rise;
+      if (Number.isFinite(total) && total > 0) {
+        solarProgress = Math.max(0, Math.min(100, Math.round(((Date.now() - rise) / total) * 100)));
+      }
     }
 
-    // Simulating GPS Satellites via accuracy (Since JS Geolocation API only exposes accuracy in meters)
-    // Max 30 sats, decreasing as accuracy gets worse.
-    const sats = Math.max(0, Math.floor(30 - (accuracy / 5)));
+    // Only the browser's real GPS accuracy, rounded. No satellite count:
+    // the browser does not expose it, and estimating one would be made up.
+    const gpsAccuracyM = accuracy !== null && Number.isFinite(accuracy) && accuracy > 0
+      ? Math.round(accuracy)
+      : null;
 
-    // Parse 7-day wind forecast
-    const windForecast = (meteoData.hourly.time as string[]).map((tStr, i) => ({
-      time: tStr,
-      speed10m: num(meteoData.hourly.wind_speed_10m?.[i]),
-      speed120m: num(meteoData.hourly.wind_speed_120m?.[i]),
-      direction: num(meteoData.hourly.wind_direction_10m?.[i]),
-      gusts: num(meteoData.hourly.wind_gusts_10m?.[i])
-    }));
+    // Winds by height: only layers the source actually gave.
+    const verticalProfile: TelemetryData['verticalProfile'] = [];
+    if (wind120 !== null) verticalProfile.push({ alt: '400ft', speed: Math.round(wind120), state: windState(wind120, 15, 25) });
+    if (wind80 !== null) verticalProfile.push({ alt: '250ft', speed: Math.round(wind80), state: windState(wind80, 15, 20) });
+    verticalProfile.push({ alt: 'SFC', speed: Math.round(sfcWind), state: sfcWind > 15 ? 'warn' : 'calm' });
 
     // Reverse Geocoding
     let locationName = "Ubicación Desconocida";
@@ -201,34 +210,30 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
       status,
       aiMessage: message,
       surfaceWind: {
-        speedStr: sfcWindSpeed.toFixed(1),
-        direction: degToCompass(sfcWindDir),
-        angle: sfcWindDir,
+        speedStr: sfcWind.toFixed(1),
+        direction: degToCompass(w.windDir),
+        angle: w.windDir,
       },
-      maxGusts: sfcGusts.toFixed(1),
-      satellites: sats, // Estimated by accuracy
+      maxGusts: gusts === null ? null : gusts.toFixed(1),
+      gpsAccuracyM,
       kpIndex: kp,
       kpTime,
       kpSource,
-      visibility: (visM / 1000).toFixed(1), // in KM
-      temperature: tempC,
-      feelsLike: feelsC,
-      dewPoint: dewC,
+      visibility: visM === null ? null : (visM / 1000).toFixed(1), // km
+      temperature: w.tempC,
+      feelsLike: w.feelsC,
+      dewPoint: w.dewC,
       cloudBase: cloudBaseFt,
-      rainChance: precip > 0 ? 100 : 0,
-      clouds: cloudPct,
+      precipMm: precip,
+      clouds: w.cloudPct,
+      weatherSource: w.source,
       sun: {
-        sunrise: sunriseStr,
-        sunset: sunsetStr,
+        sunrise: hhmm(w.sunrise),
+        sunset: hhmm(w.sunset),
         progressPercent: solarProgress,
       },
-      verticalProfile: [
-        { alt: '400ft', speed: Math.round(wind120m), state: wind120m > 25 ? 'critical' : wind120m > 15 ? 'warn' : 'ok' },
-        { alt: '250ft', speed: Math.round(wind80m), state: wind80m > 20 ? 'critical' : wind80m > 15 ? 'warn' : 'ok' },
-        { alt: '150ft', speed: Math.round(wind50m), state: wind50m > 15 ? 'warn' : 'ok' },
-        { alt: 'SFC', speed: Math.round(wind10m), state: wind10m > 15 ? 'warn' : 'calm' },
-      ],
-      windForecast,
+      verticalProfile,
+      windForecast: w.hourly,
       kpForecast,
       locationName,
     };

@@ -4,17 +4,18 @@ import { SurfaceWind } from '@/store/useStore';
 import { formatKpBlock } from '@/lib/kpFormat';
 
 interface TacticalTopBarProps {
-  satellites: number;
+  // GPS accuracy in meters; null when the location is not from a GPS fix.
+  gpsAccuracyM: number | null;
   kpIndex: number | null;
   kpTime?: string | null;
   kpSource?: string | null;
   surfaceWind: SurfaceWind;
-  maxGusts: string;
+  maxGusts: string | null;   // km/h
   // False when the last weather update failed: the values shown are not current.
   online?: boolean;
 }
 
-export default function TacticalTopBar({ satellites, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
+export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true }: TacticalTopBarProps) {
   // Determine Kp status
   let kpStatus = 'OK';
   let kpColor = 'text-green-500';
@@ -33,20 +34,26 @@ export default function TacticalTopBar({ satellites, kpIndex, kpTime, kpSource, 
     KpIcon = Shield;
   }
 
-  // Determine Wind status (assume max 15 kt for drone safety)
+  // Wind and gusts are in km/h. Colors follow the same limits as the
+  // GO/NO-GO engine (telemetry.ts DRONE_LIMITS): gusts 22 caution, 30 abort.
   const windSpeed = parseFloat(surfaceWind.speedStr || '0');
   let windColor = 'text-green-500';
-  if (windSpeed > 15) windColor = 'text-red-500';
-  else if (windSpeed > 10) windColor = 'text-yellow-500';
+  if (windSpeed > 30) windColor = 'text-red-500';
+  else if (windSpeed > 20) windColor = 'text-yellow-500';
 
-  const gustSpeed = parseFloat(maxGusts || '0');
+  const gustSpeed = maxGusts === null ? null : parseFloat(maxGusts);
   let gustColor = 'text-green-500';
-  if (gustSpeed > 20) gustColor = 'text-red-500';
-  else if (gustSpeed > 15) gustColor = 'text-yellow-500';
+  if (gustSpeed === null || !Number.isFinite(gustSpeed)) gustColor = 'text-[var(--color-system-orange)]';
+  else if (gustSpeed > 30) gustColor = 'text-red-500';
+  else if (gustSpeed > 22) gustColor = 'text-yellow-500';
 
-  let gpsColor = 'text-green-500';
-  if (satellites < 8) gpsColor = 'text-red-500';
-  else if (satellites < 12) gpsColor = 'text-yellow-500';
+  // Horizontal accuracy reported by the device: lower is better.
+  let gpsColor = 'text-[var(--z-muted)]';
+  if (gpsAccuracyM !== null) {
+    if (gpsAccuracyM > 50) gpsColor = 'text-red-500';
+    else if (gpsAccuracyM > 15) gpsColor = 'text-yellow-500';
+    else gpsColor = 'text-green-500';
+  }
 
   return (
     <div className="z-card w-full border border-[var(--z-border)] rounded-xl px-3 py-2.5 flex flex-col gap-2 shadow-sm theme-transition">
@@ -77,7 +84,7 @@ export default function TacticalTopBar({ satellites, kpIndex, kpTime, kpSource, 
           </div>
           <div className="flex items-baseline gap-0.5">
             <span className={`text-xl font-light tracking-tight ${windColor}`}>{surfaceWind.speedStr}</span>
-            <span className="text-[9px] text-[var(--z-muted)] font-medium uppercase">kt</span>
+            <span className="text-[9px] text-[var(--z-muted)] font-medium">km/h</span>
           </div>
           <div className="flex items-center gap-1 text-[8px] text-[var(--z-muted)] uppercase tracking-wider">
             <Navigation size={8} style={{ transform: `rotate(${surfaceWind.angle}deg)` }} className="opacity-70" />
@@ -92,20 +99,26 @@ export default function TacticalTopBar({ satellites, kpIndex, kpTime, kpSource, 
             <span className="text-[8px] font-bold uppercase tracking-wider">Ráfagas</span>
           </div>
           <div className="flex items-baseline gap-0.5">
-            <span className={`text-xl font-light tracking-tight ${gustColor}`}>{maxGusts}</span>
-            <span className="text-[9px] text-[var(--z-muted)] font-medium uppercase">kt</span>
+            <span className={`text-xl font-light tracking-tight ${gustColor}`}>{maxGusts ?? '—'}</span>
+            <span className="text-[9px] text-[var(--z-muted)] font-medium">{maxGusts === null ? 'sin dato' : 'km/h'}</span>
           </div>
         </div>
 
-        {/* SATS */}
+        {/* GPS ACCURACY (browsers don't report a satellite count) */}
         <div className="flex flex-col border-l border-[var(--z-border)] pl-2">
           <div className="flex items-center gap-1 text-[var(--z-muted)]">
             <Satellite size={10} />
-            <span className="text-[8px] font-bold uppercase tracking-wider">Satélites</span>
+            <span className="text-[8px] font-bold uppercase tracking-wider">GPS</span>
           </div>
           <div className="flex items-baseline gap-0.5">
-            <span className={`text-xl font-light tracking-tight ${gpsColor}`}>{satellites}</span>
-            <span className="text-[9px] text-[var(--z-muted)] font-medium uppercase">sat</span>
+            {gpsAccuracyM === null ? (
+              <span className={`text-sm font-light tracking-tight ${gpsColor}`}>Sin GPS</span>
+            ) : (
+              <>
+                <span className={`text-xl font-light tracking-tight ${gpsColor}`}>±{gpsAccuracyM}</span>
+                <span className="text-[9px] text-[var(--z-muted)] font-medium">m</span>
+              </>
+            )}
           </div>
         </div>
 

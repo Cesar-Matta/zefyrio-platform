@@ -12,10 +12,11 @@ export interface SurfaceWind {
   angle: number;
 }
 
+// Times are "HH:MM" in the place's local time; null when no source gave them.
 export interface SunData {
-  sunrise: string;
-  sunset: string;
-  progressPercent: number;
+  sunrise: string | null;
+  sunset: string | null;
+  progressPercent: number | null;
 }
 
 export interface WindLayer {
@@ -30,11 +31,11 @@ export interface GpsCoords {
 }
 
 export interface WindForecastHour {
-  time: string;
-  speed10m: number;
-  speed120m: number;
+  time: string;              // ISO, UTC
+  speed10m: number;          // km/h
+  speed120m: number | null;  // km/h, null when the source has no winds aloft
   direction: number;
-  gusts: number;
+  gusts: number | null;      // km/h
 }
 
 export interface KpForecastHour {
@@ -48,20 +49,26 @@ export interface TelemetryData {
   timestamp: string;
   status: FlightStatus;
   aiMessage: string;
-  surfaceWind: SurfaceWind;
-  maxGusts: string;
-  satellites: number;
+  surfaceWind: SurfaceWind;   // km/h
+  // Every weather value below is null when no source gave it. Never fill a
+  // gap with a made-up number: the GO/NO-GO decision reads these.
+  maxGusts: string | null;    // km/h
+  // Horizontal accuracy of the device's GPS fix, in meters. null when the
+  // location came from the IP address or a search (no GPS fix). Browsers
+  // don't expose the number of satellites, so we don't show one.
+  gpsAccuracyM: number | null;
   // null when no Kp source answered — never replace it with a made-up value.
   kpIndex: number | null;
   kpTime?: string | null;    // ISO start of the 3-hour block kpIndex describes
   kpSource?: string | null;  // 'NOAA SWPC' or 'GFZ Potsdam'
-  visibility: string;
+  visibility: string | null;  // km
   temperature: number;
-  feelsLike: number;
-  dewPoint: number;        // °C — fog/condensation risk
-  cloudBase: number;       // ft AGL — drone ceiling (Espy formula)
-  rainChance: number;
-  clouds: number;
+  feelsLike: number | null;
+  dewPoint: number | null;    // °C — fog/condensation risk
+  cloudBase: number | null;   // ft AGL, ESTIMATED from temp/dew point (Espy), not observed
+  precipMm: number | null;    // rain amount in the current hour, mm
+  clouds: number | null;      // % sky covered
+  weatherSource?: string | null; // 'Open-Meteo' | 'MET Norway'
   sun: SunData;
   verticalProfile: WindLayer[];
   windForecast?: WindForecastHour[];

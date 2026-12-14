@@ -17,7 +17,8 @@ export interface FlightSessionRow {
     temp?: number;
     wind?: string;
     gusts?: string;
-    rain?: number;
+    rain?: number;       // older rows only: was a 0/100 "chance", not real data
+    precipMm?: number;   // rain in the hour, mm
     clouds?: number;
     kp?: number;
     visibility?: string;
