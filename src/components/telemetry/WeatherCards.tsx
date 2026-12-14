@@ -3,6 +3,8 @@
 
 import { Thermometer, Droplets, Snowflake, Sun } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { usePilotSettings } from "@/components/profile/usePilotData";
+import { fromC, tempUnitLabel } from "@/lib/units";
 
 interface WeatherCardsProps {
   temperature: number;
@@ -14,6 +16,8 @@ interface WeatherCardsProps {
 
 export default function WeatherCards({ temperature, feelsLike, precipMm, clouds }: WeatherCardsProps) {
   const { t } = useTranslation();
+  const settings = usePilotSettings();
+  const tUnit = settings.tempUnit ?? 'c';
   const isHot = temperature >= 28;
   const isWarm = temperature >= 18 && temperature < 28;
   const isCold = temperature < 12;
@@ -69,9 +73,9 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds 
         <div className="relative z-10">
           <div className="flex items-baseline gap-0.5">
             <span className="text-[38px] font-bold tracking-tight leading-none tabular-nums" style={{ color: 'var(--z-text)' }}>
-              {temperature.toFixed(0)}°
+              {fromC(temperature, tUnit)}°
             </span>
-            <span className="text-[13px] font-medium" style={{ color: 'var(--z-muted)' }}>C</span>
+            <span className="text-[13px] font-medium" style={{ color: 'var(--z-muted)' }}>{tempUnitLabel(tUnit).replace('°', '')}</span>
           </div>
           <p className="text-[12px] font-semibold mt-1" style={{ color: tempAccent }}>{tempLabel}</p>
         </div>
@@ -87,7 +91,7 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds 
             />
           </div>
           <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
-            Sensación {feelsLike === null ? '—' : `${Math.round(feelsLike)}°`} · {tempTip}
+            Sensación {feelsLike === null ? '—' : `${fromC(feelsLike, tUnit)}°`} · {tempTip}
           </p>
         </div>
       </div>

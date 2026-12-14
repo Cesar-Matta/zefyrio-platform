@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   loadDrones, loadProfile, loadDocuments,
   cachedDrones, cachedProfile, cachedDocuments,
-  type Drone, type PilotDocument, type PilotProfile, type DataState,
+  readLocalSettings, writeLocalSettings,
+  type Drone, type PilotDocument, type PilotProfile, type PilotSettings, type DataState,
 } from '@/lib/api/pilot';
 import { createClient } from '@/lib/supabase/client';
 
@@ -15,11 +16,12 @@ interface PilotSnapshot {
   drones: Drone[];
   profile: PilotProfile | null;
   documents: PilotDocument[];
+  localSettings: PilotSettings;
   state: DataState | 'loading';
   userId: string | null;
 }
 
-let snap: PilotSnapshot = { drones: [], profile: null, documents: [], state: 'loading', userId: null };
+let snap: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', userId: null };
 let primed = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -43,7 +45,13 @@ export function reloadPilotData(): Promise<void> {
 }
 
 /** Update one list right away after a save, without waiting for a reload. */
-export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'profile' | 'documents'>>) {
+export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'profile' | 'documents' | 'localSettings'>>) {
+  if (next.profile?.settings) {
+    writeLocalSettings(next.profile.settings);
+    next = { ...next, localSettings: next.profile.settings };
+  } else if (next.localSettings) {
+    writeLocalSettings(next.localSettings);
+  }
   set(next);
 }
 
@@ -51,7 +59,15 @@ function subscribe(cb: () => void) {
   listeners.add(cb);
   if (!primed && typeof window !== 'undefined') {
     primed = true;
-    snap = { ...snap, drones: cachedDrones(), profile: cachedProfile(), documents: cachedDocuments() };
+    const p = cachedProfile();
+    const localSettings = readLocalSettings();
+    snap = {
+      ...snap,
+      drones: cachedDrones(),
+      profile: p,
+      documents: cachedDocuments(),
+      localSettings: Object.keys(localSettings).length ? localSettings : (p?.settings ?? {}),
+    };
     reloadPilotData();
     createClient().auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') reloadPilotData();
@@ -61,7 +77,7 @@ function subscribe(cb: () => void) {
 }
 
 const getSnapshot = () => snap;
-const serverSnapshot: PilotSnapshot = { drones: [], profile: null, documents: [], state: 'loading', userId: null };
+const serverSnapshot: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', userId: null };
 
 export function usePilotData() {
   const data = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
@@ -85,6 +101,12 @@ export function useActiveDrone(): Drone | null {
     const inUse = drones.filter((d) => !d.retired);
     return inUse.find((d) => d.id === wanted) ?? inUse[0] ?? null;
   }, [drones, wanted]);
+}
+
+/** Effective pilot settings (cloud profile settings merged with instant local device copy). */
+export function usePilotSettings(): PilotSettings {
+  const { profile, localSettings } = usePilotData();
+  return useMemo(() => ({ ...(profile?.settings ?? {}), ...localSettings }), [profile?.settings, localSettings]);
 }
 
 /** One line telling the pilot why saving won't work, or null when it does. */

@@ -11,9 +11,11 @@ import Sheet from '@/components/ui/Sheet';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
 import {
   saveProfile, saveDocument, deleteDocument, removeFiles, emptyProfile, expiringItems, daysUntil,
-  DOC_KIND_LABEL, droneLabel, type PilotProfile, type PilotDocument, type DocKind,
+  DOC_KIND_LABEL, droneLabel, type PilotProfile, type PilotDocument, type PilotSettings, type DocKind, type GnssConstellation,
 } from '@/lib/api/pilot';
-import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
+import { usePilotData, usePilotSettings, patchPilotData, stateMessage } from './usePilotData';
+import { DRONE_LIMITS } from '@/lib/limits';
+import { fromKmh, toKmh, WIND_UNIT_LABEL, type WindUnit } from '@/lib/units';
 import DroneManager from './DroneManager';
 import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
@@ -54,8 +56,8 @@ export default function ProfileSheet({ open, onClose, startView = 'home' }: { op
   const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView('home')) : null;
 
   return (
-    <Sheet open={open} onClose={onClose} title={editingDoc ? DOC_KIND_LABEL[editingDoc.kind] : titles[view]}
-      subtitle={view === 'home' ? 'Solo tú puedes ver estos datos' : undefined}>
+    <Sheet open={open} onClose={onClose} fullScreen title={editingDoc ? DOC_KIND_LABEL[editingDoc.kind] : titles[view]}
+      subtitle={view === 'home' ? 'Solo tú puedes ver estos datos' : view === 'config' ? 'Unidades, límites de vuelo y satélites GNSS' : undefined}>
       {back && (
         <button type="button" onClick={back} className="self-start text-[15px] -mt-1" style={{ color: 'var(--z-cyan)' }}>
           ‹ {editingDoc ? 'Licencias y certificados' : 'Mi perfil'}
@@ -307,56 +309,382 @@ function DocEditor({ initial, onDone }: { initial: Omit<PilotDocument, 'user_id'
   );
 }
 
-// ─── Settings ────────────────────────────────────────────────────────────────
+// ─── Settings (UAV Forecast-grade units, thresholds & GNSS) ─────────────────
+const ALL_CONSTELLATIONS: GnssConstellation[] = ['GPS', 'GLONASS', 'Galileo', 'BeiDou'];
+
+const THRESHOLD_PRESETS: Array<{ id: string; label: string; sub: string; patch: Partial<PilotSettings> }> = [
+  {
+    id: 'mini',
+    label: 'Mini (<250g)',
+    sub: 'Conservador',
+    patch: {
+      windAltitudeM: 120, maxWindKmh: 18, maxGustKmh: 25, maxWindAloftKmh: 22,
+      maxKp: 4.0, minVisibilityKm: 3, minTempC: 0, maxTempC: 35, maxCloudCoverPct: 100,
+      maxPrecipMm: 0, minSatellites: 10,
+    },
+  },
+  {
+    id: 'std',
+    label: 'Estándar',
+    sub: 'Air / Mavic',
+    patch: {
+      windAltitudeM: 120, maxWindKmh: 24, maxGustKmh: 30, maxWindAloftKmh: 25,
+      maxKp: 4.5, minVisibilityKm: 3, minTempC: 0, maxTempC: 38, maxCloudCoverPct: 100,
+      maxPrecipMm: 0, minSatellites: 10,
+    },
+  },
+  {
+    id: 'pro',
+    label: 'Industrial',
+    sub: 'IP54+',
+    patch: {
+      windAltitudeM: 120, maxWindKmh: 32, maxGustKmh: 42, maxWindAloftKmh: 38,
+      maxKp: 5.0, minVisibilityKm: 3, minTempC: -10, maxTempC: 42, maxCloudCoverPct: 100,
+      maxPrecipMm: 0.5, minSatellites: 8,
+    },
+  },
+];
+
 function ConfigForm() {
   const { state, drones } = usePilotData();
+  const effectiveSettings = usePilotSettings();
   const [p, setP] = useDraftProfile();
+  const [draft, setDraft] = useState<PilotSettings>(() => ({ ...effectiveSettings }));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const { isDark, toggleTheme } = useTheme();
   const locale = useStore((s) => s.locale);
   const setLocale = useStore((s) => s.setLocale);
 
-  const s = p?.settings ?? {};
-  const upS = (patch: Partial<PilotProfile['settings']>) => p && setP({ ...p, settings: { ...p.settings, ...patch } });
+  const windUnit: WindUnit = draft.windUnit ?? 'kt';
+  const wLabel = WIND_UNIT_LABEL[windUnit];
+  const distUnit = draft.distanceUnit ?? 'km';
+  const activeConsts = draft.gnssConstellations?.length ? draft.gnssConstellations : ALL_CONSTELLATIONS;
+
+  // String inputs so mobile users can backspace/retype numbers freely without stuck digits.
+  const [windText, setWindText] = useState(() => String(fromKmh(effectiveSettings.maxWindKmh ?? DRONE_LIMITS.windSfcKmh, effectiveSettings.windUnit ?? 'kt')));
+  const [gustText, setGustText] = useState(() => String(fromKmh(effectiveSettings.maxGustKmh ?? DRONE_LIMITS.gustsKmh, effectiveSettings.windUnit ?? 'kt')));
+  const [aloftText, setAloftText] = useState(() => String(fromKmh(effectiveSettings.maxWindAloftKmh ?? DRONE_LIMITS.wind120mKmh, effectiveSettings.windUnit ?? 'kt')));
+  const [minTempText, setMinTempText] = useState(() => String(effectiveSettings.minTempC ?? DRONE_LIMITS.minTempC));
+  const [maxTempText, setMaxTempText] = useState(() => String(effectiveSettings.maxTempC ?? DRONE_LIMITS.maxTempC));
+
+  const syncNumberInputs = (s: PilotSettings) => {
+    const u: WindUnit = s.windUnit ?? 'kt';
+    setWindText(String(fromKmh(s.maxWindKmh ?? DRONE_LIMITS.windSfcKmh, u)));
+    setGustText(String(fromKmh(s.maxGustKmh ?? DRONE_LIMITS.gustsKmh, u)));
+    setAloftText(String(fromKmh(s.maxWindAloftKmh ?? DRONE_LIMITS.wind120mKmh, u)));
+    setMinTempText(String(s.minTempC ?? DRONE_LIMITS.minTempC));
+    setMaxTempText(String(s.maxTempC ?? DRONE_LIMITS.maxTempC));
+  };
+
+  const upS = (patch: Partial<PilotSettings>, resyncInputs = false) => {
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      if (p) setP({ ...p, settings: next });
+      if (resyncInputs) syncNumberInputs(next);
+      return next;
+    });
+    setMsg(null);
+  };
+
+  const toggleConstellation = (c: GnssConstellation) => {
+    const has = activeConsts.includes(c);
+    if (has && activeConsts.length <= 1) return; // keep at least one constellation active
+    const next = has ? activeConsts.filter((x) => x !== c) : [...activeConsts, c];
+    upS({ gnssConstellations: next });
+  };
 
   const save = async () => {
-    if (!p) return;
+    const wN = Number(windText);
+    const gN = Number(gustText);
+    const aN = Number(aloftText);
+    const minT = Number(minTempText);
+    const maxT = Number(maxTempText);
+    if (!Number.isFinite(wN) || wN <= 0 || !Number.isFinite(gN) || gN <= 0 || !Number.isFinite(aN) || aN <= 0) {
+      setMsg({ tone: 'error', text: 'Revisa los valores de viento y ráfagas (deben ser mayores que 0).' });
+      return;
+    }
+    if (!Number.isFinite(minT) || !Number.isFinite(maxT) || minT >= maxT) {
+      setMsg({ tone: 'error', text: 'La temperatura mínima debe ser menor que la máxima.' });
+      return;
+    }
+    const finalSettings: PilotSettings = {
+      ...draft,
+      maxWindKmh: Math.max(5, toKmh(wN, windUnit)),
+      maxGustKmh: Math.max(8, toKmh(gN, windUnit)),
+      maxWindAloftKmh: Math.max(8, toKmh(aN, windUnit)),
+      minTempC: Math.max(-20, Math.min(25, Math.round(minT))),
+      maxTempC: Math.max(20, Math.min(55, Math.round(maxT))),
+    };
+    setDraft(finalSettings);
     setSaving(true);
-    const res = await saveProfile(p);
+    setMsg(null);
+    // Apply immediately on this device (updates units, limits and GNSS live)
+    patchPilotData({ localSettings: finalSettings });
+    if (p && state === 'live') {
+      const res = await saveProfile({ ...p, settings: finalSettings });
+      setSaving(false);
+      if (res.data) {
+        patchPilotData({ profile: res.data });
+        setMsg({ tone: 'ok', text: 'Configuración guardada y sincronizada en tu cuenta.' });
+      } else {
+        setMsg({ tone: 'ok', text: 'Aplicada en este equipo (pendiente de sincronizar en la nube).' });
+      }
+      return;
+    }
     setSaving(false);
-    if (res.data) { patchPilotData({ profile: res.data }); setMsg({ tone: 'ok', text: 'Guardado.' }); }
-    else setMsg({ tone: 'error', text: stateMessage(res.state) ?? 'No se pudo guardar.' });
+    setMsg({ tone: 'ok', text: 'Configuración aplicada y guardada en este equipo.' });
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <Group title="Pantalla" footer="El tema y el idioma se aplican al momento en este equipo.">
+    <div className="flex flex-col gap-4 pb-6">
+      {/* Screen & language */}
+      <Group title="Pantalla e idioma" footer="El tema y el idioma se aplican al momento.">
         <Row label="Modo oscuro">
-          <input type="checkbox" className="ml-auto w-5 h-5" checked={isDark} onChange={toggleTheme} />
+          <input type="checkbox" className="ml-auto w-5 h-5 accent-[var(--z-cyan)]" checked={isDark} onChange={toggleTheme} />
         </Row>
         <SelectRow label="Idioma" value={locale} onChange={(v) => v && setLocale(v)} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
       </Group>
-      {p ? (
-        <>
-          <Group title="Bitácora" footer="El viento siempre se muestra en nudos.">
-            <SelectRow label="Altura en" value={s.altitudeUnit ?? 'ft'} onChange={(v) => upS({ altitudeUnit: (v || 'ft') as 'ft' | 'm' })}
-              options={[{ value: 'ft', label: 'Pies (ft)' }, { value: 'm', label: 'Metros (m)' }]} />
-            <SelectRow label="Dron habitual" value={s.defaultDroneId ?? ''} onChange={(v) => upS({ defaultDroneId: v || null })}
-              options={[{ value: '', label: 'Ninguno' }, ...drones.filter((d) => !d.retired).map((d) => ({ value: d.id, label: droneLabel(d) }))]} />
-            <SelectRow label="Operación habitual" value={s.defaultOperation ?? ''} onChange={(v) => upS({ defaultOperation: v || undefined })}
-              options={[{ value: '', label: 'Ninguna' }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
-          </Group>
-          <Group title="Avisos de vencimiento">
-            <SelectRow label="Avisar" value={String(s.warnDays ?? 30)} onChange={(v) => upS({ warnDays: Number(v) || 30 })}
-              options={[15, 30, 60, 90].map((n) => ({ value: String(n), label: `${n} días antes` }))} />
-          </Group>
-          {msg && <Note tone={msg.tone}>{msg.text}</Note>}
-          <Button full onClick={save} disabled={saving || state !== 'live'}>{saving ? 'Guardando…' : 'Guardar configuración'}</Button>
-          {stateMessage(state) && <Note tone="warn">{stateMessage(state)}</Note>}
-        </>
-      ) : (
-        <Note tone="warn">{stateMessage(state) ?? 'Cargando…'}</Note>
+
+      {/* Units */}
+      <Group title="Unidades de medida" footer="Se aplican en Vuelo, Clima, Bitácora y Reportes PDF.">
+        <SelectRow
+          label="Viento"
+          value={windUnit}
+          onChange={(v) => upS({ windUnit: (v || 'kt') as WindUnit }, true)}
+          options={[
+            { value: 'kt', label: 'Nudos (kt)' },
+            { value: 'kmh', label: 'km/h' },
+            { value: 'ms', label: 'm/s' },
+            { value: 'mph', label: 'mph' },
+          ]}
+        />
+        <SelectRow
+          label="Temperatura"
+          value={draft.tempUnit ?? 'c'}
+          onChange={(v) => upS({ tempUnit: (v || 'c') as 'c' | 'f' })}
+          options={[{ value: 'c', label: 'Celsius (°C)' }, { value: 'f', label: 'Fahrenheit (°F)' }]}
+        />
+        <SelectRow
+          label="Altura"
+          value={draft.altitudeUnit ?? 'ft'}
+          onChange={(v) => upS({ altitudeUnit: (v || 'ft') as 'ft' | 'm' })}
+          options={[{ value: 'ft', label: 'Pies (ft)' }, { value: 'm', label: 'Metros (m)' }]}
+        />
+        <SelectRow
+          label="Distancia / visibilidad"
+          value={distUnit}
+          onChange={(v) => upS({ distanceUnit: (v || 'km') as 'km' | 'mi' })}
+          options={[{ value: 'km', label: 'Kilómetros (km)' }, { value: 'mi', label: 'Millas (mi)' }]}
+        />
+      </Group>
+
+      {/* One-tap drone threshold presets */}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
+          Perfiles rápidos de límites
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {THRESHOLD_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => upS(preset.patch, true)}
+              className="rounded-2xl p-2.5 text-center transition active:scale-[0.97]"
+              style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+            >
+              <p className="text-[12px] font-bold leading-tight" style={{ color: 'var(--z-text)' }}>{preset.label}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{preset.sub}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Wind & rain thresholds */}
+      <Group
+        title={`Límites de viento (${wLabel}) y lluvia`}
+        footer="Estos umbrales definen el veredicto Apto / Precaución / No volar. Si un dron en «Mis drones» tiene sus propios límites de viento, esos mandan."
+      >
+        <SelectRow
+          label="Altura de referencia"
+          value={String(draft.windAltitudeM ?? DRONE_LIMITS.windAltitudeM)}
+          onChange={(v) => upS({ windAltitudeM: Number(v) as 10 | 80 | 120 })}
+          options={[
+            { value: '10', label: 'Superficie (10 m)' },
+            { value: '80', label: '250 ft (80 m)' },
+            { value: '120', label: '400 ft (120 m)' },
+          ]}
+        />
+        <TextRow
+          label="Viento máx. superficie"
+          hint={wLabel}
+          type="number"
+          inputMode="decimal"
+          value={windText}
+          onChange={(v) => { setWindText(v); setMsg(null); }}
+        />
+        <TextRow
+          label="Ráfagas máx. (No volar)"
+          hint={wLabel}
+          type="number"
+          inputMode="decimal"
+          value={gustText}
+          onChange={(v) => { setGustText(v); setMsg(null); }}
+        />
+        <TextRow
+          label="Viento máx. en altura"
+          hint={wLabel}
+          type="number"
+          inputMode="decimal"
+          value={aloftText}
+          onChange={(v) => { setAloftText(v); setMsg(null); }}
+        />
+        <SelectRow
+          label="Tolerancia de lluvia"
+          value={String(draft.maxPrecipMm ?? DRONE_LIMITS.maxPrecipMm)}
+          onChange={(v) => upS({ maxPrecipMm: Number(v) })}
+          options={[
+            { value: '0', label: 'Estricta · 0 mm/h (recomendado)' },
+            { value: '0.5', label: 'Llovizna ligera · hasta 0.5 mm/h (IP54+)' },
+          ]}
+        />
+      </Group>
+
+      {/* Atmosphere & geomagnetic thresholds */}
+      <Group title="Límites de Kp, visibilidad y temperatura">
+        <SelectRow
+          label="Índice Kp máximo"
+          value={String(draft.maxKp ?? DRONE_LIMITS.kpStorm)}
+          onChange={(v) => upS({ maxKp: Number(v) })}
+          options={[
+            { value: '3.5', label: '3.5 (muy estricto)' },
+            { value: '4', label: '4.0 (conservador)' },
+            { value: '4.5', label: '4.5 (recomendado)' },
+            { value: '5', label: '5.0 (tormenta G1)' },
+            { value: '6', label: '6.0 (permisivo)' },
+          ]}
+        />
+        <SelectRow
+          label="Visibilidad mínima"
+          value={String(draft.minVisibilityKm ?? 3)}
+          onChange={(v) => upS({ minVisibilityKm: Number(v) })}
+          options={[
+            { value: '1', label: distUnit === 'mi' ? '0.6 mi (1 km)' : '1 km' },
+            { value: '2', label: distUnit === 'mi' ? '1.2 mi (2 km)' : '2 km' },
+            { value: '3', label: distUnit === 'mi' ? '1.9 mi (3 km · recomendado)' : '3 km (recomendado)' },
+            { value: '5', label: distUnit === 'mi' ? '3.1 mi (5 km · FAA)' : '5 km (estricto)' },
+            { value: '8', label: distUnit === 'mi' ? '5.0 mi (8 km)' : '8 km' },
+          ]}
+        />
+        <TextRow
+          label="Temp. mínima batería"
+          hint="°C"
+          type="number"
+          inputMode="numeric"
+          value={minTempText}
+          onChange={(v) => { setMinTempText(v); setMsg(null); }}
+        />
+        <TextRow
+          label="Temp. máxima operativa"
+          hint="°C"
+          type="number"
+          inputMode="numeric"
+          value={maxTempText}
+          onChange={(v) => { setMaxTempText(v); setMsg(null); }}
+        />
+        <SelectRow
+          label="Cobertura máx. de nubes"
+          value={String(draft.maxCloudCoverPct ?? 100)}
+          onChange={(v) => upS({ maxCloudCoverPct: Number(v) })}
+          options={[
+            { value: '100', label: 'Sin límite (100%)' },
+            { value: '90', label: '90%' },
+            { value: '75', label: '75%' },
+            { value: '50', label: '50% (cielo abierto)' },
+          ]}
+        />
+      </Group>
+
+      {/* Satellites / GNSS */}
+      <Group title="Satélites GNSS" footer="Se aplica en la vista de Satélites GNSS para marcar horas con baja cobertura.">
+        <SelectRow
+          label="Mínimo de satélites"
+          value={String(draft.minSatellites ?? 10)}
+          onChange={(v) => upS({ minSatellites: Number(v) })}
+          options={[6, 8, 10, 12, 14, 16].map((n) => ({ value: String(n), label: `${n} satélites` }))}
+        />
+        <SelectRow
+          label="Entorno por defecto"
+          value={String(draft.gnssMaskDeg ?? 5)}
+          onChange={(v) => upS({ gnssMaskDeg: Number(v) as 5 | 15 | 25 })}
+          options={[
+            { value: '5', label: 'Cielo abierto (5°)' },
+            { value: '15', label: 'Con árboles (15°)' },
+            { value: '25', label: 'Entre edificios (25°)' },
+          ]}
+        />
+        <div className="px-3.5 py-3 flex flex-col gap-2">
+          <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>Constelaciones de tu dron</span>
+          <div className="grid grid-cols-4 gap-1.5">
+            {ALL_CONSTELLATIONS.map((c) => {
+              const on = activeConsts.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => toggleConstellation(c)}
+                  className="h-9 rounded-xl text-[11px] font-bold transition"
+                  style={{
+                    background: on ? 'var(--z-cyan)' : 'var(--z-surface)',
+                    color: on ? '#ffffff' : 'var(--z-muted)',
+                    border: `1px solid ${on ? 'var(--z-cyan)' : 'var(--z-border)'}`,
+                  }}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Group>
+
+      {/* Log & Expiry reminders */}
+      {p && (
+        <Group title="Bitácora y vencimientos">
+          <SelectRow label="Dron habitual" value={draft.defaultDroneId ?? ''} onChange={(v) => upS({ defaultDroneId: v || null })}
+            options={[{ value: '', label: 'Ninguno' }, ...drones.filter((d) => !d.retired).map((d) => ({ value: d.id, label: droneLabel(d) }))]} />
+          <SelectRow label="Operación habitual" value={draft.defaultOperation ?? ''} onChange={(v) => upS({ defaultOperation: v || undefined })}
+            options={[{ value: '', label: 'Ninguna' }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
+          <SelectRow label="Aviso de documentos" value={String(draft.warnDays ?? 30)} onChange={(v) => upS({ warnDays: Number(v) || 30 })}
+            options={[15, 30, 60, 90].map((n) => ({ value: String(n), label: `${n} días antes` }))} />
+        </Group>
+      )}
+
+      {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+
+      <div className="flex gap-2">
+        <Button
+          tone="plain"
+          onClick={() => upS({
+            windUnit: 'kt', tempUnit: 'c', altitudeUnit: 'ft', distanceUnit: 'km',
+            windAltitudeM: 120, maxWindKmh: DRONE_LIMITS.windSfcKmh, maxGustKmh: DRONE_LIMITS.gustsKmh,
+            maxWindAloftKmh: DRONE_LIMITS.wind120mKmh, maxKp: DRONE_LIMITS.kpStorm,
+            minVisibilityKm: 3, minTempC: DRONE_LIMITS.minTempC, maxTempC: DRONE_LIMITS.maxTempC,
+            maxCloudCoverPct: 100, maxPrecipMm: 0, minSatellites: 10, gnssMaskDeg: 5,
+            gnssConstellations: [...ALL_CONSTELLATIONS],
+          }, true)}
+        >
+          Restablecer
+        </Button>
+        <div className="flex-1">
+          <Button full onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar configuración'}</Button>
+        </div>
+      </div>
+
+      {stateMessage(state) && (
+        <p className="text-[11px] text-center px-2" style={{ color: 'var(--z-muted)' }}>
+          Tus preferencias de unidades y límites también se guardan en este equipo aunque no hayas iniciado sesión.
+        </p>
       )}
     </div>
   );

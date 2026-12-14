@@ -8,7 +8,7 @@ import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
 import { getMockTelemetry } from "@/lib/api/weatherMock";
 import { useTranslation } from "@/lib/i18n/useTranslation";
-import { useActiveDrone } from "@/components/profile/usePilotData";
+import { useActiveDrone, usePilotSettings } from "@/components/profile/usePilotData";
 import { limitsFor } from "@/lib/limits";
 
 import FlightHome from "@/components/vuelo/FlightHome";
@@ -53,11 +53,15 @@ export default function Home() {
   const { isDark } = useTheme();
   const { t } = useTranslation();
 
-  // The usual drone's wind limits judge GO / NO-GO. Read through refs so the
-  // boot effect and searches always use the current drone.
+  // The usual drone + pilot custom thresholds judge GO / NO-GO.
   const activeDrone = useActiveDrone();
-  const limits = limitsFor(activeDrone);
-  const limitsKey = `${limits.gustsKmh}/${limits.wind120mKmh}`;
+  const pilotSettings = usePilotSettings();
+  const limits = limitsFor(activeDrone, pilotSettings);
+  const limitsKey = [
+    limits.windSfcKmh, limits.gustsKmh, limits.wind120mKmh, limits.windAltitudeM,
+    limits.kpStorm, limits.visCautionM, limits.minTempC, limits.maxTempC,
+    limits.maxCloudCoverPct, limits.maxPrecipMm,
+  ].join('/');
   const limitsRef = useRef({ limits, key: limitsKey });
   // Declared before the effects that read it, so they see the new drone.
   useEffect(() => { limitsRef.current = { limits, key: limitsKey }; });
@@ -440,57 +444,52 @@ export default function Home() {
         {isMapTab ? (
           <div className="flex-1 relative w-full h-full flex flex-col">
             {hasLocation ? (
-              <div className="flex-1 w-full h-full overflow-hidden relative">
-                {showWindy ? (
-                  <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
-                ) : (
-                  <InteractiveMapView
-                    initialLat={effectiveLat as number}
-                    initialLon={effectiveLon as number}
-                    drone={activeDrone}
-                  />
-                )}
-                {/* Permanent unified top header floating cleanly over the map */}
-                <div
-                  className="absolute inset-x-3 z-[1150] flex items-center gap-2 pointer-events-none"
-                  style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('vuelo')}
-                    className="pointer-events-auto flex items-center gap-2 px-3 h-[42px] rounded-full shadow-lg shrink-0"
+              showWindy ? (
+                /* Windy mode: place Zefyrio's compact top bar ABOVE the iframe so it never covers Windy's mobile menu */
+                <div className="flex-1 w-full h-full overflow-hidden flex flex-col">
+                  <div
+                    className="shrink-0 px-3 pb-2 flex items-center gap-2 border-b relative z-[1150]"
                     style={{
-                      background: 'var(--z-nav-bg)',
-                      border: '0.5px solid var(--z-border)',
-                      backdropFilter: 'var(--z-glass-blur)',
+                      paddingTop: 'max(0.65rem, env(safe-area-inset-top))',
+                      background: 'var(--z-surface)',
+                      borderColor: 'var(--z-border)',
                     }}
-                    aria-label="Ir al inicio de Zefyrio"
                   >
-                    <img
-                      src={isDark ? "/logo-dark.png" : "/logo-light.png"}
-                      alt="Zefyrio"
-                      className="h-5 w-auto object-contain"
-                    />
-                    <span className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('vuelo')}
+                      className="flex items-center gap-1.5 shrink-0"
+                      aria-label="Ir al inicio de Zefyrio"
+                    >
+                      <img
+                        src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                        alt="Zefyrio"
+                        className="h-5 w-auto object-contain"
+                      />
+                      <span className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
+                    </button>
 
-                  <div className="flex-1" />
+                    <button
+                      type="button"
+                      onClick={() => setShowWindy(false)}
+                      className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold shrink-0"
+                      style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
+                    >
+                      <Wind className="w-3.5 h-3.5" /> Mapa
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setSearchOpen(true)}
-                    className="pointer-events-auto w-[38px] h-[38px] rounded-full flex items-center justify-center shadow-lg transition active:scale-95 shrink-0"
-                    style={{
-                      background: 'var(--z-nav-bg)',
-                      border: '0.5px solid var(--z-border)',
-                      backdropFilter: 'var(--z-glass-blur)',
-                    }}
-                    aria-label="Buscar lugar"
-                  >
-                    <Search className="w-[17px] h-[17px]" style={{ color: 'var(--z-text)' }} />
-                  </button>
+                    <div className="flex-1" />
 
-                  <div className="pointer-events-auto">
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen(true)}
+                      className="w-[36px] h-[36px] rounded-full flex items-center justify-center transition active:scale-95 shrink-0"
+                      style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
+                      aria-label="Buscar lugar"
+                    >
+                      <Search className="w-[16px] h-[16px]" style={{ color: 'var(--z-text)' }} />
+                    </button>
+
                     <UserMenu
                       activeTab={activeTab}
                       onSelectTab={setActiveTab}
@@ -499,58 +498,119 @@ export default function Home() {
                       onToggleWindy={() => setShowWindy((v) => !v)}
                     />
                   </div>
+                  <div className="flex-1 relative overflow-hidden">
+                    <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
+                  </div>
                 </div>
-
-                {/* Compact secondary map strip: active location + Wind toggle */}
-                <div
-                  className="absolute left-3 right-16 z-[1050] flex items-center gap-1.5 pointer-events-none"
-                  style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSearchOpen(true)}
-                    className="pointer-events-auto flex items-center gap-1.5 px-3 h-9 rounded-full text-[12px] font-medium shadow-md min-w-0 max-w-[60%]"
-                    style={{
-                      background: 'var(--z-nav-bg)',
-                      color: 'var(--z-text)',
-                      border: '0.5px solid var(--z-border)',
-                      backdropFilter: 'var(--z-glass-blur)',
-                    }}
+              ) : (
+                <div className="flex-1 w-full h-full overflow-hidden relative">
+                  <InteractiveMapView
+                    initialLat={effectiveLat as number}
+                    initialLon={effectiveLon as number}
+                    drone={activeDrone}
+                  />
+                  {/* Permanent unified top header floating cleanly over the aeronautical map */}
+                  <div
+                    className="absolute inset-x-3 z-[1150] flex items-center gap-2 pointer-events-none"
+                    style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
                   >
-                    <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: viewingAirport ? 'var(--color-system-orange)' : 'var(--z-cyan)' }} />
-                    <span className="truncate">{placeTitle}</span>
-                  </button>
-                  {viewingAirport && (
                     <button
                       type="button"
-                      onClick={exitAirportView}
-                      className="pointer-events-auto flex items-center gap-1 px-2.5 h-9 rounded-full text-[11px] font-semibold shadow-md shrink-0"
+                      onClick={() => setActiveTab('vuelo')}
+                      className="pointer-events-auto flex items-center gap-2 px-3 h-[42px] rounded-full shadow-lg shrink-0"
                       style={{
                         background: 'var(--z-nav-bg)',
-                        color: 'var(--color-system-orange)',
                         border: '0.5px solid var(--z-border)',
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
-                      title="Volver a mi GPS"
+                      aria-label="Ir al inicio de Zefyrio"
                     >
-                      <X className="w-3 h-3" /> GPS
+                      <img
+                        src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                        alt="Zefyrio"
+                        className="h-5 w-auto object-contain"
+                      />
+                      <span className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowWindy((v) => !v)}
-                    className="pointer-events-auto flex items-center gap-1.5 px-3 h-9 rounded-full text-[12px] font-medium shadow-md shrink-0"
-                    style={{
-                      background: showWindy ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
-                      color: showWindy ? '#ffffff' : 'var(--z-text)',
-                      border: '0.5px solid var(--z-border)',
-                      backdropFilter: 'var(--z-glass-blur)',
-                    }}
+
+                    <div className="flex-1" />
+
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen(true)}
+                      className="pointer-events-auto w-[38px] h-[38px] rounded-full flex items-center justify-center shadow-lg transition active:scale-95 shrink-0"
+                      style={{
+                        background: 'var(--z-nav-bg)',
+                        border: '0.5px solid var(--z-border)',
+                        backdropFilter: 'var(--z-glass-blur)',
+                      }}
+                      aria-label="Buscar lugar"
+                    >
+                      <Search className="w-[17px] h-[17px]" style={{ color: 'var(--z-text)' }} />
+                    </button>
+
+                    <div className="pointer-events-auto">
+                      <UserMenu
+                        activeTab={activeTab}
+                        onSelectTab={setActiveTab}
+                        onOpenSearch={() => setSearchOpen(true)}
+                        showWindy={showWindy}
+                        onToggleWindy={() => setShowWindy((v) => !v)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Compact secondary map strip: active location + Wind toggle */}
+                  <div
+                    className="absolute left-3 right-16 z-[1050] flex items-center gap-1.5 pointer-events-none"
+                    style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))' }}
                   >
-                    <Wind className="w-3.5 h-3.5" /> {showWindy ? 'Mapa' : 'Viento'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen(true)}
+                      className="pointer-events-auto flex items-center gap-1.5 px-3 h-9 rounded-full text-[12px] font-medium shadow-md min-w-0 max-w-[60%]"
+                      style={{
+                        background: 'var(--z-nav-bg)',
+                        color: 'var(--z-text)',
+                        border: '0.5px solid var(--z-border)',
+                        backdropFilter: 'var(--z-glass-blur)',
+                      }}
+                    >
+                      <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: viewingAirport ? 'var(--color-system-orange)' : 'var(--z-cyan)' }} />
+                      <span className="truncate">{placeTitle}</span>
+                    </button>
+                    {viewingAirport && (
+                      <button
+                        type="button"
+                        onClick={exitAirportView}
+                        className="pointer-events-auto flex items-center gap-1 px-2.5 h-9 rounded-full text-[11px] font-semibold shadow-md shrink-0"
+                        style={{
+                          background: 'var(--z-nav-bg)',
+                          color: 'var(--color-system-orange)',
+                          border: '0.5px solid var(--z-border)',
+                          backdropFilter: 'var(--z-glass-blur)',
+                        }}
+                        title="Volver a mi GPS"
+                      >
+                        <X className="w-3 h-3" /> GPS
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowWindy(true)}
+                      className="pointer-events-auto flex items-center gap-1.5 px-3 h-9 rounded-full text-[12px] font-medium shadow-md shrink-0"
+                      style={{
+                        background: 'var(--z-nav-bg)',
+                        color: 'var(--z-text)',
+                        border: '0.5px solid var(--z-border)',
+                        backdropFilter: 'var(--z-glass-blur)',
+                      }}
+                    >
+                      <Wind className="w-3.5 h-3.5" /> Viento
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )
             ) : (
               <div className="flex-1 p-4 pb-6 flex flex-col">{noLocation}</div>
             )}

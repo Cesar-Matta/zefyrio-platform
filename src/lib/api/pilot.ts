@@ -14,12 +14,56 @@ export { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem }
 
 export type DataState = 'live' | 'signed-out' | 'needs-setup' | 'offline' | 'error';
 
+export type GnssConstellation = 'GPS' | 'GLONASS' | 'Galileo' | 'BeiDou';
+
 export interface PilotSettings {
+  // Display units
+  windUnit?: 'kt' | 'kmh' | 'ms' | 'mph';
+  tempUnit?: 'c' | 'f';
   altitudeUnit?: 'ft' | 'm';
+  distanceUnit?: 'km' | 'mi';
+
+  // Flight safety thresholds (internal metric: km/h, °C, km, mm/h)
+  windAltitudeM?: 10 | 80 | 120;
+  maxWindKmh?: number;
+  maxGustKmh?: number;
+  maxWindAloftKmh?: number;
+  maxKp?: number;
+  minVisibilityKm?: number;
+  minTempC?: number;
+  maxTempC?: number;
+  maxCloudCoverPct?: number;
+  maxPrecipMm?: number;
+
+  // GNSS / Satellites preferences
+  minSatellites?: number;
+  gnssMaskDeg?: 5 | 15 | 25;
+  gnssConstellations?: GnssConstellation[];
+
+  // Log & document reminders
   /** Days before an expiry date when the app starts warning. */
   warnDays?: number;
   defaultOperation?: string;
   defaultDroneId?: string | null;
+}
+
+const LOCAL_SETTINGS_KEY = 'zefyrio_pilot_settings_v1';
+
+export function readLocalSettings(): PilotSettings {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SETTINGS_KEY);
+    return raw ? (JSON.parse(raw) as PilotSettings) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalSettings(settings: PilotSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {}
 }
 
 export interface PilotProfile {

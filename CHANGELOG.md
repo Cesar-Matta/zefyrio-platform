@@ -9,6 +9,17 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Configuración completa de piloto (unidades, límites y GNSS) + barra superior despejada en viento animado
+
+- **Configuración completa en tu Perfil (`Configuración y límites`, pantalla completa):**
+  - **Unidades de medida en vivo:** viento (`kt`, `km/h`, `m/s`, `mph`), temperatura (`°C` / `°F`), altura (`ft` / `m`) y distancia/visibilidad (`km` / `mi`), aplicadas de inmediato en Vuelo y Condiciones.
+  - **Perfiles rápidos por tipo de dron (1 toque):** *Mini (<250g)*, *Estándar (Air/Mavic)*, *Industrial (IP54+)* y *Restablecer*.
+  - **Umbrales personalizados conectados al veredicto Apto / Precaución / No volar:** altura de referencia del viento (superficie, 250 ft o 400 ft), viento sostenido máx., ráfagas máx., viento en altura máx., tolerancia de lluvia (0 mm/h estricto o 0.5 mm/h IP54+), índice Kp máx., visibilidad mínima, temperatura mín./máx. y cobertura máx. de nubes.
+  - **Satélites GNSS configurables:** mínimo de satélites deseados, entorno por defecto (5° cielo abierto / 15° árboles / 25° edificios) y constelaciones activas (`GPS`, `GLONASS`, `Galileo`, `BeiDou`), aplicadas directo en la vista de Satélites GNSS.
+  - **Persistencia local + nube:** aplica y guarda al instante en el dispositivo y se sincroniza en tu cuenta de Supabase cuando hay sesión.
+- **Mapa de viento animado (Windy) sin botones encimados:** la barra compacta de Zefyrio (logo, botón «Mapa», lupa y menú de usuario) se ubica ahora **arriba** del mapa de viento animado, dejando 100% libre y tocable el menú móvil propio de Windy.
+- **Auditoría (3 rondas; rondas 2 y 3 limpias):** ronda 1 corrigió `w.cloudPct` en el motor de decisión, el tipo de suma de constelaciones GNSS y la edición libre de números en móvil (validación `minTemp < maxTemp`); rondas 2 y 3 limpias (`tsc`, `eslint`, `next build`, pruebas unitarias de `limitsFor`/unidades y Playwright móvil `390×844` confirmando `km/h`, `°F`, filtro GNSS y `menuBottom=48 < windyTop=57`).
+
 ### 14 de diciembre de 2026 · Publicado · Navegación unificada sin barra inferior, fichas estilo Apple a pantalla completa, Kp multi-fuente, Clima interactivo, flujo Pre/Post vuelo y Reporte de Misión PDF
 
 - **Cabecera fija en toda la app y menú completo unificado (sin barra inferior flotante):** eliminada la barra flotante inferior que tapaba contenido; el logo + **Zefyrio** + lupa + botón de usuario/menú permanecen visibles en todas las pantallas (incluido el Mapa, flotando sin estorbar). Al tocar el botón de usuario/menú se despliega el menú completo con todas las secciones, perfil, mis drones, licencias, configuración, alertas y tema.

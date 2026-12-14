@@ -169,39 +169,53 @@ export async function fetchLiveTelemetry(
     // A value no source gave can never count as "fine": missing data → CAUTION.
     const missing: string[] = [];
     if (gusts === null) missing.push('ráfagas');
-    if (wind120 === null) missing.push('viento a 400 ft');
+    const refAloft = limits.windAltitudeM === 80 ? wind80 : limits.windAltitudeM === 10 ? sfcWind : wind120;
+    const refAloftLabel = limits.windAltitudeM === 80 ? '250 ft' : limits.windAltitudeM === 10 ? 'superficie' : '400 ft';
+    if (refAloft === null) missing.push(`viento a ${refAloftLabel}`);
     if (visM === null) missing.push('visibilidad');
     if (precip === null && w.rainNow === null) missing.push('lluvia');
 
     let status: 'GO' | 'CAUTION' | 'NO-GO' = 'GO';
-    let message = "Condiciones dentro de los límites: viento, lluvia, visibilidad y Kp en rango.";
+    let message = "Condiciones dentro de tus límites: viento, lluvia, visibilidad, temperatura y Kp en rango.";
 
-    if ((precip !== null && precip > 0) || w.rainNow === true) {
+    if ((precip !== null && precip > limits.maxPrecipMm) || (w.rainNow === true && limits.maxPrecipMm === 0)) {
         status = 'NO-GO';
-        message = w.rainNow === true && !(precip !== null && precip > 0)
-          ? "Lluvia reportada en el aeropuerto más cercano. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica."
-          : "Precipitación detectada. Drones IP54+ requeridos. Riesgo de daño en motores y electrónica.";
+        message = w.rainNow === true && !(precip !== null && precip > limits.maxPrecipMm)
+          ? "Lluvia reportada en el aeropuerto más cercano. Riesgo de daño en motores y electrónica."
+          : `Precipitación detectada (${precip?.toFixed(1)} mm/h). Supera tu límite de lluvia.`;
     } else if (gusts !== null && gusts > limits.gustsKmh) {
         status = 'NO-GO';
-        message = `Ráfagas extremas (${kt(gusts)} kt) en superficie. Abortar despegue — riesgo de fly-away.`;
-    } else if (wind120 !== null && wind120 > limits.wind120mKmh) {
+        message = `Ráfagas extremas (${kt(gusts)} kt) en superficie. Superan tu límite configurado (${kt(limits.gustsKmh)} kt).`;
+    } else if ((precip !== null && precip > 0) || w.rainNow === true) {
         status = 'CAUTION';
-        message = `Vientos altos a 400 ft (${kt(wind120)} kt). Posible drift al ganar altitud — limitar a < 200 ft.`;
+        message = `Llovizna ligera detectada dentro de tu tolerancia (${limits.maxPrecipMm} mm/h). Requiere dron sellado IP54+.`;
+    } else if (refAloft !== null && refAloft > limits.wind120mKmh && limits.windAltitudeM !== 10) {
+        status = 'CAUTION';
+        message = `Vientos altos a ${refAloftLabel} (${kt(refAloft)} kt). Superan tu límite en altura (${kt(limits.wind120mKmh)} kt).`;
+    } else if (sfcWind > limits.windSfcKmh) {
+        status = 'CAUTION';
+        message = `Viento sostenido en superficie (${kt(sfcWind)} kt) por encima de tu límite (${kt(limits.windSfcKmh)} kt).`;
     } else if (kp !== null && kp > limits.kpStorm) {
         status = 'CAUTION';
-        message = "Tormenta geomagnética (Kp alto). Riesgo de pérdida de enlace GPS o fly-away — usar Mode ATTI.";
+        message = `Índice Kp alto (${kp.toFixed(1)} > ${limits.kpStorm.toFixed(1)}). Riesgo de deriva de GPS y brújula.`;
     } else if (gusts !== null && gusts > limits.gustsCautionKmh) {
         status = 'CAUTION';
-        message = `Ráfagas marginales (${kt(gusts)} kt). Pilotos novatos aterricen.`;
+        message = `Ráfagas marginales (${kt(gusts)} kt). Vuela con precaución.`;
     } else if (visM !== null && visM < limits.visCautionM) {
         status = 'CAUTION';
-        message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
+        message = `Visibilidad reducida (${(visM / 1000).toFixed(1)} km < ${(limits.visCautionM / 1000).toFixed(1)} km). Mantén línea visual directa.`;
+    } else if (w.tempC < limits.minTempC || w.tempC > limits.maxTempC) {
+        status = 'CAUTION';
+        message = w.tempC < limits.minTempC
+          ? `Temperatura baja (${Math.round(w.tempC)} °C < ${limits.minTempC} °C). Precalienta las baterías antes de volar.`
+          : `Temperatura alta (${Math.round(w.tempC)} °C > ${limits.maxTempC} °C). Vigila el calentamiento de baterías.`;
+    } else if (w.cloudPct !== null && limits.maxCloudCoverPct < 100 && w.cloudPct > limits.maxCloudCoverPct) {
+        status = 'CAUTION';
+        message = `Cobertura de nubes (${Math.round(w.cloudPct)}%) por encima de tu límite (${limits.maxCloudCoverPct}%).`;
     } else if (missing.length > 0) {
         status = 'CAUTION';
         message = `Datos incompletos: falta ${missing.join(', ')}. Revisa esas condiciones en el sitio antes de volar.`;
     } else if (kp === null) {
-        // Weather is fine but we could not read the geomagnetic index:
-        // don't authorize without it.
         status = 'CAUTION';
         message = "No pudimos obtener el índice Kp. Verifica la actividad geomagnética antes de volar.";
     }

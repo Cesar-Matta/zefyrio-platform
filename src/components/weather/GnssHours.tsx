@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useState } from 'react';
 import { CONSTELLATIONS, type GnssHour } from '@/lib/gnssTypes';
+import { usePilotSettings } from '@/components/profile/usePilotData';
 
-// Higher mask = more sky blocked by trees or buildings around the pilot.
 const MASKS = [
-  { deg: 5, label: 'Cielo abierto' },
-  { deg: 15, label: 'Con árboles' },
-  { deg: 25, label: 'Entre edificios' },
+  { deg: 5, label: 'Cielo abierto (5°)' },
+  { deg: 15, label: 'Árboles (15°)' },
+  { deg: 25, label: 'Edificios (25°)' },
 ] as const;
 
 const hourLabel = (iso: string) => {
@@ -17,10 +17,15 @@ const hourLabel = (iso: string) => {
 type State = { key: string; hours: GnssHour[]; failed: boolean };
 
 export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
-  const [mask, setMask] = useState<number>(5);
+  const settings = usePilotSettings();
+  const minSats = settings.minSatellites ?? 10;
+  const activeConsts = settings.gnssConstellations?.length
+    ? CONSTELLATIONS.filter((c) => settings.gnssConstellations!.includes(c))
+    : [...CONSTELLATIONS];
+
+  const [mask, setMask] = useState<number>(settings.gnssMaskDeg ?? 5);
   const [sel, setSel] = useState(0);
   const [state, setState] = useState<State | null>(null);
-  // ~1 km grid: the sky barely changes within it, and it keeps the cache warm.
   const la = Math.round(lat * 100) / 100;
   const lo = Math.round(lon * 100) / 100;
   const key = `${la},${lo},${mask}`;
@@ -37,15 +42,24 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
   }, [la, lo, mask, key]);
 
   const loading = !state || state.key !== key;
-  const hours = loading ? [] : state.hours;
-  const max = Math.max(1, ...hours.map(h => h.total));
+  const hours = loading
+    ? []
+    : state.hours.map((h) => ({
+        ...h,
+        filteredTotal: activeConsts.reduce((sum, c) => sum + (h.counts[c] ?? 0), 0),
+      }));
+  const max = Math.max(1, ...hours.map(h => h.filteredTotal));
   const pick = hours[Math.min(sel, hours.length - 1)];
 
   return (
-    <section className="z-card rounded-xl p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label="Satélites GNSS por hora">
-      <div>
-        <h3 className="text-sm font-medium" style={{ color: 'var(--z-text)' }}>Satélites a la vista por hora</h3>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--z-muted)' }}>GPS, GLONASS, Galileo y BeiDou sobre el horizonte, calculados con sus órbitas públicas.</p>
+    <section className="z-card rounded-[22px] p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label="Satélites GNSS por hora">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>Satélites a la vista por hora</h3>
+          <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
+            Constelaciones activas: {activeConsts.join(', ')} · mínimo configurado: {minSats} sat.
+          </p>
+        </div>
       </div>
 
       <div className="flex gap-1.5" role="radiogroup" aria-label="Qué tapa el cielo donde vuelas">
@@ -56,11 +70,11 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
             role="radio"
             aria-checked={mask === m.deg}
             onClick={() => setMask(m.deg)}
-            className="flex-1 min-h-11 rounded-lg text-xs font-medium px-2"
+            className="flex-1 min-h-10 rounded-xl text-[11px] font-semibold px-2 transition"
             style={{
               border: '1px solid var(--z-border)',
-              background: mask === m.deg ? 'var(--z-text)' : 'transparent',
-              color: mask === m.deg ? 'var(--z-card)' : 'var(--z-text)',
+              background: mask === m.deg ? 'var(--z-cyan)' : 'var(--z-surface)',
+              color: mask === m.deg ? '#ffffff' : 'var(--z-text)',
             }}
           >
             {m.label}
@@ -69,39 +83,50 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
       </div>
 
       {loading ? (
-        <p className="text-xs" style={{ color: 'var(--z-muted)' }}>Calculando satélites…</p>
+        <p className="text-xs py-4 text-center" style={{ color: 'var(--z-muted)' }}>Calculando satélites…</p>
       ) : state.failed ? (
         <p className="text-xs" style={{ color: 'var(--color-system-orange)' }}>No pudimos leer las órbitas ahora. Inténtalo más tarde.</p>
       ) : (
         <>
           <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="flex gap-0.5 min-w-max items-end h-24">
-              {hours.map((h, i) => (
-                <button
-                  key={h.time}
-                  type="button"
-                  onClick={() => setSel(i)}
-                  aria-pressed={sel === i}
-                  aria-label={`${hourLabel(h.time)}: ${h.total} satélites`}
-                  className="w-9 h-full shrink-0 flex flex-col items-center justify-end gap-1"
-                >
-                  <span className="text-[10px] font-semibold leading-none" style={{ color: 'var(--z-text)' }}>{h.total}</span>
-                  <span
-                    className="w-6 rounded-sm"
-                    style={{ height: `${Math.max(8, (h.total / max) * 52)}px`, background: sel === i ? 'var(--z-text)' : 'var(--z-muted)', opacity: sel === i ? 1 : 0.5 }}
-                  />
-                  <span className="text-[10px] leading-none" style={{ color: 'var(--z-muted)' }}>{hourLabel(h.time)}</span>
-                </button>
-              ))}
+            <div className="flex gap-1 min-w-max items-end h-28 pt-2">
+              {hours.map((h, i) => {
+                const below = h.filteredTotal < minSats;
+                const barColor = below ? 'var(--color-system-orange)' : sel === i ? 'var(--z-cyan)' : 'var(--color-system-green)';
+                return (
+                  <button
+                    key={h.time}
+                    type="button"
+                    onClick={() => setSel(i)}
+                    aria-pressed={sel === i}
+                    aria-label={`${hourLabel(h.time)}: ${h.filteredTotal} satélites`}
+                    className="w-9 h-full shrink-0 flex flex-col items-center justify-end gap-1"
+                  >
+                    <span className="text-[10px] font-bold font-data leading-none" style={{ color: below ? 'var(--color-system-orange)' : 'var(--z-text)' }}>
+                      {h.filteredTotal}
+                    </span>
+                    <span
+                      className="w-6 rounded-t-md transition-all"
+                      style={{ height: `${Math.max(10, (h.filteredTotal / max) * 64)}px`, background: barColor, opacity: sel === i ? 1 : 0.6 }}
+                    />
+                    <span className="text-[10px] leading-none" style={{ color: 'var(--z-muted)' }}>{hourLabel(h.time)}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
           {pick && (
-            <p className="text-xs" style={{ color: 'var(--z-text)' }} aria-live="polite">
-              <strong>{hourLabel(pick.time)}: {pick.total} satélites</strong> — {CONSTELLATIONS.map(c => `${c} ${pick.counts[c]}`).join(' · ')}
-            </p>
+            <div className="rounded-xl p-3 text-[12px]" style={{ background: 'var(--z-surface)', color: 'var(--z-text)' }} aria-live="polite">
+              <strong style={{ color: pick.filteredTotal < minSats ? 'var(--color-system-orange)' : 'var(--color-system-green)' }}>
+                {hourLabel(pick.time)}: {pick.filteredTotal} satélites {pick.filteredTotal < minSats ? '(bajo tu mínimo)' : '(óptimo)'}
+              </strong>
+              <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
+                {activeConsts.map(c => `${c} ${pick.counts[c]}`).join(' · ')}
+              </p>
+            </div>
           )}
           <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-            Son los que están en el cielo, no los que tu dron enganchará: depende también de su receptor y de lo que tengas alrededor. Con Kp alto la posición falla aunque haya muchos.
+            Son los satélites sobre el horizonte según tus constelaciones elegidas en Configuración. Con Kp alto la posición falla aunque haya muchos.
           </p>
         </>
       )}

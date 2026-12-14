@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
-import { kt } from '@/lib/units';
+import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, type WindUnit } from '@/lib/units';
+import { usePilotSettings } from '@/components/profile/usePilotData';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { formatKpBlock } from '@/lib/kpFormat';
 import Sheet from '@/components/ui/Sheet';
@@ -58,6 +59,10 @@ function ageText(min: number): string {
 
 export default function FlightHome({ data, lat, lon, profileLabel, online }: FlightHomeProps) {
   const { t } = useTranslation();
+  const settings = usePilotSettings();
+  const windUnit: WindUnit = settings.windUnit ?? 'kt';
+  const tempUnit = settings.tempUnit ?? 'c';
+  const distUnit = settings.distanceUnit ?? 'km';
   const [sheet, setSheet] = useState<SheetId>(null);
   const close = () => setSheet(null);
   const metar = useNearbyMetar(lat, lon);
@@ -135,7 +140,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Conditions ──
   const visKm = data.visibility === null ? null : parseFloat(data.visibility);
   const condDetail = [
-    visKm !== null && Number.isFinite(visKm) ? `Visibilidad ${visKm} km` : 'Visibilidad sin dato',
+    visKm !== null && Number.isFinite(visKm) ? `Visibilidad ${formatDistKm(visKm, distUnit)}` : 'Visibilidad sin dato',
     data.clouds !== null ? `nubes ${Math.round(data.clouds)}%` : null,
   ].filter(Boolean).join(' · ');
   const rainNow = data.precipMm !== null && data.precipMm > 0;
@@ -147,8 +152,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       <div className="grid grid-cols-2 gap-3">
         <SummaryCard
           icon={Wind} title="Viento"
-          value={windKnown ? String(kt(windKmh)) : '—'} unit={windKnown ? 'kt' : undefined}
-          detail={sample ? 'Buscando…' : gustKnown ? `Ráfagas ${kt(gustKmh as number)} kt · ${data.surfaceWind.direction}` : 'Ráfagas sin dato'}
+          value={windKnown ? String(fromKmh(windKmh, windUnit)) : '—'} unit={windKnown ? WIND_UNIT_LABEL[windUnit] : undefined}
+          detail={sample ? 'Buscando…' : gustKnown ? `Ráfagas ${fromKmh(gustKmh as number, windUnit)} ${WIND_UNIT_LABEL[windUnit]} · ${data.surfaceWind.direction}` : 'Ráfagas sin dato'}
           tone={windTone} onClick={() => setSheet('wind')}
         />
         <SummaryCard
@@ -162,7 +167,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
           value={nearest ? nearest.icaoId : lat === null ? '—' : metar.loading ? '…' : 'Ninguno'}
           unit={nearest?.fltcat}
           detail={nearest
-            ? (nearest.distanceKm != null ? `A ${Math.round(nearest.distanceKm)} km de ti` : nearest.name ?? '')
+            ? (nearest.distanceKm != null ? `A ${formatDistKm(nearest.distanceKm, distUnit)} de ti` : nearest.name ?? '')
             : metar.loading ? 'Buscando estaciones' : metar.error ? 'No respondió el servicio' : 'Sin aeropuerto con METAR cerca'}
           tone={fltcatTone(nearest?.fltcat)} onClick={() => setSheet('metar')}
         />
@@ -173,7 +178,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
         <SummaryCard
           icon={Thermometer} title="Condiciones"
-          value={sample ? '—' : `${Math.round(data.temperature)}°`}
+          value={sample ? '—' : `${fromC(data.temperature, tempUnit)}${tempUnitLabel(tempUnit)}`}
           detail={sample ? 'Buscando…' : rainNow ? `Lloviendo · ${condDetail}` : condDetail}
           tone={sample ? 'neutral' : rainNow ? 'bad' : 'neutral'}
           onClick={() => setSheet('conditions')}
@@ -212,7 +217,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       )}
 
-      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title="Viento" subtitle="Velocidad, ráfagas y perfil vertical en nudos (kt)">
+      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title="Viento" subtitle={`Velocidad, ráfagas y perfil vertical en ${WIND_UNIT_LABEL[windUnit]}`}>
         {sample ? <Searching /> : (
           <>
             <WindHeroCard
@@ -221,6 +226,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
               direction={data.surfaceWind.direction}
               limitGustKmh={L.gustsKmh}
               tone={windTone}
+              windUnit={windUnit}
             />
             <TacticalTopBar
               gpsAccuracyM={data.gpsAccuracyM} kpIndex={data.kpIndex} kpTime={data.kpTime} kpSource={data.kpSource}
@@ -345,18 +351,20 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
 
 // ─── Apple-style Wind Hero Card ──────────────────────────────────────────────
 function WindHeroCard({
-  windKmh, gustKmh, direction, limitGustKmh, tone,
+  windKmh, gustKmh, direction, limitGustKmh, tone, windUnit,
 }: {
   windKmh: number | null;
   gustKmh: number | null;
   direction: string;
   limitGustKmh: number;
   tone: Tone;
+  windUnit: WindUnit;
 }) {
   const color = TONE_COLOR[tone];
-  const windKt = windKmh !== null ? kt(windKmh) : null;
-  const gustKt = gustKmh !== null ? kt(gustKmh) : null;
-  const limitKt = kt(limitGustKmh);
+  const uLabel = WIND_UNIT_LABEL[windUnit];
+  const windDisp = windKmh !== null ? fromKmh(windKmh, windUnit) : null;
+  const gustDisp = gustKmh !== null ? fromKmh(gustKmh, windUnit) : null;
+  const limitDisp = fromKmh(limitGustKmh, windUnit);
   const ratio = gustKmh !== null && limitGustKmh > 0 ? Math.min(100, Math.round((gustKmh / limitGustKmh) * 100)) : 0;
   const verdictLabel = tone === 'good' ? 'Viento estable para volar' : tone === 'warn' ? 'Ráfagas moderadas · precaución' : tone === 'bad' ? 'Supera límite seguro de ráfagas' : 'Sin lectura';
 
@@ -376,9 +384,9 @@ function WindHeroCard({
           </p>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: 'var(--z-text)' }}>
-              {windKt ?? '—'}
+              {windDisp ?? '—'}
             </span>
-            <span className="text-[16px] font-semibold" style={{ color: 'var(--z-muted)' }}>kt</span>
+            <span className="text-[16px] font-semibold" style={{ color: 'var(--z-muted)' }}>{uLabel}</span>
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">
@@ -392,9 +400,9 @@ function WindHeroCard({
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Mini label="Ráfagas" value={gustKt !== null ? `${gustKt} kt` : '—'} color={color} />
-        <Mini label="Límite dron" value={`${limitKt} kt`} />
-        <Mini label="Margen" value={gustKt !== null ? `${Math.max(0, limitKt - gustKt)} kt` : '—'} color={gustKt !== null && gustKt <= limitKt ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
+        <Mini label="Ráfagas" value={gustDisp !== null ? `${gustDisp} ${uLabel}` : '—'} color={color} />
+        <Mini label="Límite dron" value={`${limitDisp} ${uLabel}`} />
+        <Mini label="Margen" value={gustDisp !== null ? `${Math.max(0, Math.round((limitDisp - gustDisp) * 10) / 10)} ${uLabel}` : '—'} color={gustDisp !== null && gustDisp <= limitDisp ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
       </div>
 
       {gustKmh !== null && (
