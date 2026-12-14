@@ -128,6 +128,28 @@ export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
   return { level: 'GO', pending: false, short: zones.length ? 'Fuera de zonas' : 'Libre', message: '' };
 }
 
+/** What the airspace check knows for one spot, from useAirspaceSummary's answer. */
+export function airspaceInputFrom(
+  hasLocation: boolean,
+  error: boolean,
+  summary: { verified: boolean; zones: ZoneHit[] } | null,
+): AirspaceInput {
+  if (!hasLocation) return { kind: 'no-location' };
+  if (error) return { kind: 'error' };
+  if (summary) return { kind: 'ready', verified: summary.verified, zones: summary.zones };
+  return { kind: 'loading' };
+}
+
+/**
+ * Status saved with a flight in the log: the weather status capped by the
+ * airspace, the same decision the Vuelo panel shows. Null when the flight has
+ * no weather reading of its own (entered later, far away or sample data).
+ */
+export function loggedStatus(weather: DecisionStatus | null, verdict: AirspaceVerdict): DecisionStatus | null {
+  if (weather === null) return null;
+  return worseStatus(weather, verdict.level);
+}
+
 /** True when a published floor ("GND", "SFC", "0 FT", "500FT AGL") lets a drone reach the zone. */
 export function aipFloorAtGround(lower: string | undefined | null): boolean | null {
   if (!lower) return null;

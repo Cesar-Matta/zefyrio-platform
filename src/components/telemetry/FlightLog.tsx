@@ -164,14 +164,14 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   const exportLog = () => {
     const header = [
       'inicio', 'fin', 'duracion_min', 'lugar', 'lat', 'lon', 'dron', 'piloto', 'funcion', 'operacion',
-      'altura_max_ft', 'baterias', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
+      'altura_max_ft', 'baterias', 'autoridad', 'permiso', 'estado', 'espacio_aereo', 'viento_kt', 'rafagas_kt', 'kp',
       'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'incidentes', 'notas',
     ];
     const rows = sessions.map((s) => [
       s.started_at, s.ended_at ?? '', hasRealTime(s) ? Math.round(flightSeconds(s) / 60) : '',
       s.place_name, s.latitude, s.longitude, droneName(s), s.pilot_name,
       labelOf(CREW_ROLES, s.crew_role), labelOf(OPERATION_TYPES, s.operation_type),
-      s.max_altitude_ft, s.batteries_used, s.permit_authority, s.permit_number, s.status,
+      s.max_altitude_ft, s.batteries_used, s.permit_authority, s.permit_number, s.status, s.conditions.airspace,
       ktStr(s.conditions.wind), ktStr(s.conditions.gusts), s.conditions.kp, s.conditions.visibility,
       s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation, s.incidents, s.notes,
     ].map(csvCell).join(','));
@@ -328,6 +328,9 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 ) : Object.keys(s.conditions ?? {}).length > 0 && (
                   <>
                     {st && <p className="text-[12px] font-medium" style={{ color: st.color }}>Estado al guardar: {st.text}</p>}
+                    {s.conditions.airspace && (
+                      <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Espacio aéreo al guardar: {s.conditions.airspace}</p>
+                    )}
                     <div className="grid grid-cols-3 gap-2">
                       {[
                         { label: 'Viento', value: ktStr(s.conditions.wind) ? `${ktStr(s.conditions.wind)} kt` : '–' },

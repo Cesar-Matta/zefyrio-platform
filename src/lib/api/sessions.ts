@@ -27,6 +27,8 @@ export interface FlightSessionRow {
     metarStation?: string;   // ICAO of the nearest METAR at save time
     metarRaw?: string;
     metarKm?: number;
+    /** Airspace at save time, in a few words ("Libre", "Dentro de MHR4 …"). Newer rows only. */
+    airspace?: string;
   };
   notes: string | null;
   created_at: string;

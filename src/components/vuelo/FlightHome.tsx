@@ -18,7 +18,7 @@ import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
 import { useNearbyMetar, useAirspaceSummary, type MetarStation } from './useNearby';
 import { aipLabel } from '@/lib/airac';
 import { AIRSPACE_SEVERITY } from '@/lib/airspace';
-import { airspaceVerdict, worseStatus, type AirspaceVerdict, type AirspaceInput } from '@/lib/airspaceDecision';
+import { airspaceVerdict, airspaceInputFrom, worseStatus, type AirspaceVerdict, type AirspaceInput } from '@/lib/airspaceDecision';
 import type { FlightStatus } from '@/store/useStore';
 import StatusFactorsModal from '@/components/telemetry/StatusFactorsModal';
 import TacticalTopBar from '@/components/telemetry/TacticalTopBar';
@@ -111,10 +111,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   }
 
   // ── Takeoff decision: the weather status, capped by the airspace ──
-  const airInput: AirspaceInput = lat === null || lon === null ? { kind: 'no-location' }
-    : airspace.error ? { kind: 'error' }
-    : as ? { kind: 'ready', verified: as.verified, zones: as.zones }
-    : { kind: 'loading' };
+  const airInput: AirspaceInput = airspaceInputFrom(lat !== null && lon !== null, airspace.error, as);
   const verdict = airspaceVerdict(airInput);
   const finalStatus: FlightStatus = worseStatus(data.status, verdict.level);
 

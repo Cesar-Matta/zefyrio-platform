@@ -5,12 +5,13 @@
 
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Crosshair, CloudSun, CloudOff } from 'lucide-react';
+import { Crosshair, CloudSun, CloudOff, Shield } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { createSession, updateSession, type FlightSessionRow, type NewSessionInput } from '@/lib/api/sessions';
 import { droneLabel } from '@/lib/api/pilot';
 import { usePilotData } from '@/components/profile/usePilotData';
-import { useNearbyMetar } from '@/components/vuelo/useNearby';
+import { useNearbyMetar, useAirspaceSummary } from '@/components/vuelo/useNearby';
+import { airspaceVerdict, airspaceInputFrom, loggedStatus } from '@/lib/airspaceDecision';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
 import { kt } from '@/lib/units';
 import {
@@ -81,6 +82,11 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
     : { ok: false as const, reason: editing ? undefined : ('sample' as const) };
   const metar = useNearbyMetar(fit.ok ? lat : null, fit.ok ? lon : null);
   const nearest = metar.stations[0];
+  // Airspace at the flight's spot, so the saved status is the same decision
+  // the Vuelo panel shows: the weather capped by the zones around the pilot.
+  const air = useAirspaceSummary(fit.ok ? lat : null, fit.ok ? lon : null);
+  const airVerdict = airspaceVerdict(airspaceInputFrom(lat != null && lon != null, air.error, air.summary));
+  const airPending = fit.ok && airVerdict.pending;
 
   const activeDrones = drones.filter((d) => !d.retired || d.id === droneId);
   const chosenDrone = drones.find((d) => d.id === droneId);
@@ -93,6 +99,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
     if (altN != null && (!Number.isFinite(altN) || altN < 0)) { setError('La altura máxima no es un número válido.'); return; }
     const batN = batteries.trim() ? Number(batteries) : null;
     if (batN != null && (!Number.isInteger(batN) || batN < 0)) { setError('Las baterías tienen que ser un número entero.'); return; }
+    if (airPending) return; // the button is off until the airspace answers
 
     setSaving(true);
     setError(null);
@@ -104,7 +111,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
       profile: editing?.profile ?? activeProfile,
       latitude: lat,
       longitude: lon,
-      status: editing ? editing.status : fit.ok && t ? t.status : null,
+      status: editing ? editing.status : fit.ok && t ? loggedStatus(t.status, airVerdict) : null,
       conditions: editing ? editing.conditions : fit.ok && t ? {
         temp: t.temperature,
         wind: t.surfaceWind?.speedStr,
@@ -117,6 +124,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         metarStation: nearest?.icaoId,
         metarRaw: nearest?.rawOb,
         metarKm: nearest?.distanceKm != null ? Math.round(nearest.distanceKm) : undefined,
+        airspace: airVerdict.short,
       } : {},
       weather_attached: editing ? editing.weather_attached ?? true : fit.ok,
       drone_id: droneId || null,
@@ -217,6 +225,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         ) : fit.ok && telemetryData ? (
           <>
             <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={`Se guarda solo: viento ${fmtWind(telemetryData.surfaceWind?.speedStr)}, ráfagas ${fmtWind(telemetryData.maxGusts)}, Kp ${telemetryData.kpIndex != null ? telemetryData.kpIndex.toFixed(1) : '–'}, visibilidad ${telemetryData.visibility ? `${telemetryData.visibility} km` : '–'}, ${Math.round(telemetryData.temperature)} °C.`} />
+            <WeatherLine icon={<Shield className="w-4 h-4" />} text={airPending ? 'Revisando el espacio aéreo de este punto…' : `Espacio aéreo: ${airVerdict.short.toLowerCase()}. ${airVerdict.level === 'NO-GO' ? 'El vuelo se guarda como No volar.' : airVerdict.level === 'CAUTION' ? 'El vuelo se guarda al menos como Precaución.' : 'No limita el vuelo.'}`} />
             <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={nearest ? `METAR más cercano: ${nearest.icaoId}${nearest.distanceKm != null ? ` a ${Math.round(nearest.distanceKm)} km` : ''}.` : metar.loading ? 'Buscando el METAR más cercano…' : 'No hay un METAR cerca de este punto.'} />
           </>
         ) : (
@@ -238,7 +247,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
       {error && <Note tone="error">{error}</Note>}
       <div className="flex gap-2">
         <Button tone="plain" onClick={onCancel} disabled={saving}>Cancelar</Button>
-        <div className="flex-1"><Button full onClick={save} disabled={saving}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar vuelo'}</Button></div>
+        <div className="flex-1"><Button full onClick={save} disabled={saving || airPending}>{saving ? 'Guardando…' : airPending ? 'Revisando el espacio aéreo…' : editing ? 'Guardar cambios' : 'Guardar vuelo'}</Button></div>
       </div>
     </div>
   );
