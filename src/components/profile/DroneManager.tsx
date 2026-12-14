@@ -3,7 +3,8 @@
 // Shown inside the profile and from the log, always the same list.
 
 import { useState } from 'react';
-import { ChevronRight, Plus, Plane, Loader2 } from 'lucide-react';
+import { ChevronRight, Plus, Loader2 } from 'lucide-react';
+import DroneIcon from '@/components/ui/DroneIcon';
 import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone } from '@/lib/api/pilot';
 import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
 import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
@@ -93,7 +94,7 @@ function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
       style={{ borderColor: 'var(--z-border)' }}
     >
       <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'var(--z-surface)' }}>
-        <Plane className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
+        <DroneIcon className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[15px] truncate" style={{ color: 'var(--z-text)' }}>{droneLabel(drone) || 'Dron sin nombre'}</p>

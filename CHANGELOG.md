@@ -9,6 +9,21 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Pantalla completa, mapa 16:9, capas ordenadas, aeropuertos, nubes globales e íconos de dron
+
+- **Menú inferior siempre visible al abrir:** ajustado el alto real de la app (`100dvh`) en móvil y en PC para que la barra de menú de abajo se vea desde el primer momento sin tener que deslizar.
+- **Mapa mucho más grande (pantalla completa en móvil y 16:9 en PC):** en la pestaña Mapa se oculta la cabecera fija superior y se quitan los márgenes desperdiciados; la búsqueda y el viento animado pasan a botones flotantes compactos arriba.
+- **Menú de capas del mapa ordenado y desplazable en móvil:** las capas ahora se agrupan en 4 secciones claras (*Zonas dron*, *Espacio aéreo*, *Tráfico y aeropuertos*, *Mapa y clima*), con desplazamiento interno para acceder a todas sin que se corten. Se unificaron las capas repetidas de aeropuertos y helipuertos entre países.
+- **Aeropuertos y METAR en el mapa:** ahora los aeropuertos aparecen con etiquetas visibles de su código OACI (con color según condición VFR/MVFR/IFR), se amplía el radio al hacer zoom para que no desaparezcan y al tocar cualquiera muestra su ficha completa con elevación, pistas/frecuencias (cuando hay dato), METAR, TAF y NOTAMs/restricciones activas.
+- **Nubes infrarrojas y visibles en ambos hemisferios:** reemplazadas las imágenes que se cortaban en el ecuador por capas globales que cubren norte y sur.
+- **Sin tarjetas flotantes molestas sobre el mapa:** se quitó el aviso persistente de «Tráfico ADS-B no disponible ahora · reintentando» y la tarjeta flotante de la carta aeronáutica (su crédito mínimo requerido por licencia queda discreto en la esquina inferior derecha).
+- **Bitácora:** cuando no hay vuelos, el mapa se centra en tu ubicación actual con el marcador «Mi ubicación»; el botón **«Exportar PDF»** ahora está siempre visible y claro.
+- **Íconos de dron en toda la app:** sustituidos los íconos de avión en la barra inferior, perfil, «Mis drones», bitácora y pantalla de entrada por un ícono de dron (el avión queda solo para tráfico aéreo tripulado ADS-B).
+- **Auditoría (4 rondas; rondas 3 y 4 limpias):**
+  - Ronda 1 (2 hallazgos, corregidos): un error pasajero en `/api/aero` bloqueaba reintentos posteriores; los aeródromos locales sin METAR podían saturar el mapa alejado (ahora se filtran al área visible desde zoom 8).
+  - Ronda 2 (1 hallazgo, corregido): el marcador de aeropuerto tenía `iconSize [0,0]` (corregido a `56×22` para toque cómodo en móvil).
+  - Rondas 3 y 4: sin hallazgos (`tsc`, `eslint`, `next build` y pruebas reales con Playwright en móvil 375×667 y PC 1280×720).
+
 ### 14 de diciembre de 2026 · Publicado · Honduras: aeropuertos, aeródromos y helipuertos
 
 - El AIP de Honduras pasa a la edición del 26 de noviembre de 2026 (ahora lo publica COCESNA). Las 14 zonas P, R y D se revisaron una por una: solo cambió el techo de MHD3 y MHD4.

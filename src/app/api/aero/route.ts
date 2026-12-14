@@ -13,7 +13,18 @@ export async function GET(request: Request) {
 
   let finalBbox = bboxParam;
 
-  if (!finalBbox) {
+  if (finalBbox) {
+    // Expand tight zoom boxes to at least ±1.5° so nearby reporting airports still appear.
+    const parts = finalBbox.split(',').map(Number);
+    if (parts.length === 4 && parts.every(Number.isFinite)) {
+      const [s, w, n, e] = parts;
+      const cLat = (s + n) / 2;
+      const cLon = (w + e) / 2;
+      const halfLat = Math.max((n - s) / 2, 1.5);
+      const halfLon = Math.max((e - w) / 2, 1.5);
+      finalBbox = `${(cLat - halfLat).toFixed(2)},${(cLon - halfLon).toFixed(2)},${(cLat + halfLat).toFixed(2)},${(cLon + halfLon).toFixed(2)}`;
+    }
+  } else {
     // AWC (Aviation Weather Center) actualizó sus endpoints. En vez de "radialdistance", pide un "Bounding Box" (BBOX).
     // ±1.5° (~90 NM) around the pilot. ±0.5° left many places in Central
     // America with no reporting station at all.

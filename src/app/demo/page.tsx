@@ -5,7 +5,8 @@
 // Requires "Anonymous sign-ins" enabled in the Supabase project.
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PlaneTakeoff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import DroneIcon from '@/components/ui/DroneIcon';
 import { createClient } from '@/lib/supabase/client';
 
 export default function DemoPage() {
@@ -39,7 +40,7 @@ export default function DemoPage() {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[var(--z-surface)]/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="relative z-10 flex flex-col items-center gap-6 text-center">
         <div className="w-20 h-20 rounded-full bg-gradient-to-br from-system-blue/20 to-transparent border border-[var(--z-border)]/30 flex items-center justify-center relative shadow-[0_0_30px_rgba(0,240,255,0.15)]">
-          <PlaneTakeoff className="w-10 h-10 text-[var(--z-muted)] relative z-10" />
+          <DroneIcon className="w-10 h-10 text-[var(--z-muted)] relative z-10" />
           <div className="absolute inset-0 rounded-full bg-[var(--z-surface)]/10 animate-ping" />
         </div>
         {error ? (

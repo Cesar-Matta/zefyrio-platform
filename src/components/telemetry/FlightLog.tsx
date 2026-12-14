@@ -8,8 +8,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon,
-  Play, Square, Plane, Pencil, AlertTriangle, ChevronDown, ShieldAlert,
+  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText,
 } from "lucide-react";
+import DroneIcon from "@/components/ui/DroneIcon";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import {
   loadCachedSessions, fetchSessions, deleteSession,
@@ -217,24 +218,26 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             {SYNC_LABEL[syncState].text}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
           <button onClick={() => setDronesOpen(true)} className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}>
-            <Plane className="w-3.5 h-3.5" /> Mis drones
+            <DroneIcon className="w-3.5 h-3.5" /> Mis drones
+          </button>
+          <button
+            onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit })}
+            disabled={sessions.length === 0}
+            className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium disabled:opacity-45"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: sessions.length > 0 ? 'var(--z-cyan)' : 'var(--z-muted)' }}
+            aria-label="Exportar bitácora en PDF"
+            title={sessions.length === 0 ? 'Registra al menos un vuelo para exportar' : 'Exportar bitácora en PDF'}
+          >
+            <FileText className="w-3.5 h-3.5" /> Exportar PDF
           </button>
           {sessions.length > 0 && (
             <button onClick={exportLog} className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
               style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
               aria-label="Exportar a Excel (CSV)">
               <Download className="w-3.5 h-3.5" /> CSV
-            </button>
-          )}
-          {sessions.length > 0 && (
-            <button onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit })}
-              className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
-              style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
-              aria-label="Exportar la bitácora en PDF (imprimir)">
-              <Download className="w-3.5 h-3.5" /> PDF
             </button>
           )}
         </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { MapPin, Plane, Search, X, Loader2, Wind } from "lucide-react";
+import { MapPin, Search, X, Loader2, Wind } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
@@ -358,71 +358,78 @@ export default function Home() {
     </div>
   );
 
+  const isMapTab = activeTab === 'mapa';
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-0 md:p-8 font-sans theme-transition"
+    <div className="h-[100dvh] w-full overflow-hidden flex items-center justify-center p-0 md:p-4 font-sans theme-transition"
       style={{ backgroundColor: 'var(--z-bg)' }}>
-      <main className="w-full max-w-[430px] h-[100dvh] md:h-[932px] relative overflow-hidden md:rounded-[3rem] shadow-2xl flex flex-col border-[10px] md:border-x-[12px] md:border-y-[24px] theme-transition"
+      <main
+        className={`w-full h-full relative overflow-hidden flex flex-col border-0 md:border-[8px] shadow-2xl theme-transition ${
+          isMapTab
+            ? 'md:w-[min(94vw,1120px)] md:h-[min(calc(100dvh-2rem),630px)] md:rounded-[2rem]'
+            : 'md:max-w-[440px] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2.5rem]'
+        }`}
         style={{
           backgroundColor: 'var(--z-surface)',
           borderColor: 'var(--z-bg)',
           boxShadow: 'var(--z-shadow)',
         }}>
 
-        {/* ── Top bar: logo, place, search and the settings menu ── */}
-        <header className="shrink-0 px-4 pb-2 flex flex-col gap-2 relative z-30" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-          <div className="flex items-center gap-2">
-            <img
-              src={isDark ? "/logo-dark.png" : "/logo-light.png"}
-              alt="Zefyrio"
-              className="h-7 w-auto object-contain"
-            />
-            <span className="text-[19px] font-bold tracking-tight flex-1" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="w-[38px] h-[38px] rounded-full flex items-center justify-center transition active:scale-95"
-              style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-              aria-label="Buscar lugar"
-            >
-              <Search className="w-[18px] h-[18px]" style={{ color: 'var(--z-text)' }} />
-            </button>
-            <UserMenu />
-          </div>
+        {/* ── Top bar: hidden on the Map tab so the map fills the screen ── */}
+        {!isMapTab && (
+          <header className="shrink-0 px-4 pb-2 flex flex-col gap-2 relative z-30" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+            <div className="flex items-center gap-2">
+              <img
+                src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                alt="Zefyrio"
+                className="h-7 w-auto object-contain"
+              />
+              <span className="text-[19px] font-bold tracking-tight flex-1" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
+              <button
+                onClick={() => setSearchOpen(true)}
+                className="w-[38px] h-[38px] rounded-full flex items-center justify-center transition active:scale-95"
+                style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
+                aria-label="Buscar lugar"
+              >
+                <Search className="w-[18px] h-[18px]" style={{ color: 'var(--z-text)' }} />
+              </button>
+              <UserMenu />
+            </div>
 
-          {/* Place being shown */}
-          <div className="flex items-center gap-2 min-w-0">
-            {viewingAirport
-              ? <Plane className="w-4 h-4 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
-              : <MapPin className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />}
-            <div className="flex-1 min-w-0">
-              <p className="text-[14px] font-semibold truncate leading-tight" style={{ color: 'var(--z-text)' }}>
-                {placeTitle}
-                {isLoadingTelemetry && hasLocation && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" style={{ color: 'var(--z-muted)' }} />}
-              </p>
-              {placeCoords && (
-                <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+            {/* Place being shown */}
+            <div className="flex items-center gap-2 min-w-0">
+              <MapPin className="w-4 h-4 shrink-0" style={{ color: viewingAirport ? 'var(--color-system-orange)' : 'var(--z-cyan)' }} />
+              <div className="flex-1 min-w-0">
+                <p className="text-[14px] font-semibold truncate leading-tight" style={{ color: 'var(--z-text)' }}>
+                  {placeTitle}
+                  {isLoadingTelemetry && hasLocation && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" style={{ color: 'var(--z-muted)' }} />}
+                </p>
+                {placeCoords && (
+                  <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+                )}
+              </div>
+              {!viewingAirport && hasLocation && (
+                <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>Mi posición</span>
+              )}
+              {viewingAirport && (
+                <button
+                  onClick={exitAirportView}
+                  className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium"
+                  style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '0.5px solid var(--z-border)' }}
+                  title="Volver a mi ubicación"
+                >
+                  <X className="w-3.5 h-3.5" /> Mi ubicación
+                </button>
               )}
             </div>
-            {!viewingAirport && hasLocation && (
-              <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>Mi posición</span>
-            )}
-            {viewingAirport && (
-              <button
-                onClick={exitAirportView}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium"
-                style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '0.5px solid var(--z-border)' }}
-                title="Volver a mi ubicación"
-              >
-                <X className="w-3.5 h-3.5" /> Mi ubicación
-              </button>
-            )}
-          </div>
-        </header>
+          </header>
+        )}
 
         {/* ── Tab content ── */}
-        {activeTab === 'mapa' ? (
-          <div className="flex-1 relative px-3 pb-[92px] flex flex-col">
+        {isMapTab ? (
+          <div className="flex-1 relative w-full h-full flex flex-col">
             {hasLocation ? (
-              <div className="flex-1 w-full rounded-[22px] overflow-hidden relative" style={{ border: '1px solid var(--z-border)' }}>
+              <div className="flex-1 w-full h-full overflow-hidden relative">
                 {showWindy ? (
                   <WindyView lat={effectiveLat as number} lon={effectiveLon as number} />
                 ) : (
@@ -433,24 +440,45 @@ export default function Home() {
                     drone={activeDrone}
                   />
                 )}
-                {/* Animated wind (Windy) instead of the layered map */}
-                <button
-                  onClick={() => setShowWindy((v) => !v)}
-                  className="absolute top-3 left-3 z-[1100] flex items-center gap-1.5 px-3 py-2 rounded-full text-[12px] font-medium shadow-lg"
-                  style={{
-                    background: showWindy ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
-                    color: showWindy ? '#ffffff' : 'var(--z-text)',
-                    border: '0.5px solid var(--z-border)',
-                    backdropFilter: 'var(--z-glass-blur)',
-                  }}
+                {/* Compact floating map bar: leaves the entire map visible */}
+                <div
+                  className="absolute left-3 right-16 z-[1100] flex items-center gap-1.5 pointer-events-none"
+                  style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
                 >
-                  <Wind className="w-4 h-4" /> {showWindy ? 'Volver al mapa' : 'Viento animado'}
-                </button>
+                  <button
+                    onClick={() => setSearchOpen(true)}
+                    className="pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-full text-[12px] font-medium shadow-lg min-w-0 max-w-[56%]"
+                    style={{
+                      background: 'var(--z-nav-bg)',
+                      color: 'var(--z-text)',
+                      border: '0.5px solid var(--z-border)',
+                      backdropFilter: 'var(--z-glass-blur)',
+                    }}
+                    aria-label="Buscar lugar"
+                  >
+                    <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+                    <span className="truncate">{placeTitle}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowWindy((v) => !v)}
+                    className="pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-full text-[12px] font-medium shadow-lg shrink-0"
+                    style={{
+                      background: showWindy ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
+                      color: showWindy ? '#ffffff' : 'var(--z-text)',
+                      border: '0.5px solid var(--z-border)',
+                      backdropFilter: 'var(--z-glass-blur)',
+                    }}
+                  >
+                    <Wind className="w-3.5 h-3.5" /> {showWindy ? 'Mapa' : 'Viento'}
+                  </button>
+                </div>
               </div>
-            ) : noLocation}
+            ) : (
+              <div className="flex-1 p-4 pb-[88px] flex flex-col">{noLocation}</div>
+            )}
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[110px] flex flex-col gap-3 relative z-10">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[96px] flex flex-col gap-3 relative z-10">
 
             {/* Demo mode banner: no position from GPS or IP */}
             {activeTab === 'vuelo' && isDemo && (
@@ -530,7 +558,11 @@ export default function Home() {
                     <FlightLog focusId={focusFlightId} onFocusDone={() => setFocusFlightId(null)} />
                   )}
                   {logView === 'mapa' && (
-                    <FlightsMapView onOpenFlight={(id) => { setFocusFlightId(id); setLogView('vuelos'); }} />
+                    <FlightsMapView
+                      currentLat={effectiveLat}
+                      currentLon={effectiveLon}
+                      onOpenFlight={(id) => { setFocusFlightId(id); setLogView('vuelos'); }}
+                    />
                   )}
                   {logView === 'stats' && <FlightAnalytics />}
                 </div>

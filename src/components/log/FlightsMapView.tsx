@@ -4,7 +4,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Map as MapIcon } from 'lucide-react';
 import { loadCachedSessions, fetchSessions, type FlightSessionRow } from '@/lib/api/sessions';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { droneLabel } from '@/lib/api/pilot';
@@ -15,7 +14,15 @@ const FlightsMap = dynamic(() => import('./LogMaps').then((m) => m.FlightsMap), 
   loading: () => <div className="w-full h-full animate-pulse" style={{ background: 'var(--z-card)' }} />,
 });
 
-export default function FlightsMapView({ onOpenFlight }: { onOpenFlight: (id: string) => void }) {
+export default function FlightsMapView({
+  onOpenFlight,
+  currentLat,
+  currentLon,
+}: {
+  onOpenFlight: (id: string) => void;
+  currentLat?: number | null;
+  currentLon?: number | null;
+}) {
   const [flights, setFlights] = useState<FlightSessionRow[]>(loadCachedSessions);
   const { drones } = usePilotData();
 
@@ -44,17 +51,17 @@ export default function FlightsMapView({ onOpenFlight }: { onOpenFlight: (id: st
     <div className="flex flex-col gap-3">
       <p className="text-[13px] px-1" style={{ color: 'var(--z-muted)' }}>
         {located.length === 0
-          ? 'Cuando registres vuelos con posición, aparecen aquí.'
+          ? 'Tu ubicación actual. Cuando registres vuelos, aparecerán marcados aquí.'
           : `${located.length} ${located.length === 1 ? 'vuelo' : 'vuelos'} en ${places} ${places === 1 ? 'lugar' : 'lugares'}. Toca un punto para abrir el vuelo.`}
       </p>
       <div className="rounded-2xl overflow-hidden h-[420px] relative" style={{ border: '1px solid var(--z-border)' }}>
-        {located.length ? (
-          <FlightsMap flights={located} onOpen={onOpenFlight} labelFor={labelFor} />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2" style={{ background: 'var(--z-card)' }}>
-            <MapIcon className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
-          </div>
-        )}
+        <FlightsMap
+          flights={located}
+          onOpen={onOpenFlight}
+          labelFor={labelFor}
+          currentLat={currentLat}
+          currentLon={currentLon}
+        />
       </div>
       {flights.length > located.length && (
         <p className="text-[12px] px-1" style={{ color: 'var(--z-muted)' }}>

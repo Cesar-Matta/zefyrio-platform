@@ -5,7 +5,8 @@
 // Everything is private to the pilot: rows and files are only theirs.
 
 import { useState, type ReactNode } from 'react';
-import { ChevronRight, User, FileBadge, Plane, Settings, AlertTriangle, Plus, Loader2 } from 'lucide-react';
+import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2 } from 'lucide-react';
+import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
 import {
@@ -123,7 +124,7 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
       <Group>
         <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
         <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
-        <NavRow icon={<Plane className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
+        <NavRow icon={<DroneIcon className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
         <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración" onClick={() => go('config')} />
       </Group>
     </div>

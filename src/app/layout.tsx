@@ -66,7 +66,7 @@ export default function RootLayout({
       suppressHydrationWarning
       data-theme="dark"
     >
-      <body className="min-h-full flex flex-col theme-transition" suppressHydrationWarning>
+      <body className="h-[100dvh] overflow-hidden flex flex-col theme-transition" suppressHydrationWarning>
         <ThemeProvider>
           {children}
         </ThemeProvider>

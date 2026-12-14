@@ -56,17 +56,35 @@ function FitAll({ points }: { points: [number, number][] }) {
 
 const DOT: Record<string, string> = { GO: '#34C759', CAUTION: '#FF9500', 'NO-GO': '#FF3B30' };
 
-export function FlightsMap({ flights, onOpen, labelFor }: {
+export function FlightsMap({ flights, onOpen, labelFor, currentLat, currentLon }: {
   flights: FlightSessionRow[];
   onOpen: (id: string) => void;
   labelFor: (f: FlightSessionRow) => string;
+  currentLat?: number | null;
+  currentLon?: number | null;
 }) {
   const located = flights.filter((f) => f.latitude != null && f.longitude != null);
   const points = located.map((f) => [f.latitude as number, f.longitude as number] as [number, number]);
+  const hasCurrent = currentLat != null && currentLon != null && Number.isFinite(currentLat) && Number.isFinite(currentLon);
+  const initialCenter: [number, number] = points[0] ?? (hasCurrent ? [currentLat, currentLon] : [10, -80]);
+  const initialZoom = points.length ? 6 : hasCurrent ? 12 : 3;
+
   return (
     <div className="w-full h-full relative z-0">
-      <MapContainer center={points[0] ?? [10, -80]} zoom={points.length ? 6 : 3} className="w-full h-full" zoomControl={false} attributionControl={false} worldCopyJump>
+      <MapContainer center={initialCenter} zoom={initialZoom} className="w-full h-full" zoomControl={false} attributionControl={false} worldCopyJump>
         <Base />
+        {hasCurrent && located.length === 0 && (
+          <>
+            <CircleMarker
+              center={[currentLat, currentLon]}
+              radius={8}
+              pathOptions={{ color: '#fff', weight: 3, fillColor: '#0A84FF', fillOpacity: 1 }}
+            >
+              <Tooltip permanent direction="top" offset={[0, -8]}>Mi ubicación</Tooltip>
+            </CircleMarker>
+            <Recenter lat={currentLat} lon={currentLon} />
+          </>
+        )}
         {located.map((f) => (
           <CircleMarker
             key={f.id}

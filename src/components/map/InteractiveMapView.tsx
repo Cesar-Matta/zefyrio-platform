@@ -1,15 +1,14 @@
 "use client";
-import { formatAirac } from '@/lib/airac';
 import { countryCodeAt } from '@/lib/countryCode';
 import type { PointKind, PointProps, PointsResponse } from '@/lib/openaipPoints';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, type ComponentType } from 'react';
 import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, Circle, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Shield, Wind, Plane, Map as MapIcon, X, CloudRain, Navigation, RadioTower, Layers, Cloud, Sun, Crosshair, MapPin, Flag, Eye, AlertTriangle, ShieldAlert, Target, type LucideIcon } from 'lucide-react';
+import { Shield, Wind, Plane, Map as MapIcon, X, CloudRain, Navigation, RadioTower, Layers, Cloud, Sun, Crosshair, MapPin, Flag, Eye, AlertTriangle, ShieldAlert, Target } from 'lucide-react';
+import DroneIcon from '@/components/ui/DroneIcon';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import SmartAirportMarker from './SmartAirportMarker';
-import ForecastBar8Day from '../weather/ForecastBar8Day';
 import type { MetarData, AircraftPosition } from '@/lib/types/api';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 import { useStore } from '@/store/useStore';
@@ -62,44 +61,47 @@ const C = { E: 'E', F: 'F', G: 'G' };
 const T = { RESTRICTED: 'R', DANGER: 'D', PROHIBITED: 'P', CTR: 'CTR', TMA: 'TMA', SPECIAL: 'SUA' };
 const ACT = { MILITARY: 'MIL', GLIDING: 'GLD', HANGGLIDING: 'HG', RC: 'RC', PARACHUTING: 'PAR' };
 
-interface LayerDef { id: string; label: string; icon: LucideIcon; color: string; group: string; filter?: (p: AirspaceProps) => boolean; }
+type LayerIcon = ComponentType<{ className?: string; style?: React.CSSProperties }>;
+
+interface LayerDef { id: string; label: string; icon: LayerIcon; color: string; group: string; filter?: (p: AirspaceProps) => boolean; }
 
 const LAYER_DEFS: LayerDef[] = [
-  // Colombia, Aerocivil (only sent for Colombia)
-  { id: 'znvd',       label: 'No vuelo drones', icon: ShieldAlert, color: '#DC2626', group: 'navigation', filter: p => p.type === 'ZNVD' },
-  { id: 'ad6',        label: 'Aeropuertos · 6 km',  icon: Plane,      color: '#F97316', group: 'navigation', filter: p => p.type === 'AD6' },
-  { id: 'ad9',        label: 'Aeropuertos · 6 a 9 km', icon: Plane,   color: '#FBBF24', group: 'navigation', filter: p => p.type === 'AD9' },
-  { id: 'hel',        label: 'Helipuertos · 3 km',  icon: Target,     color: '#EC4899', group: 'navigation', filter: p => p.type === 'HEL' },
-  { id: 'dep',        label: 'Aviación deportiva',  icon: Wind,       color: '#14B8A6', group: 'navigation', filter: p => p.type === 'DEP' },
-  { id: 'hnCtl',      label: 'Aeropuertos · 5 km',  icon: Plane,      color: '#F97316', group: 'navigation', filter: p => p.type === 'HN_CTL' },
-  { id: 'hnAd',       label: 'Aeródromos · 3 km',   icon: Plane,      color: '#FB923C', group: 'navigation', filter: p => p.type === 'HN_AD' },
-  { id: 'hnHel',      label: 'Helipuertos · 1 km',  icon: Target,     color: '#EC4899', group: 'navigation', filter: p => p.type === 'HN_HEL' },
-  { id: 'classE',     label: 'Clase E',          icon: MapPin,     color: '#9B59B6', group: 'navigation',  filter: p => p.icaoClass === C.E },
-  { id: 'classF',     label: 'Clase F',          icon: MapPin,     color: '#6C3483', group: 'navigation',  filter: p => p.icaoClass === C.F },
-  { id: 'classG',     label: 'Clase G',          icon: MapPin,     color: '#27AE60', group: 'navigation',  filter: p => p.icaoClass === C.G },
-  { id: 'restricted', label: 'Área Restringida', icon: ShieldAlert,color: 'var(--color-system-red)', group: 'navigation',  filter: p => p.type === T.RESTRICTED },
-  { id: 'danger',     label: 'Área de Peligro',  icon: AlertTriangle, color: 'var(--color-system-orange)', group: 'navigation',  filter: p => p.type === T.DANGER },
-  { id: 'prohibited', label: 'Área Prohibida',   icon: X,          color: '#CC0000', group: 'navigation',  filter: p => p.type === T.PROHIBITED },
-  { id: 'ctr',        label: 'CTR',              icon: Target,     color: '#0088FF', group: 'navigation',  filter: p => p.type === T.CTR },
-  { id: 'tma',        label: 'TMA',              icon: Navigation, color: '#00CCFF', group: 'navigation',  filter: p => p.type === T.TMA },
-  { id: 'special',    label: 'Uso Especial',     icon: Flag,       color: '#C0392B', group: 'navigation',  filter: p => p.type === T.SPECIAL },
-  { id: 'military',   label: 'Área Militar',     icon: Shield,     color: '#808000', group: 'navigation',  filter: p => p.activity === ACT.MILITARY },
-  { id: 'navaids',    label: 'Radioayudas',      icon: RadioTower, color: '#3498DB', group: 'navigation' },
-  { id: 'hanggliding',label: 'Parapente y ala delta',icon: Wind,    color: '#E67E22', group: 'navigation' },
-  { id: 'obstacles',  label: 'Obstáculos',       icon: AlertTriangle, color: '#E74C3C', group: 'navigation' },
-  { id: 'rc',         label: 'RC Airfields',     icon: RadioTower, color: '#00CED1', group: 'navigation',  filter: p => p.activity === ACT.RC },
-  { id: 'parachuting',label: 'Paracaidismo',     icon: Crosshair,  color: '#FFD700', group: 'navigation',  filter: p => p.activity === ACT.PARACHUTING },
+  // Zonas dron (unificadas entre países para no repetir botones en el menú)
+  { id: 'znvd',       label: 'No vuelo drones',       icon: ShieldAlert, color: '#DC2626', group: 'drones',   filter: p => p.type === 'ZNVD' },
+  { id: 'adNoFly',    label: 'Aeropuertos · no vuelo', icon: RadioTower, color: '#F97316', group: 'drones',   filter: p => p.type === 'AD6' || p.type === 'HN_CTL' },
+  { id: 'aerodromes', label: 'Aeródromos',            icon: RadioTower,  color: '#FB923C', group: 'drones',   filter: p => p.type === 'HN_AD' },
+  { id: 'heliports',  label: 'Helipuertos',           icon: Target,      color: '#EC4899', group: 'drones',   filter: p => p.type === 'HEL' || p.type === 'HN_HEL' },
+  { id: 'adOuter',    label: 'Aeropuertos · 6 a 9 km', icon: RadioTower, color: '#FBBF24', group: 'drones',   filter: p => p.type === 'AD9' },
+  { id: 'dep',        label: 'Aviación deportiva',    icon: Wind,        color: '#14B8A6', group: 'drones',   filter: p => p.type === 'DEP' },
+  { id: 'range',      label: 'Alcance de tu dron',    icon: DroneIcon,   color: '#22C55E', group: 'drones' },
+  // Espacio aéreo general
+  { id: 'prohibited', label: 'Área Prohibida',        icon: X,             color: '#CC0000', group: 'airspace', filter: p => p.type === T.PROHIBITED },
+  { id: 'restricted', label: 'Área Restringida',      icon: ShieldAlert,   color: 'var(--color-system-red)', group: 'airspace', filter: p => p.type === T.RESTRICTED },
+  { id: 'danger',     label: 'Área de Peligro',       icon: AlertTriangle, color: 'var(--color-system-orange)', group: 'airspace', filter: p => p.type === T.DANGER },
+  { id: 'ctr',        label: 'CTR',                   icon: Target,        color: '#0088FF', group: 'airspace', filter: p => p.type === T.CTR },
+  { id: 'tma',        label: 'TMA',                   icon: Navigation,    color: '#00CCFF', group: 'airspace', filter: p => p.type === T.TMA },
+  { id: 'special',    label: 'Uso Especial',          icon: Flag,          color: '#C0392B', group: 'airspace', filter: p => p.type === T.SPECIAL },
+  { id: 'military',   label: 'Área Militar',          icon: Shield,        color: '#808000', group: 'airspace', filter: p => p.activity === ACT.MILITARY },
+  { id: 'obstacles',  label: 'Obstáculos',            icon: AlertTriangle, color: '#E74C3C', group: 'airspace' },
+  { id: 'hanggliding',label: 'Parapente y ala delta', icon: Wind,          color: '#E67E22', group: 'airspace' },
+  { id: 'navaids',    label: 'Radioayudas',           icon: RadioTower,    color: '#3498DB', group: 'airspace' },
+  { id: 'parachuting',label: 'Paracaidismo',          icon: Crosshair,     color: '#FFD700', group: 'airspace', filter: p => p.activity === ACT.PARACHUTING },
+  { id: 'rc',         label: 'Aeromodelismo (RC)',    icon: DroneIcon,     color: '#00CED1', group: 'airspace', filter: p => p.activity === ACT.RC },
+  { id: 'classE',     label: 'Clase E',               icon: MapPin,        color: '#9B59B6', group: 'airspace', filter: p => p.icaoClass === C.E },
+  { id: 'classF',     label: 'Clase F',               icon: MapPin,        color: '#6C3483', group: 'airspace', filter: p => p.icaoClass === C.F },
+  { id: 'classG',     label: 'Clase G',               icon: MapPin,        color: '#27AE60', group: 'airspace', filter: p => p.icaoClass === C.G },
   // Last on purpose: only catches controlled airspace that no layer above matched
-  { id: 'classAD',    label: 'Clase A–D (otros)', icon: MapPin,    color: '#2E86C1', group: 'navigation',  filter: p => typeof p.icaoClass === 'string' && ['A', 'B', 'C', 'D'].includes(p.icaoClass) },
-  { id: 'range',      label: 'Alcance de tu dron', icon: Target,     color: '#22C55E', group: 'navigation' },
-  { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane, color: 'var(--color-system-green)', group: 'traffic' },
-  { id: 'airports',   label: 'Aeropuertos y METAR', icon: RadioTower, color: 'var(--color-system-blue)', group: 'airports' },
-  { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
-  { id: 'goes',       label: 'Nubes GOES‑19',    icon: Cloud,      color: '#38BDF8', group: 'base' },
-  { id: 'rain',       label: 'Radar de lluvia',  icon: CloudRain,  color: '#3B82F6', group: 'base' },
-  { id: 'cloudsIr',   label: 'Nubes infrarrojas', icon: Cloud,     color: '#9333EA', group: 'base' },
-  { id: 'cloudsVis',  label: 'Nubes visibles',   icon: Sun,        color: '#FBBF24', group: 'base' },
-  { id: 'openaipChart', label: 'Carta aeronáutica', icon: MapIcon,   color: '#0EA5E9', group: 'base' },
+  { id: 'classAD',    label: 'Clase A–D (otros)',     icon: MapPin,        color: '#2E86C1', group: 'airspace', filter: p => typeof p.icaoClass === 'string' && ['A', 'B', 'C', 'D'].includes(p.icaoClass) },
+  // Tráfico y aeropuertos
+  { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane,         color: 'var(--color-system-green)', group: 'traffic' },
+  { id: 'airports',   label: 'Aeropuertos y METAR',   icon: RadioTower,    color: 'var(--color-system-blue)',  group: 'traffic' },
+  // Mapa base y clima
+  { id: 'satellite',  label: 'Satélite Visual',       icon: Eye,           color: '#94A3B8', group: 'base' },
+  { id: 'goes',       label: 'Nubes GOES‑19',         icon: Cloud,         color: '#38BDF8', group: 'base' },
+  { id: 'cloudsIr',   label: 'Nubes infrarrojas',     icon: Cloud,         color: '#9333EA', group: 'base' },
+  { id: 'cloudsVis',  label: 'Nubes visibles',        icon: Sun,           color: '#FBBF24', group: 'base' },
+  { id: 'rain',       label: 'Radar de lluvia',       icon: CloudRain,     color: '#3B82F6', group: 'base' },
+  { id: 'openaipChart', label: 'Carta aeronáutica',   icon: MapIcon,       color: '#0EA5E9', group: 'base' },
 ];
 
 // Map layers fed by /api/openaip-points (OpenAIP live, by country).
@@ -139,18 +141,18 @@ const POINT_ICON: Record<PointKind, string> = {
 const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
-  military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
-  znvd: true, ad6: true, ad9: false, hel: true, dep: false, hnCtl: true, hnAd: true, hnHel: true,
+  military: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
+  znvd: true, adNoFly: true, aerodromes: true, heliports: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
 };
 
-const GROUP_META: Record<string, { label: string; icon: LucideIcon; accent: string }> = {
-  navigation:  { label: 'NAVEGACIÓN',    icon: MapIcon,      accent: 'var(--color-system-red)' },
-  traffic:     { label: 'TRÁFICO VIVO',  icon: Plane,        accent: 'var(--color-system-green)' },
-  airports:    { label: 'AERÓDROMOS',    icon: RadioTower,   accent: 'var(--color-system-blue)' },
-  base:        { label: 'MAPA BASE',     icon: Layers,       accent: '#94A3B8' },
+const GROUP_META: Record<string, { label: string; icon: LayerIcon; accent: string }> = {
+  drones:   { label: 'ZONAS DRON',            icon: DroneIcon,  accent: 'var(--color-system-orange)' },
+  airspace: { label: 'ESPACIO AÉREO',         icon: MapIcon,    accent: 'var(--color-system-red)' },
+  traffic:  { label: 'TRÁFICO Y AEROPUERTOS', icon: RadioTower, accent: 'var(--color-system-green)' },
+  base:     { label: 'MAPA Y CLIMA',          icon: Layers,     accent: '#94A3B8' },
 };
 
 function MapEventsHandler({ onMoveEnd, onDoubleClick }: {
@@ -255,8 +257,6 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showControls]);
   const [aircrafts, setAircrafts] = useState<AircraftPosition[]>([]);
-  // 'unavailable' = every ADS-B source failed, which is not the same as an empty sky
-  const [adsbStatus, setAdsbStatus] = useState<'loading' | 'ok' | 'unavailable'>('loading');
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
   const [notams, setNotams] = useState<Array<{ icaoId: string; id?: string; content?: string }>>([]);
@@ -269,11 +269,13 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const [acMissing, setAcMissing] = useState<'zoom' | 'unavailable' | null>(null);
   // OpenAIP points per layer; `v` changes with each answer so <GeoJSON> redraws.
   const [points, setPoints] = useState<Partial<Record<PointKind, PointsResponse & { v: number }>>>({});
-  // GOES-19 GeoColor satellite layer (cloud cover, both hemispheres)
+  // RealEarth satellite layers (both hemispheres: GeoColor, Global IR, Global Visible)
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
-  // Colombia local airport info (from co_airports.geojson)
-  const [coAirports, setCoAirports] = useState<Record<string, AirportProps>>({});
-  const lastAeroFetch = React.useRef<{lat: number, lon: number}>({ lat: -999, lon: -999 });
+  const [irTile, setIrTile] = useState<{ url: string; iso: string | null } | null>(null);
+  const [visTile, setVisTile] = useState<{ url: string; iso: string | null } | null>(null);
+  // Local airport directory (Colombia + Honduras controlled airports) for fallback markers & popup info
+  const [localAirports, setLocalAirports] = useState<Record<string, AirportProps>>({});
+  const lastAeroFetch = React.useRef<{ lat: number; lon: number; zoom: number }>({ lat: -999, lon: -999, zoom: -1 });
   
   const [mapState, setMapState] = useState({
     lat: initialLat, lon: initialLon, zoom: 9,
@@ -281,37 +283,46 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   });
 
   useEffect(() => {
-    // Load Colombia local airport info for enriched popups
-    fetch('/data/co_airports.geojson')
-      .then(r => r.json())
-      .then((d: { features: Array<{ properties: AirportProps & { icaoCode?: string }, geometry?: { coordinates?: number[] } }> }) => {
-        const map: Record<string, AirportProps> = {};
-        d.features.forEach(f => {
+    // Load local airports (Colombia + Honduras controlled airports) for markers & enriched popups
+    Promise.all([
+      fetch('/data/co_airports.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/data/aip/hn-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([co, hn]) => {
+      const map: Record<string, AirportProps> = {};
+      if (co?.features) {
+        (co.features as Array<{ properties: AirportProps & { icaoCode?: string }; geometry?: { coordinates?: number[] } }>).forEach(f => {
           const icao = f.properties.icaoCode;
           if (icao && f.geometry?.coordinates) {
-            map[icao.toUpperCase()] = { 
-              ...f.properties, 
-              lat: f.geometry.coordinates[1], 
-              lon: f.geometry.coordinates[0] 
-            };
+            map[icao.toUpperCase()] = { ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
           }
         });
-        setCoAirports(map);
-      })
-      .catch(() => {});
+      }
+      if (hn?.features) {
+        (hn.features as Array<{ properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } }>).forEach(f => {
+          if (f.properties.type !== 130) return; // controlled international airports
+          const icao = f.properties.aip?.id;
+          const ring = f.geometry?.coordinates?.[0];
+          if (!icao || !ring?.length) return;
+          const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+          const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+          map[icao.toUpperCase()] = { icaoCode: icao.toUpperCase(), name: f.properties.name, lat, lon };
+        });
+      }
+      setLocalAirports(map);
+    });
   }, []);
 
   const handleMapMove = useCallback((lat: number, lon: number, zoom: number, bbox: string) => {
     setMapState({ lat, lon, zoom, bbox });
   }, []);
 
-  // Fetch the latest GOES-19 frame (and refresh it) only while the layer is on
+  // Fetch latest satellite cloud frames (RealEarth Full Disk / Global: covers N & S hemispheres)
   useEffect(() => {
     if (!layers.goes) return;
     let alive = true;
     const load = async () => {
       try {
-        const r = await fetch('/api/satellite');
+        const r = await fetch('/api/satellite?product=geocolor');
         const d = await r.json() as { urlTemplate: string; iso: string | null };
         if (alive && d.urlTemplate) setGoesTile({ url: d.urlTemplate, iso: d.iso });
       } catch { /* keep previous frame on error */ }
@@ -320,6 +331,36 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const interval = setInterval(load, 5 * 60 * 1000);
     return () => { alive = false; clearInterval(interval); };
   }, [layers.goes]);
+
+  useEffect(() => {
+    if (!layers.cloudsIr) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/satellite?product=ir');
+        const d = await r.json() as { urlTemplate: string; iso: string | null };
+        if (alive && d.urlTemplate) setIrTile({ url: d.urlTemplate, iso: d.iso });
+      } catch { /* keep previous frame on error */ }
+    };
+    load();
+    const interval = setInterval(load, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(interval); };
+  }, [layers.cloudsIr]);
+
+  useEffect(() => {
+    if (!layers.cloudsVis) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/satellite?product=vis');
+        const d = await r.json() as { urlTemplate: string; iso: string | null };
+        if (alive && d.urlTemplate) setVisTile({ url: d.urlTemplate, iso: d.iso });
+      } catch { /* keep previous frame on error */ }
+    };
+    load();
+    const interval = setInterval(load, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(interval); };
+  }, [layers.cloudsVis]);
 
   // Rain radar (RainViewer): fetch the newest frame only while the layer is on.
   // No invented fallback frame: if the service fails, the layer stays empty
@@ -347,17 +388,14 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const fetchAdsb = async () => {
       try {
         const res = await fetch(`/api/adsb?bbox=${mapState.bbox}`);
-        const data = await res.json() as { aircraft?: AircraftPosition[]; source?: string; stale?: boolean };
+        const data = await res.json() as { aircraft?: AircraftPosition[]; source?: string };
         if (!res.ok || data.source === 'none') {
-          setAdsbStatus('unavailable');
           setAircrafts([]);
           return;
         }
         setAircrafts(data.aircraft ?? []);
-        setAdsbStatus('ok');
       } catch (err) {
         console.error("ADS-B Fetch Error:", err);
-        setAdsbStatus('unavailable');
       }
     };
     fetchAdsb();
@@ -366,24 +404,28 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   }, [layers.adsb, mapState.bbox]);
 
   useEffect(() => {
-    // Prevent refetching (which unmounts popups) on micro-movements like Leaflet popup auto-pan
-    if (Math.abs(mapState.lat - lastAeroFetch.current.lat) < 0.5 && 
-        Math.abs(mapState.lon - lastAeroFetch.current.lon) < 0.5) {
+    if (!layers.airports) return;
+    // Skip refetch on micro-movements (like popup auto-pan), but do refetch when panning or zooming out.
+    if (
+      Math.abs(mapState.lat - lastAeroFetch.current.lat) < 0.4 &&
+      Math.abs(mapState.lon - lastAeroFetch.current.lon) < 0.4 &&
+      Math.abs(mapState.zoom - lastAeroFetch.current.zoom) < 2
+    ) {
       return;
     }
-    lastAeroFetch.current = { lat: mapState.lat, lon: mapState.lon };
-
-    // Re-fetch aeronautical data when map center changes significantly
-    // Use bbox to get airports for the entire visible screen
+    let cancelled = false;
     fetch(`/api/aero?bbox=${mapState.bbox}`)
-      .then(r => r.json())
-      .then(d => { 
-        if (d.metar) setMetars(d.metar); 
-        if (d.taf) setTafs(d.taf);
-        if (d.notams) setNotams(d.notams);
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then(d => {
+        if (cancelled) return;
+        lastAeroFetch.current = { lat: mapState.lat, lon: mapState.lon, zoom: mapState.zoom };
+        if (Array.isArray(d.metar)) setMetars(d.metar);
+        if (Array.isArray(d.taf)) setTafs(d.taf);
+        if (Array.isArray(d.notams)) setNotams(d.notams);
       })
       .catch(() => {});
-  }, [mapState.lat, mapState.lon, mapState.bbox]);
+    return () => { cancelled = true; };
+  }, [layers.airports, mapState.lat, mapState.lon, mapState.zoom, mapState.bbox]);
 
   useEffect(() => {
     const parts = mapState.bbox.split(',');
@@ -467,38 +509,63 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
 
   return (
     <div className="w-full h-full relative z-0">
-      <div className="absolute right-4 top-4 z-[1000] flex flex-col items-end" ref={menuRef}>
-        <button 
+      <div
+        className="absolute right-3 z-[1100] flex flex-col items-end"
+        style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
+        ref={menuRef}
+      >
+        <button
           onClick={() => setShowControls(!showControls)}
-          className="w-10 h-10 rounded-xl flex items-center justify-center shadow-lg border theme-transition"
-          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)', color: 'var(--z-text)' }}
+          aria-label="Capas del mapa"
+          className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg border theme-transition"
+          style={{
+            background: showControls ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
+            borderColor: 'var(--z-border)',
+            color: showControls ? '#ffffff' : 'var(--z-text)',
+            backdropFilter: 'var(--z-glass-blur)',
+          }}
         >
           <Layers className="w-5 h-5" />
         </button>
 
         {showControls && (
-          <div className="mt-2 p-3 rounded-2xl shadow-xl border backdrop-blur-md animate-in slide-in-from-right w-48"
+          <div className="mt-2 rounded-2xl shadow-xl border backdrop-blur-md animate-in slide-in-from-right w-60 max-h-[calc(100dvh-10rem)] flex flex-col overflow-hidden"
             style={{ background: 'var(--z-nav-bg)', borderColor: 'var(--z-border)' }}>
             {openGroup ? (
-              <div className="flex flex-col">
-                <div className="flex items-center justify-between px-3 py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
+              <>
+                <div className="shrink-0 flex items-center justify-between px-3 py-2.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
                   <span className="text-[10px] font-black tracking-tight flex items-center gap-1.5" style={{ color: GROUP_META[openGroup].accent }}>
-                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3 h-3' })} {GROUP_META[openGroup].label}
+                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {GROUP_META[openGroup].label}
                   </span>
-                  <button onClick={() => setOpenGroup(null)} className="hover:opacity-100 transition-opacity"><X className="w-3 h-3"/></button>
-                </div>
-                {LAYER_DEFS.filter(l => l.group === openGroup).map(l => (
-                   <LayerButton key={l.id} label={l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({...p, [l.id]: !p[l.id]}))} color={l.color} />
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1">
-                {Object.keys(GROUP_META).map(group => (
-                  <button key={group} onClick={() => setOpenGroup(group)} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 transition-colors">
-                    {React.createElement(GROUP_META[group].icon, { className: 'w-4 h-4', style: { color: GROUP_META[group].accent } })}
-                    <span className="text-[10px] font-bold text-[var(--z-muted)]">{GROUP_META[group].label}</span>
+                  <button onClick={() => setOpenGroup(null)} aria-label="Volver a grupos" className="p-1 -m-1 hover:opacity-100 transition-opacity">
+                    <X className="w-3.5 h-3.5" style={{ color: 'var(--z-text)' }} />
                   </button>
-                ))}
+                </div>
+                <div className="flex-1 overflow-y-auto overscroll-contain p-2 flex flex-col gap-0.5">
+                  {LAYER_DEFS.filter(l => l.group === openGroup).map(l => (
+                    <LayerButton key={l.id} label={l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({ ...p, [l.id]: !p[l.id] }))} color={l.color} />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="p-2 flex flex-col gap-1 overflow-y-auto overscroll-contain">
+                {Object.keys(GROUP_META).map(group => {
+                  const groupLayers = LAYER_DEFS.filter(l => l.group === group);
+                  const activeCount = groupLayers.filter(l => layers[l.id]).length;
+                  return (
+                    <button key={group} onClick={() => setOpenGroup(group)} className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors text-left">
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {React.createElement(GROUP_META[group].icon, { className: 'w-4 h-4 shrink-0', style: { color: GROUP_META[group].accent } })}
+                        <span className="text-[11px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{GROUP_META[group].label}</span>
+                      </span>
+                      {activeCount > 0 && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--z-card)', color: 'var(--z-muted)' }}>
+                          {activeCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -536,18 +603,25 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           />
         )}
 
-        {/* GOES-East infrared and visible cloud imagery (Iowa Environmental Mesonet),
-            the same layers the old Radar tab offered */}
-        {layers.cloudsIr && (
+        {/* Global infrared and visible cloud layers (both hemispheres via RealEarth) */}
+        {layers.cloudsIr && irTile && (
           <TileLayer
-            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch13/{z}/{x}/{y}.png"
-            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
+            key={irTile.url}
+            url={irTile.url}
+            opacity={0.65}
+            zIndex={3}
+            maxNativeZoom={7}
+            maxZoom={18}
           />
         )}
-        {layers.cloudsVis && (
+        {layers.cloudsVis && visTile && (
           <TileLayer
-            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch02/{z}/{x}/{y}.png"
-            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
+            key={visTile.url}
+            url={visTile.url}
+            opacity={0.65}
+            zIndex={3}
+            maxNativeZoom={7}
+            maxZoom={18}
           />
         )}
 
@@ -619,33 +693,33 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             {metars
               .filter((v, i, a) => a.findIndex(t => t.icaoId === v.icaoId) === i)
               .map((m) => (
-                <SmartAirportMarker 
-                  key={m.icaoId} 
-                  metar={m} 
+                <SmartAirportMarker
+                  key={m.icaoId}
+                  metar={m}
                   taf={tafs.find(t => t.icaoId === m.icaoId)}
                   notams={notams.filter(n => n.icaoId === m.icaoId)}
-                  airportInfo={coAirports[m.icaoId.toUpperCase()]}
+                  airportInfo={localAirports[m.icaoId.toUpperCase()]}
                 />
               ))}
-            {/* Render local Colombia airports that don't have METAR data */}
-            {Object.values(coAirports)
-              .filter((ap): ap is AirportProps & { icaoCode: string } => !!ap.icaoCode && !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()))
-              .map(ap => (
-                <SmartAirportMarker 
-                  key={ap.icaoCode}
-                  metar={{ icaoId: ap.icaoCode, name: ap.name ?? ap.icaoCode, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
-                  airportInfo={ap}
-                />
-              ))}
+            {/* Render local airports (Colombia + Honduras) in the visible area when zoomed in enough */}
+            {mapState.zoom >= 8 && (() => {
+              const [s, w, n, e] = mapState.bbox.split(',').map(Number);
+              const pad = 0.5;
+              return Object.values(localAirports)
+                .filter((ap): ap is AirportProps & { icaoCode: string } =>
+                  !!ap.icaoCode &&
+                  !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()) &&
+                  ap.lat >= s - pad && ap.lat <= n + pad && ap.lon >= w - pad && ap.lon <= e + pad
+                )
+                .map(ap => (
+                  <SmartAirportMarker
+                    key={ap.icaoCode}
+                    metar={{ icaoId: ap.icaoCode, name: ap.name ?? ap.icaoCode, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
+                    airportInfo={ap}
+                  />
+                ));
+            })()}
           </>
-        )}
-
-        {layers.adsb && adsbStatus !== 'loading' && aircrafts.length === 0 && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[1000] bg-[var(--z-card)] backdrop-blur-md px-4 py-2 rounded-xl border border-[var(--z-border)]">
-            <span className="text-[10px] font-medium text-[var(--color-system-orange)]">
-              {adsbStatus === 'unavailable' ? 'TRÁFICO ADS-B NO DISPONIBLE AHORA · REINTENTANDO' : 'SIN TRÁFICO ADS-B EN ESTA ZONA'}
-            </span>
-          </div>
         )}
 
         {layers.adsb && aircrafts.map((ac) => (
@@ -734,17 +808,19 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       )}
 
       {layers.openaipChart && (
-        <div className="absolute bottom-40 left-4 z-[1000] px-2 py-1 rounded-lg border backdrop-blur-md"
-          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-          <a href="https://www.openaip.net" target="_blank" rel="noopener noreferrer"
-            className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            Carta © openAIP
-          </a>
-        </div>
+        <a
+          href="https://www.openaip.net"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-[74px] right-3 z-[900] text-[9px] font-medium opacity-70 hover:opacity-100"
+          style={{ color: 'var(--z-text)', textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
+        >
+          © openAIP
+        </a>
       )}
 
       {showZones && (
-        <div className="absolute top-4 left-4 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute top-16 left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <ShieldAlert className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -776,8 +852,6 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         </div>
       )}
 
-      <ForecastBar8Day lat={mapState.lat} lon={mapState.lon} />
-
       {/* Crosshair Overlay */}
       <div className="absolute inset-0 pointer-events-none z-[400] flex items-center justify-center opacity-5">
         <div className="w-96 h-96 border border-white rounded-full"></div>
@@ -789,14 +863,14 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
 }
 
 function LayerButton({ label, icon: Icon, active, onClick, color }: {
-  label: string, icon: LucideIcon, active: boolean, onClick: () => void, color?: string
+  label: string, icon: LayerIcon, active: boolean, onClick: () => void, color?: string
 }) {
   return (
-    <button onClick={onClick} className={`flex items-center gap-3 w-full px-2 py-1.5 rounded-xl transition-all duration-200 border ${active ? 'border-[var(--z-border)]' : 'border-transparent'}`}
+    <button onClick={onClick} className={`flex items-center gap-2.5 w-full px-2.5 py-2 rounded-xl transition-all duration-200 border ${active ? 'border-[var(--z-border)]' : 'border-transparent'}`}
       style={{ background: active ? 'var(--z-surface)' : 'transparent' }}>
-      <Icon className={`w-4 h-4 transition-all ${active ? '' : 'filter grayscale  shadow-none'}`} 
+      <Icon className={`w-4 h-4 shrink-0 transition-all ${active ? '' : 'filter grayscale shadow-none'}`}
         style={{ color: active ? (color || 'var(--z-cyan)') : 'var(--z-text)', filter: active ? `drop-shadow(0 0 4px ${color || 'var(--z-cyan)'}80)` : 'none' }} />
-      <span className="text-[10px] font-bold tracking-tight" style={{ color: 'var(--z-text)', opacity: active ? 1 : 0.4 }}>{label}</span>
+      <span className="text-[11px] font-semibold tracking-tight text-left leading-tight" style={{ color: 'var(--z-text)', opacity: active ? 1 : 0.45 }}>{label}</span>
     </button>
   );
 }

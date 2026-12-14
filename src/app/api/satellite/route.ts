@@ -1,13 +1,16 @@
-// GOES-East (GOES-19) GeoColor satellite layer.
-// Source: RealEarth (SSEC / Univ. Wisconsin–Madison) — keyless Web-Mercator
-// XYZ tiles, Full Disk, so it covers BOTH hemispheres (fixes the old
-// IEM "north-only" gap). We only proxy the *latest timestamp* here; the
-// browser fetches the tiles straight from RealEarth's CDN (CORS: *).
-import { NextResponse } from "next/server";
+// Satellite cloud layers via RealEarth (SSEC / Univ. Wisconsin–Madison).
+// Keyless Web-Mercator XYZ tiles covering BOTH Northern and Southern hemispheres:
+//   - geocolor: GOES-19 Full Disk GeoColor (Americas N & S)
+//   - ir:       Global Infrared (worldwide N & S)
+//   - vis:      Global Visible with transparent night (worldwide N & S)
+import { NextRequest, NextResponse } from "next/server";
 
-const PRODUCT = "G19-ABI-FD-geo-color";
+const PRODUCTS: Record<string, { id: string; attribution: string }> = {
+  geocolor: { id: "G19-ABI-FD-geo-color", attribution: "GOES-19 GeoColor · NOAA/NESDIS · SSEC RealEarth" },
+  ir:       { id: "globalir",             attribution: "Global IR · SSEC RealEarth" },
+  vis:      { id: "globalvis-tsp",        attribution: "Global Visible · SSEC RealEarth" },
+};
 const TILE_HOST = "https://realearth.ssec.wisc.edu/api/image";
-const ATTRIBUTION = "GOES-19 GeoColor · NOAA/NESDIS · SSEC RealEarth";
 
 // "20260616.142022" -> ISO "2026-06-16T14:20:22Z"
 function toIso(stamp: string): string | null {
@@ -17,7 +20,11 @@ function toIso(stamp: string): string | null {
   return `${y}-${mo}-${d}T${h}:${mi}:${s}Z`;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const key = req.nextUrl.searchParams.get("product") ?? "geocolor";
+  const spec = PRODUCTS[key] ?? PRODUCTS.geocolor;
+  const PRODUCT = spec.id;
+
   try {
     const res = await fetch(
       `https://realearth.ssec.wisc.edu/api/times?products=${PRODUCT}`,
@@ -31,9 +38,6 @@ export async function GET() {
       if (Array.isArray(frames) && frames.length) time = frames[frames.length - 1];
     }
 
-    // Leaflet TileLayer template. When `time` is known we pin the exact frame
-    // (cache-friendly + lets us show the capture time); otherwise RealEarth
-    // serves whatever is latest.
     const products = time ? `${PRODUCT}.${time}` : PRODUCT;
     const urlTemplate = `${TILE_HOST}?products=${products}&x={x}&y={y}&z={z}`;
 
@@ -42,17 +46,16 @@ export async function GET() {
       time,
       iso: time ? toIso(time) : null,
       urlTemplate,
-      attribution: ATTRIBUTION,
+      attribution: spec.attribution,
     });
   } catch (err) {
-    console.error("Satellite (GOES) API error:", err);
-    // Fallback: still usable, just unpinned/latest.
+    console.error("Satellite API error:", err);
     return NextResponse.json({
       product: PRODUCT,
       time: null,
       iso: null,
       urlTemplate: `${TILE_HOST}?products=${PRODUCT}&x={x}&y={y}&z={z}`,
-      attribution: ATTRIBUTION,
+      attribution: spec.attribution,
     });
   }
 }
