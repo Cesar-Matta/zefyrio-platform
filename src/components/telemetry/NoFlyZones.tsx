@@ -1,11 +1,14 @@
 "use client";
 // NoFlyZones — Restricted airspace dashboard for drone operations
-// Pulls live airspaces (OpenAIP) via /api/notams and groups them by severity for the pilot.
+// Pulls nearby airspaces via /api/notams (OpenAIP, or the country's official
+// AIP when OpenAIP is down) and groups them by severity for the pilot.
 
 import { useState, useEffect } from 'react';
 import { ShieldAlert, AlertOctagon, Ban, Lock, ChevronDown } from 'lucide-react';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
 import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM } from '@/lib/airspace';
+import { notamsUrl } from '@/lib/countryCode';
+import { aipLabel, formatAirac, type AipBackupInfo } from '@/lib/airac';
 
 interface AirspaceItem {
   properties: {
@@ -14,6 +17,7 @@ interface AirspaceItem {
     typeLabel: string;
     distanceNm: number | null;
     notamEvent: {
+      type?: string;
       text: string;
       effectiveStart: string;
       effectiveEnd: string;
@@ -38,6 +42,8 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   // False when the server could not confirm the airspace for this spot
   // (OpenAIP failed and no local data covers it).
   const [verified, setVerified] = useState(true);
+  // Official AIP the server used as backup, if any.
+  const [backup, setBackup] = useState<AipBackupInfo | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<AirspaceItem | null>(null);
 
@@ -60,10 +66,12 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
     // Anything beyond 15 nm is informational noise for a drone pilot.
     const DRONE_RADIUS_NM = DRONE_AIRSPACE_RADIUS_NM;
 
-    fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_RADIUS_NM}`, { signal: ctrl.signal })
+    notamsUrl(lat, lon, DRONE_RADIUS_NM)
+      .then(url => fetch(url, { signal: ctrl.signal }))
       .then(r => r.json())
-      .then((data: { items?: AirspaceItem[]; verified?: boolean }) => {
+      .then((data: { items?: AirspaceItem[]; verified?: boolean; backup?: AipBackupInfo | null }) => {
         setVerified(data.verified !== false);
+        setBackup(data.backup ?? null);
         const rawItems: AirspaceItem[] = data.items ?? [];
         // Defensive client-side filter: API sometimes returns farther zones.
         const items = rawItems.filter(z => {
@@ -87,13 +95,20 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   }, [lat, lon]);
 
 
+  // Where the data came from, when it is the official AIP backup.
+  const sourceLine = backup && (
+    <p className="text-[9px] mt-1" style={{ color: 'var(--z-muted)' }}>
+      Fuente: {aipLabel(backup)} ({backup.authority}). Solo cubre zonas de {backup.countryName}.
+    </p>
+  );
+
   // ─── Loading ────────────────────────────────────────────────────────────────
   if (loading) return (
     <div className="rounded-3xl p-4 border animate-pulse" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
       <div className="flex items-center gap-2 mb-3">
         <ShieldAlert className="w-4 h-4 text-[var(--color-system-blue)] animate-pulse" />
         <span className="text-[10px] font-bold tracking-tight" style={{ color: 'var(--z-muted)' }}>
-          Escaneando espacio aéreo (OpenAIP)…
+          Revisando zonas restringidas cercanas…
         </span>
       </div>
       <div className="h-10 rounded-lg" style={{ background: 'var(--z-surface)' }} />
@@ -140,6 +155,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
           <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>
             Sin restricciones activas en 15 nm para drones
           </p>
+          {sourceLine}
         </div>
       </div>
     </div>
@@ -216,7 +232,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
                     <>
                       <span className="text-[8px]" style={{ color: 'var(--z-text)' }}>•</span>
                       <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
-                        {dist} nm
+                        {dist === 0 ? 'Estás dentro' : `${dist} nm`}
                       </span>
                     </>
                   )}
@@ -232,6 +248,8 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
           </div>
         );
       })}
+
+      {sourceLine && <div className="px-1">{sourceLine}</div>}
 
       {/* Show more toggle */}
       {zones.length > visible.length && (
@@ -265,9 +283,13 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
             accent={ACCENT[sev.tone] || ACCENT.amber}
             badge={sev.label}
             title={selected.properties.notamNumber}
-            subtitle={`${selected.properties.typeLabel}${selected.properties.distanceNm != null ? `  ·  ${selected.properties.distanceNm} nm` : ''}`}
+            subtitle={`${selected.properties.typeLabel}${selected.properties.distanceNm != null ? `  ·  ${selected.properties.distanceNm === 0 ? 'estás dentro' : `${selected.properties.distanceNm} nm`}` : ''}`}
             body={ev?.text || 'Sin descripción disponible.'}
-            fields={[
+            fields={ev?.type === 'AIP' ? [
+              { label: 'País', value: ev?.location, mono: true },
+              { label: 'Distancia', value: selected.properties.distanceNm != null ? (selected.properties.distanceNm === 0 ? 'Dentro de la zona' : `${selected.properties.distanceNm} nm`) : null, mono: true },
+              { label: 'Edición AIRAC', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
+            ] : [
               { label: 'Ubicación', value: ev?.location, mono: true },
               { label: 'Distancia', value: selected.properties.distanceNm != null ? `${selected.properties.distanceNm} nm` : null, mono: true },
               { label: 'Vigente desde', value: fmtDate(ev?.effectiveStart), mono: true },

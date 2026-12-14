@@ -16,6 +16,7 @@ import { formatKpBlock } from '@/lib/kpFormat';
 import Sheet from '@/components/ui/Sheet';
 import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
 import { useNearbyMetar, useAirspaceSummary, type MetarStation } from './useNearby';
+import { aipLabel } from '@/lib/airac';
 import StatusFactorsModal from '@/components/telemetry/StatusFactorsModal';
 import TacticalTopBar from '@/components/telemetry/TacticalTopBar';
 import VerticalWindProfile from '@/components/telemetry/VerticalWindProfile';
@@ -83,11 +84,14 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   if (lat === null) { airValue = '—'; airDetail = 'Falta tu ubicación'; }
   else if (airspace.error) { airValue = 'Sin verificar'; airDetail = 'No respondió el servicio'; airTone = 'warn'; }
   else if (as) {
+    // When OpenAIP is down the server answers from the country's official
+    // AIP; say so, with the edition date, so the pilot knows what "Libre" rests on.
+    const src = as.backup ? ` · ${aipLabel(as.backup)}` : '';
     if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
-    else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = 'Sin zonas a 15 NM'; airTone = 'good'; }
+    else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = `Sin zonas a 15 NM${src}`; airTone = 'good'; }
     else {
       airValue = as.worst.label;
-      airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm.toFixed(1)} NM` : ''}`;
+      airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm.toFixed(1)} NM` : ''}${src}`;
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
   }

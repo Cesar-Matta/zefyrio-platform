@@ -1,4 +1,5 @@
 "use client";
+import { formatAirac } from '@/lib/airac';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -29,6 +30,9 @@ interface AirspaceFeature {
     activity?: number | string;
     upperLimit?: { value?: number; unit?: number; referenceDatum?: number };
     lowerLimit?: { value?: number; unit?: number; referenceDatum?: number };
+    country?: string;
+    /** Zones from an official AIP: limits as published, authority and AIRAC date. */
+    aip?: { upper: string; lower: string; authority: string; airac: string };
   };
 }
 
@@ -506,8 +510,11 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
                   <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || typeDef.label}</div>
                   <div className="opacity-70">{f.properties.typeLabel || typeDef.label}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · CLASE ${f.properties.icaoClass}` : ''}</div>
-                  <div className="mt-1">LÍMITE SUPERIOR: {formatLimit(f.properties.upperLimit)}</div>
-                  <div className="">LÍMITE INFERIOR: {formatLimit(f.properties.lowerLimit)}</div>
+                  <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
+                  <div className="">LÍMITE INFERIOR: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
+                  {f.properties.aip && (
+                    <div className="mt-1 opacity-70">Fuente: AIP oficial ({f.properties.aip.authority}) · AIRAC {formatAirac(f.properties.aip.airac)}</div>
+                  )}
                 </div>
               </Tooltip>
             </GeoJSON>

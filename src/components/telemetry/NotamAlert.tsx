@@ -6,6 +6,8 @@ import { useState, useEffect } from 'react';
 import { AlertTriangle, Clock, ChevronRight, Info } from 'lucide-react';
 import type { NotamItem } from '@/lib/types/api';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
+import { notamsUrl } from '@/lib/countryCode';
+import { formatAirac } from '@/lib/airac';
 
 export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
   const [notams, setNotams] = useState<NotamItem[]>([]);
@@ -22,7 +24,7 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
     const DRONE_RADIUS_NM = 15;
     const fetchNotams = async () => {
       try {
-        const res = await fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_RADIUS_NM}`);
+        const res = await fetch(await notamsUrl(lat, lon, DRONE_RADIUS_NM));
         const data = await res.json();
         if (data.items) {
           const nearby = (data.items as NotamItem[]).filter(n => {
@@ -83,7 +85,9 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
                 </span>
                 <div className="flex items-center gap-1 text-[9px] text-[var(--z-muted)]">
                   <Clock className="w-3 h-3" />
-                  <span>EFECTIVO: {notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString() : '—'}</span>
+                  <span>{notam.properties.notamEvent?.type === 'AIP'
+                    ? `AIRAC: ${formatAirac(notam.properties.notamEvent.effectiveStart)}`
+                    : `EFECTIVO: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString() : '—'}`}</span>
                 </div>
               </div>
               
@@ -105,11 +109,14 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
             onClose={() => setSelected(null)}
             icon={Info}
             accent="var(--color-system-orange)"
-            badge="NOTAM"
+            badge={ev?.type === 'AIP' ? 'AIP OFICIAL' : 'NOTAM'}
             title={selected.properties.notamNumber}
             subtitle={ev?.location || undefined}
             body={ev?.text || 'Sin descripción disponible.'}
-            fields={[
+            fields={ev?.type === 'AIP' ? [
+              { label: 'País', value: ev?.location, mono: true },
+              { label: 'Edición AIRAC', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
+            ] : [
               { label: 'Ubicación', value: ev?.location, mono: true },
               { label: 'Vigente desde', value: fmtDate(ev?.effectiveStart), mono: true },
               { label: 'Vigente hasta', value: fmtDate(ev?.effectiveEnd), mono: true },
