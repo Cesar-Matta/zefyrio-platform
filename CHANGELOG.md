@@ -31,6 +31,19 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 - Hora de salida y puesta del sol calculada cuando la fuente no la da.
 - Lluvia reportada en el METAR pasa a NO-GO.
 - La bitácora dice con claridad si un vuelo quedó guardado en la nube o solo en el teléfono, y reintenta los pendientes.
+- **Tanda 3, alertas:** el aviso diario usa las mismas reglas que la app (lluvia, ráfagas, viento a 400 ft, Kp, visibilidad). Si no hay datos de un lugar, no se envía aviso. Sale a las 6 a. m. de Honduras y exige la clave secreta del servidor.
+- **Tanda 3, activar alertas:** pide la ubicación antes de activarse y avisa si algo falla, en vez de quedar a medias.
+- **Tanda 3, app instalable:** íconos nuevos para Android e iPhone, nombre "Zefyrio" y descripción en español. Se quitó "grado militar".
+- **Tanda 3:** los límites de vuelo (ráfagas, viento a 400 ft, Kp, visibilidad) están en un solo lugar del código.
+- **Sin barras de desplazamiento** en ninguna parte. Se sigue pudiendo deslizar con el dedo.
+- **Rediseño al estilo de la app Tiempo de Apple:**
+  - Menú de abajo con 4 pestañas del mismo ancho: Vuelo, Clima, Mapa y Bitácora. Ícono y texto ya no se montan.
+  - **Vuelo:** una sola pantalla con el estado de vuelo y seis tarjetas: viento en nudos, Kp, METAR más cercano, espacio aéreo, condiciones y luz del día.
+  - Cada tarjeta abre un panel desde abajo con todo el detalle. Se cierra deslizando hacia abajo, tocando fuera o con la X.
+  - **Clima:** selector entre Próximas horas, 8 días y Viento y Kp.
+  - **Mapa:** un solo mapa con capas, una capa nueva de radar de lluvia y un botón de viento animado. Ya no hay pestañas separadas de Radar y Viento.
+  - **Bitácora:** selector entre Vuelos y Estadísticas.
+  - La búsqueda de lugar pasa a una lupa arriba. Las alertas y el modo claro u oscuro están en el menú del avatar.
 
 ## Pendiente
 
@@ -41,11 +54,12 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 
 ### Por revisar
 
+- **Ver el rediseño en un teléfono real** antes de publicarlo. Desde aquí no se pudo abrir la app en un navegador.
+
 - **Aeródromos sin METAR:** no se pudo comprobar desde aquí con la fuente de aviationweather.gov.
 
 ### Propuestas para decidir
 
-- **Menú de abajo con 4 pestañas:** Vuelo, Clima, Mapa y Bitácora, con alertas y ajustes en el menú de arriba.
 - **Lista antes de volar:** batería, hélices, permiso y zona, guardada en la bitácora.
 - **Mejores horas de hoy:** una franja por hora en verde, amarillo o rojo.
 - **Lugares guardados:** sitios de vuelo frecuentes para abrirlos con un toque.
@@ -53,8 +67,7 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 
 ### Siguientes tandas
 
-- **Tanda 3:** alertas push (el horario del aviso automático no coincide con el código y falta revisar su protección), íconos y manifiesto de la app instalable, y textos como "grado militar".
-- **Tanda 4:** limpieza del código: errores del revisor de código, variables sin usar, archivo `middleware` que Next.js pide renombrar, la ruta `/api/geo` y la bitácora guardada en el teléfono sin separar por usuario.
+- **Tanda 4:** limpieza del código: errores del revisor de código, variables sin usar, archivo `middleware` que Next.js pide renombrar, la ruta `/api/geo` la bitácora guardada en el teléfono sin separar por usuario, y borrar las piezas que quedaron sin usar tras el rediseño.
 
 ### Más adelante
 
