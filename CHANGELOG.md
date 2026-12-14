@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Botón de «Contacto y soporte» y hoja de ruta comercial
+
+- **Contacto y soporte en el menú principal:** añadido acceso directo **«Contacto y soporte»** con correo oficial `support@nodyt.com`, botón de copiado rápido y accesos de correo para soporte de pilotos y consultas de empresas/flotas RPAS.
+- **Plan comercial y Perfil Empresa guardado:** creado `ROADMAP_COMERCIAL.md` en la raíz del proyecto con el plan de prueba gratuita Pro (15/30 días), versión gratis con anuncios discretos, escalera de precios LatAm, las 8 funciones del Perfil Empresa y publicación en App Store / Play Store.
+- **Auditoría (2 rondas limpias):** `tsc --noEmit`, `eslint src --quiet`, `next build` y verificación Playwright móvil (`390×844`) abriendo el modal de «Contacto y soporte» con `support@nodyt.com`.
+
 ### 14 de diciembre de 2026 · Publicado · Configuración completa de piloto (unidades, límites y GNSS) + barra superior despejada en viento animado
 
 - **Configuración completa en tu Perfil (`Configuración y límites`, pantalla completa):**
@@ -304,4 +310,5 @@ El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 
 ### Más adelante
 
+- **Plan comercial, prueba gratuita Pro, tiendas móviles y Perfil Empresa:** guardado completo en `ROADMAP_COMERCIAL.md` (registro obligatorio + prueba Pro 15/30 días, versión gratis con anuncios discretos, Piloto Pro, Perfil Empresa con flota/roles/órdenes/PDF marca blanca/baterías, y publicación en Play Store / App Store con Capacitor).
 - **Apps para el teléfono** (Android e iOS), cuando todo lo anterior esté corregido.

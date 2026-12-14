@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
-  FileBadge, Search, Wind, Menu,
+  FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
+import Sheet from '@/components/ui/Sheet';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
@@ -58,6 +59,8 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
   const nearbyZones = useStore((s) => s.nearbyZones);
   const { profile } = usePilotData();
   const [profileView, setProfileView] = useState<ProfileView | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
   const photoPath = profile?.photo_path ?? null;
 
@@ -250,12 +253,17 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
             <PushNotificationManager />
           </div>
 
-          {/* Theme + Sign out */}
+          {/* Theme + Support + Sign out */}
           <div className="py-1.5">
             <MenuItem
               icon={isDark ? Sun : Moon}
               label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
               onClick={toggleTheme}
+            />
+            <MenuItem
+              icon={Mail}
+              label="Contacto y soporte"
+              onClick={() => { setOpen(false); setSupportOpen(true); }}
             />
             <MenuItem icon={LogOut} label="Cerrar sesión" onClick={handleSignOut} danger />
           </div>
@@ -265,6 +273,59 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
       {profileView && (
         <ProfileSheet key={profileView} open onClose={() => setProfileView(null)} startView={profileView} />
       )}
+
+      <Sheet
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        title="Contacto y soporte"
+        subtitle="Atención a pilotos y empresas RPAS"
+      >
+        <div className="flex flex-col gap-3">
+          <div
+            className="rounded-[20px] p-4 flex flex-col gap-2"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+          >
+            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--z-text)' }}>
+              ¿Tienes dudas, sugerencias, encontraste algún detalle o quieres Zefyrio para tu empresa o flota de drones? Escríbenos directo a:
+            </p>
+            <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
+              <span className="text-[14px] font-semibold font-data truncate" style={{ color: 'var(--z-cyan)' }}>
+                support@nodyt.com
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText('support@nodyt.com').then(() => {
+                    setCopiedEmail(true);
+                    setTimeout(() => setCopiedEmail(false), 2000);
+                  }).catch(() => {});
+                }}
+                className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold shrink-0"
+                style={{ background: 'var(--z-card)', color: copiedEmail ? 'var(--color-system-green)' : 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                {copiedEmail ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedEmail ? 'Copiado' : 'Copiar'}
+              </button>
+            </div>
+          </div>
+
+          <a
+            href="mailto:support@nodyt.com?subject=Soporte%20Zefyrio"
+            className="w-full h-11 rounded-xl text-[14px] font-semibold text-white flex items-center justify-center gap-2 transition active:scale-[0.98]"
+            style={{ background: 'var(--z-cyan)' }}
+          >
+            <Mail className="w-4 h-4" /> Escribir a soporte
+          </a>
+
+          <a
+            href="mailto:support@nodyt.com?subject=Consulta%20Empresas%20y%20Flotas%20Zefyrio"
+            className="w-full h-11 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98]"
+            style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+          >
+            <Building2 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} /> Consulta para empresas / flotas
+          </a>
+        </div>
+      </Sheet>
     </div>
   );
 }
