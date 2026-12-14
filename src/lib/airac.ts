@@ -8,6 +8,8 @@ export interface AipBackupInfo {
   authority: string;     // p. ej. AHAC
   airac: string;         // AAAA-MM-DD, fecha efectiva de la edición
   url: string;           // página oficial de ENR 5.1
+  /** Texto propio cuando la fuente no es un AIP (p. ej. el visor UAS de la Aerocivil). */
+  label?: string;
 }
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -21,5 +23,6 @@ export function formatAirac(airac: string): string {
 
 /** "AIP Honduras · AIRAC 20 mar 2025" */
 export function aipLabel(b: AipBackupInfo): string {
+  if (b.label) return b.label;
   return `AIP ${b.countryName} · AIRAC ${formatAirac(b.airac)}`;
 }

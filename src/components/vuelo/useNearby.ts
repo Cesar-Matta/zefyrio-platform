@@ -120,7 +120,8 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
             });
           }
           const sev = AIRSPACE_SEVERITY[p.airspaceType ?? -1];
-          const pri = sev?.priority ?? 99;
+          // Worst kind first; among equals, the nearest (Bogotá has ~250 no-fly polygons).
+          const pri = (sev?.priority ?? 99) * 1000 + Math.min(999, (p.distanceNm ?? 99) * 10);
           if (pri < worstPri) {
             worstPri = pri;
             worst = {

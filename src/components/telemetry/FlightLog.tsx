@@ -23,6 +23,7 @@ import DroneManager from '@/components/profile/DroneManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { droneLabel } from '@/lib/api/pilot';
 import { hasRealTime, flightSeconds, formatHours } from '@/lib/flightTotals';
+import { printLog } from '@/lib/logPrint';
 import { OPERATION_TYPES, CREW_ROLES, labelOf, fromFt } from '@/lib/flightForm';
 
 // Saved wind is in km/h (what the sources give); the log shows knots.
@@ -73,6 +74,14 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('es', {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
+}
+
+const yesNo = (v: boolean | null | undefined) => (v == null ? '' : v ? 'sí' : 'no');
+/** "Dron y zonas revisados", or null for a flight saved before these checks existed. */
+function checksLabel(s: FlightSessionRow): string | null {
+  if (s.preflight_done == null && s.airspace_checked == null) return null;
+  const done = [s.preflight_done && 'dron', s.airspace_checked && 'zonas y avisos'].filter(Boolean);
+  return done.length ? `Revisado: ${done.join(' y ')}` : 'Sin revisión marcada';
 }
 
 const csvCell = (v: unknown) => {
@@ -164,17 +173,18 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   const exportLog = () => {
     const header = [
       'inicio', 'fin', 'duracion_min', 'lugar', 'lat', 'lon', 'dron', 'piloto', 'funcion', 'operacion',
-      'altura_max_ft', 'baterias', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
-      'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'espacio_aereo', 'espacio_aereo_fuente', 'incidentes', 'notas',
+      'altura_max_ft', 'baterias', 'bateria_final_pct', 'observador', 'cliente_trabajo', 'revision_dron', 'revision_zonas', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
+      'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'espacio_aereo', 'incidentes', 'notas',
     ];
     const rows = sessions.map((s) => [
       s.started_at, s.ended_at ?? '', hasRealTime(s) ? Math.round(flightSeconds(s) / 60) : '',
       s.place_name, s.latitude, s.longitude, droneName(s), s.pilot_name,
       labelOf(CREW_ROLES, s.crew_role), labelOf(OPERATION_TYPES, s.operation_type),
-      s.max_altitude_ft, s.batteries_used, s.permit_authority, s.permit_number, s.status,
+      s.max_altitude_ft, s.batteries_used, s.battery_end_pct, s.observer_name, s.client_job,
+      yesNo(s.preflight_done), yesNo(s.airspace_checked), s.permit_authority, s.permit_number, s.status,
       ktStr(s.conditions.wind), ktStr(s.conditions.gusts), s.conditions.kp, s.conditions.visibility,
       s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation,
-      s.conditions.airspace?.short, s.conditions.airspace?.source, s.incidents, s.notes,
+      s.conditions.airspace?.short, s.incidents, s.notes,
     ].map(csvCell).join(','));
     const csv = '﻿' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -217,6 +227,14 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
               style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
               aria-label="Exportar a Excel (CSV)">
               <Download className="w-3.5 h-3.5" /> CSV
+            </button>
+          )}
+          {sessions.length > 0 && (
+            <button onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit })}
+              className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
+              style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
+              aria-label="Exportar la bitácora en PDF (imprimir)">
+              <Download className="w-3.5 h-3.5" /> PDF
             </button>
           )}
         </div>
@@ -316,10 +334,14 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 )}
                 <Details items={[
                   ['Piloto', [s.pilot_name, labelOf(CREW_ROLES, s.crew_role)].filter(Boolean).join(' · ')],
+                  ['Observador', s.observer_name ?? null],
+                  ['Cliente o trabajo', s.client_job ?? null],
                   ['Dron', drone],
                   ['Operación', labelOf(OPERATION_TYPES, s.operation_type)],
                   ['Altura máxima', s.max_altitude_ft != null ? `${fromFt(s.max_altitude_ft, unit)} ${unit}` : null],
                   ['Baterías', s.batteries_used != null ? String(s.batteries_used) : null],
+                  ['Batería al aterrizar', s.battery_end_pct != null ? `${s.battery_end_pct} %` : null],
+                  ['Antes de volar', checksLabel(s)],
                   ['Permiso', [s.permit_authority, s.permit_number].filter(Boolean).join(' · ')],
                   ['Fin', s.ended_at ? formatDate(s.ended_at) : null],
                 ]} />
@@ -361,7 +383,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                       <div className="flex flex-col gap-0.5 min-w-0">
                         <span className="text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>Espacio aéreo: {a.short}</span>
                         {a.message && <span className="text-[12px] leading-snug" style={{ color: 'var(--z-muted)' }}>{a.message}</span>}
-                        <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{a.source} · revisado {formatDate(a.checkedAt)}</span>
+                        <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>Revisado {formatDate(a.checkedAt)}</span>
                       </div>
                     </div>
                   );

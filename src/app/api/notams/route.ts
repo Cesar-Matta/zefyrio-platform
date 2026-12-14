@@ -11,8 +11,10 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
 import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAllAipFeatures } from '@/lib/aipBackup';
-import { aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
+import { EDGE_NM, aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
+import { AC, AEROCIVIL_VIEWER, boxAround, fetchAerocivil, type AerocivilZone } from '@/lib/aerocivil';
+import type { AipBackupInfo } from '@/lib/airac';
 
 // Haversine distance in nautical miles
 function getDistanceNm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -163,6 +165,106 @@ function localCovers(features: AirspaceFeature[], lat: number, lon: number): boo
   return lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon;
 }
 
+async function loadLocalFeatures(): Promise<AirspaceFeature[]> {
+  try {
+    const filePath = path.join(process.cwd(), 'public', 'data', 'co_asp.geojson');
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const geojson = JSON.parse(raw) as { features: AirspaceFeature[] };
+    return geojson.features;
+  } catch {
+    return [];
+  }
+}
+
+type ControlZone = { _id?: string; type?: number; name?: string; lowerLimit?: { value?: number; unit?: number; referenceDatum?: number }; geometry: GeoPolygon | null };
+
+// 0 only when really inside; outside, two decimals and never 0, so a pilot
+// 70 m from a small no-fly polygon is not told they are in it.
+const nmOut = (d: number) => (d === 0 ? 0 : Math.max(0.01, Math.round(d * 100) / 100));
+
+// Null when the viewer fails, so the caller falls back to OpenAIP instead of
+// answering "clear" from a partial list.
+async function aerocivilItems(lat: number, lon: number, radius: number) {
+  const [ac, live] = await Promise.all([fetchAerocivil(boxAround(lat, lon, radius)), fetchOpenAipCountry('CO')]);
+  if (!ac.ok) return null;
+  const near = ac.zones
+    .map((z) => ({ z, d: zoneDistanceNm(z.geometry, lat, lon) }))
+    .filter((x): x is { z: AerocivilZone; d: number } => x.d !== null && x.d <= radius);
+  // The 6 km circle only when you are in it or near its edge (the 9 km ring
+  // already covers the rest). Inside it, the same airport's 9 km ring is
+  // dropped (paired by ICAO code; without one, both stay).
+  const in6 = new Set(near.filter((x) => x.z.type === AC.AD6 && x.d === 0 && x.z.airport).map((x) => x.z.airport));
+  const kept = near.filter((x) =>
+    x.z.type === AC.AD6 ? x.d <= EDGE_NM : x.z.type === AC.AD9 ? !(x.z.airport && in6.has(x.z.airport)) : true);
+
+  const items = kept.map(({ z, d }) => ({
+    properties: {
+      notamNumber: z.name,
+      airspaceType: z.type,
+      typeLabel: z.kindLabel,
+      distanceNm: nmOut(d),
+      zoneName: z.name,
+      floorAtGround: z.lower ? aipFloorAtGround(z.lower) : true,
+      notamEvent: {
+        id: z.name,
+        type: 'AEROCIVIL',
+        classification: 'AEROCIVIL',
+        location: 'CO',
+        effectiveStart: ac.editedAt ?? '',
+        effectiveEnd: '',
+        text: [
+          `${z.kindLabel}: ${z.name}.`,
+          z.lower || z.upper ? `Límites verticales: ${z.lower ?? '?'} a ${z.upper ?? '?'}.` : '',
+          z.remarks,
+        ].filter(Boolean).join(' '),
+      },
+      // No geometry: the app only reads names and distances here (the map
+      // has its own route), and 300 Bogotá polygons would weigh ~280 KB.
+    },
+  }));
+
+  // Control zones and TFRs: the viewer does not have them (its AIP layer
+  // replaces OpenAIP's R/D/P). OpenAIP live, else the offline file, so a down
+  // OpenAIP never hides a CTR behind verified=true.
+  const control: ControlZone[] = live.status === 'ok'
+    ? (live.items as unknown as ControlZone[])
+    : (await loadLocalFeatures()).map((f) => ({ ...(f.properties as Omit<ControlZone, 'geometry'>), geometry: f.geometry }));
+  // No control-zone source at all: the answer cannot be called verified.
+  const controlChecked = control.length > 0;
+  for (const item of control) {
+    const type = item.type;
+    if (type !== 4 && type !== 7 && type !== 31) continue;
+    const d = zoneDistanceNm(item.geometry, lat, lon);
+    if (d === null || d > radius) continue;
+    const name = item.name || 'Zona sin nombre';
+    items.push({
+      properties: {
+        notamNumber: name,
+        airspaceType: type,
+        typeLabel: type === 4 ? 'CTR — CONTROL ZONE' : type === 7 ? 'TMA — TERMINAL MANEUVERING AREA' : 'TFR — RESTRICCIÓN TEMPORAL',
+        distanceNm: nmOut(d),
+        zoneName: name,
+        floorAtGround: openAipFloorAtGround(item.lowerLimit),
+        notamEvent: {
+          id: item._id ?? name, type: 'OPENAIP', classification: 'DOM', location: 'CO',
+          effectiveStart: '', effectiveEnd: '', text: `${type === 4 ? 'Zona de control (CTR)' : type === 7 ? 'Área terminal (TMA)' : 'Restricción temporal (TFR)'}: ${name}.`,
+        },
+      },
+    });
+  }
+  items.sort((a, b) => (a.properties.distanceNm ?? 9999) - (b.properties.distanceNm ?? 9999));
+
+  const backup: AipBackupInfo = {
+    country: 'CO',
+    countryName: 'Colombia',
+    authority: 'Aerocivil',
+    airac: (ac.editedAt ?? '').slice(0, 10),
+    url: AEROCIVIL_VIEWER,
+    label: `Aerocivil · Visor UAS${ac.editedAt ? `, actualizado el ${formatAirac(ac.editedAt)}` : ''}`,
+  };
+  return { items, backup, verified: controlChecked };
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const lat = parseFloat(searchParams.get("lat") ?? "4.6");
@@ -172,8 +274,30 @@ export async function GET(req: NextRequest) {
   // geocoding). Only used to know whether the official AIP covers this area.
   const country = (searchParams.get("country") ?? "").trim().toUpperCase().slice(0, 2);
 
-  // ── 1) Real NOTAMs (FAA) ──────────────────────────────────────────────────
-  const faaItems = await fetchFaaNotams(lat, lon, radius);
+  // ── 1) Colombia: the Aerocivil's official drone zones, plus OpenAIP's
+  //       CTR/TMA (the Aerocivil viewer has no control zones).
+  //       Real NOTAMs from the FAA are added when its keys are set.
+  let coFaa: NotamItem[] = [];
+  if (country === 'CO') {
+    const [official, faa] = await Promise.all([
+      // A surprise in the viewer's data must not cost the OpenAIP fallback below.
+      aerocivilItems(lat, lon, radius).catch((err) => { console.error('[NOTAMs] Aerocivil', err); return null; }),
+      fetchFaaNotams(lat, lon, radius),
+    ]);
+    coFaa = faa ?? [];
+    if (official) {
+      return NextResponse.json(
+        { items: [...(faa ?? []), ...official.items], source: 'aerocivil', verified: official.verified, backup: official.backup, fetchedAt: Date.now() },
+        { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } },
+      );
+    }
+    console.warn('[NOTAMs] Aerocivil viewer unavailable. Falling back to OpenAIP.');
+  }
+
+  // ── 2) Real NOTAMs (FAA) ──────────────────────────────────────────────────
+  // Not for Colombia: there the FAA list (usually empty) would read as "clear"
+  // and skip the zone fallback below.
+  const faaItems = country === 'CO' ? null : await fetchFaaNotams(lat, lon, radius);
   if (faaItems) {
     return NextResponse.json(
       { items: faaItems, source: 'faa', verified: true, fetchedAt: Date.now() },
@@ -181,19 +305,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // ── 2) Fallback: nearby restricted airspaces (OpenAIP / official AIP / local)
+  // ── 3) Fallback: nearby restricted airspaces (OpenAIP / official AIP / local)
   let features: AirspaceFeature[] = [];
-
-  async function loadLocalFeatures(): Promise<AirspaceFeature[]> {
-    try {
-      const filePath = path.join(process.cwd(), 'public', 'data', 'co_asp.geojson');
-      const raw = await fs.readFile(filePath, 'utf-8');
-      const geojson = JSON.parse(raw) as { features: AirspaceFeature[] };
-      return geojson.features;
-    } catch {
-      return [];
-    }
-  }
 
   try {
     // OpenAIP only counts when it has zones for the pilot's country: an empty
@@ -249,16 +362,14 @@ export async function GET(req: NextRequest) {
     const items = nearby.map(({ f, d }) => {
       const airspaceType = f.properties?.type ?? -1;
       const typeLabel = TYPE_LABELS[airspaceType] ?? "RESTRICTED AIRSPACE";
-      const distanceNm = d === null ? null : Math.round(d * 10) / 10;
+      const distanceNm = d === null ? null : nmOut(d);
       const aip = f.properties.aip;
       if (aip) {
         const kind = TYPE_ES[airspaceType] ?? 'Zona';
-        const countryName = AIP_COUNTRIES[f.properties.country ?? '']?.countryName ?? (f.properties.country ?? '');
         const text = [
           `${kind}: ${f.properties.name}.`,
           `Límites verticales: desde ${aip.lower} hasta ${aip.upper}.`,
           aip.remarks ? `Observaciones: ${aip.remarks}.` : '',
-          `Fuente: AIP ${countryName} (${aip.authority}), AIRAC ${formatAirac(aip.airac)}.`,
         ].filter(Boolean).join(' ');
         return {
           properties: {
@@ -313,7 +424,7 @@ export async function GET(req: NextRequest) {
     const verified = usedLive || backup !== null || localCovers(localFeatures, lat, lon);
     const source = usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
-    return NextResponse.json({ items, source, verified, backup, fetchedAt: Date.now() });
+    return NextResponse.json({ items: [...coFaa, ...items], source, verified, backup, fetchedAt: Date.now() });
   } catch (err) {
     console.error("[NOTAMs API]", err);
     return NextResponse.json(

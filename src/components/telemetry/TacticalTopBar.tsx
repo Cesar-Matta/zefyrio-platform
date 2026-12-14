@@ -137,8 +137,8 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
             <span className={`text-[8px] font-bold uppercase ${kpColor}`}>{kpStatus}</span>
           </div>
           {kpIndex !== null && kpTime && (
-            <span className="text-[7px] text-[var(--z-muted)] uppercase tracking-wider leading-tight" title={kpSource ?? undefined}>
-              Est. {formatKpBlock(kpTime).replace(/^Hoy /, '')}{kpSource === 'GFZ Potsdam' ? ' · GFZ' : ''}
+            <span className="text-[7px] text-[var(--z-muted)] uppercase tracking-wider leading-tight" >
+              Est. {formatKpBlock(kpTime).replace(/^Hoy /, '')}
             </span>
           )}
         </div>

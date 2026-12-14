@@ -45,7 +45,7 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
     <section className="z-card rounded-xl p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label="Satélites GNSS por hora">
       <div>
         <h3 className="text-sm font-medium" style={{ color: 'var(--z-text)' }}>Satélites a la vista por hora</h3>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--z-muted)' }}>GPS, GLONASS, Galileo y BeiDou sobre el horizonte, calculados con sus órbitas públicas (CelesTrak).</p>
+        <p className="text-xs mt-0.5" style={{ color: 'var(--z-muted)' }}>GPS, GLONASS, Galileo y BeiDou sobre el horizonte, calculados con sus órbitas públicas.</p>
       </div>
 
       <div className="flex gap-1.5" role="radiogroup" aria-label="Qué tapa el cielo donde vuelas">
@@ -71,7 +71,7 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
       {loading ? (
         <p className="text-xs" style={{ color: 'var(--z-muted)' }}>Calculando satélites…</p>
       ) : state.failed ? (
-        <p className="text-xs" style={{ color: 'var(--color-system-orange)' }}>No pudimos leer las órbitas ahora (CelesTrak no responde). Inténtalo más tarde.</p>
+        <p className="text-xs" style={{ color: 'var(--color-system-orange)' }}>No pudimos leer las órbitas ahora. Inténtalo más tarde.</p>
       ) : (
         <>
           <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

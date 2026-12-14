@@ -46,6 +46,12 @@ export interface FlightSessionRow {
   permit_number?: string | null;
   permit_authority?: string | null;
   incidents?: string | null;
+  // Fuller log (migration 0006).
+  observer_name?: string | null;
+  client_job?: string | null;
+  battery_end_pct?: number | null;
+  preflight_done?: boolean | null;
+  airspace_checked?: boolean | null;
   /** false when the weather was not saved because the flight was entered later. */
   weather_attached?: boolean;
   _local?: boolean;       // marker: this row only exists in localStorage
@@ -153,7 +159,7 @@ function toInput(r: FlightSessionRow): NewSessionInput {
 export const DETAIL_KEYS = [
   'drone_id', 'drone_label', 'place_name', 'pilot_name', 'crew_role', 'operation_type',
   'max_altitude_ft', 'batteries_used', 'permit_number', 'permit_authority', 'incidents',
-  'weather_attached',
+  'weather_attached', 'observer_name', 'client_job', 'battery_end_pct', 'preflight_done', 'airspace_checked',
 ] as const;
 export type FlightDetails = Partial<Pick<FlightSessionRow, typeof DETAIL_KEYS[number]>>;
 

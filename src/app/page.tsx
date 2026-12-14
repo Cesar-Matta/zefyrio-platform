@@ -249,7 +249,7 @@ export default function Home() {
       if (g !== gen.current) return;
       // The previous place's weather must not stay on screen for the new
       // place, so switch to the explicit "no live data" state.
-      setTelemetryData(getMockTelemetry('dron', 'Ninguna fuente de clima respondió y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
+      setTelemetryData(getMockTelemetry('dron', 'No pudimos obtener el clima y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
       setOfflineMode(true);
     }
     setLoadingTelemetry(false);

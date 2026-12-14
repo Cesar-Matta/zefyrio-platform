@@ -198,12 +198,12 @@ export async function fetchLiveTelemetry(
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
     } else if (missing.length > 0) {
         status = 'CAUTION';
-        message = `Datos incompletos: ${w.source} no da ${missing.join(', ')}. Revisa esas condiciones en el sitio antes de volar.`;
+        message = `Datos incompletos: falta ${missing.join(', ')}. Revisa esas condiciones en el sitio antes de volar.`;
     } else if (kp === null) {
         // Weather is fine but we could not read the geomagnetic index:
         // don't authorize without it.
         status = 'CAUTION';
-        message = "No pudimos obtener el índice Kp (NOAA y GFZ sin respuesta). Verifica la actividad geomagnética antes de volar.";
+        message = "No pudimos obtener el índice Kp. Verifica la actividad geomagnética antes de volar.";
     }
 
     // Old, estimated or far-away values are shown, but never authorize a flight.
@@ -214,10 +214,10 @@ export async function fetchLiveTelemetry(
     const ago = (min: number) => (min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h ${min % 60} min`);
     if (kpFromSaved && status === 'GO') {
       status = 'CAUTION';
-      message = "Condiciones en rango, pero el Kp es la última lectura guardada (NOAA y GFZ no responden ahora). Revisa la hora del Kp antes de volar.";
+      message = "Condiciones en rango, pero el Kp es la última lectura guardada. Revisa la hora del Kp antes de volar.";
     }
     if (w.ageMin !== null) {
-      const note = `Sin respuesta de las fuentes de clima ahora: es la última lectura de ${w.source}, ${ago(w.ageMin)}.`;
+      const note = `Sin datos de clima nuevos ahora: es la última lectura, ${ago(w.ageMin)}.`;
       if (status === 'GO') {
         status = 'CAUTION';
         message = `${note} Confirma el clima en el sitio antes de volar.`;

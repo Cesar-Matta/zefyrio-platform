@@ -33,6 +33,16 @@ export function Row({ label, children, hint }: { label: string; children: ReactN
   );
 }
 
+export function CheckRow({ label, checked, onChange, hint }: {
+  label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string;
+}) {
+  return (
+    <Row label={label} hint={hint}>
+      <input type="checkbox" className="ml-auto w-5 h-5 accent-[var(--z-cyan)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </Row>
+  );
+}
+
 export function TextRow({ label, value, onChange, placeholder, type = 'text', inputMode, hint, maxLength = 200 }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
   type?: 'text' | 'tel' | 'date' | 'datetime-local' | 'number'; inputMode?: 'decimal' | 'numeric' | 'text' | 'tel';

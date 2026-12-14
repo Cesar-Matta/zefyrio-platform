@@ -39,6 +39,8 @@ interface AirspaceFeature {
     country?: string;
     /** Zones from an official AIP: limits as published, authority and AIRAC date. */
     aip?: { upper: string; lower: string; authority: string; airac: string };
+    /** Colombia's official drone zones (Aerocivil, Visor Geográfico UAS). */
+    aerocivil?: { lower: string | null; upper: string | null; remarks: string; editedAt: string | null };
   };
 }
 
@@ -63,6 +65,12 @@ const ACT = { MILITARY: 'MIL', GLIDING: 'GLD', HANGGLIDING: 'HG', RC: 'RC', PARA
 interface LayerDef { id: string; label: string; icon: LucideIcon; color: string; group: string; filter?: (p: AirspaceProps) => boolean; }
 
 const LAYER_DEFS: LayerDef[] = [
+  // Colombia, Aerocivil (only sent for Colombia)
+  { id: 'znvd',       label: 'No vuelo drones', icon: ShieldAlert, color: '#DC2626', group: 'navigation', filter: p => p.type === 'ZNVD' },
+  { id: 'ad6',        label: 'Aeropuertos · 6 km',  icon: Plane,      color: '#F97316', group: 'navigation', filter: p => p.type === 'AD6' },
+  { id: 'ad9',        label: 'Aeropuertos · 6 a 9 km', icon: Plane,   color: '#FBBF24', group: 'navigation', filter: p => p.type === 'AD9' },
+  { id: 'hel',        label: 'Helipuertos · 3 km',  icon: Target,     color: '#EC4899', group: 'navigation', filter: p => p.type === 'HEL' },
+  { id: 'dep',        label: 'Aviación deportiva',  icon: Wind,       color: '#14B8A6', group: 'navigation', filter: p => p.type === 'DEP' },
   { id: 'classE',     label: 'Clase E',          icon: MapPin,     color: '#9B59B6', group: 'navigation',  filter: p => p.icaoClass === C.E },
   { id: 'classF',     label: 'Clase F',          icon: MapPin,     color: '#6C3483', group: 'navigation',  filter: p => p.icaoClass === C.F },
   { id: 'classG',     label: 'Clase G',          icon: MapPin,     color: '#27AE60', group: 'navigation',  filter: p => p.icaoClass === C.G },
@@ -116,7 +124,7 @@ function pointTooltip(kind: PointKind, p: PointProps, color: string): string {
   const title = kind === 'navaids' && p.identifier ? `${p.identifier} · ${p.name}` : p.name;
   return `<div style="font-size: 10px; font-weight: bold;">${escapeHtml(title)}`
     + lines.map((l) => `<br/><span style="color: ${color};">${escapeHtml(l)}</span>`).join('')
-    + `<br/><span style="opacity: .6; font-weight: normal;">OpenAIP</span></div>`;
+    + '</div>';
 }
 
 const POINT_ICON: Record<PointKind, string> = {
@@ -129,6 +137,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
+  znvd: true, ad6: true, ad9: false, hel: true, dep: false,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
@@ -251,7 +260,10 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   // Latest RainViewer radar frame; 'error' when the service did not answer.
   const [rainPath, setRainPath] = useState<string | null>(null);
   const [rainError, setRainError] = useState(false);
-  const [airspaces, setAirspaces] = useState<AirspaceFeature[]>([]);
+  // `k` per feature: id plus geometry size, so <GeoJSON> redraws only when its outline changed.
+  const [airspaces, setAirspaces] = useState<{ k: string; f: AirspaceFeature }[]>([]);
+  // Colombia without the Aerocivil's zones (zoomed too far out, or the viewer failed).
+  const [acMissing, setAcMissing] = useState<'zoom' | 'unavailable' | null>(null);
   // OpenAIP points per layer; `v` changes with each answer so <GeoJSON> redraws.
   const [points, setPoints] = useState<Partial<Record<PointKind, PointsResponse & { v: number }>>>({});
   // GOES-19 GeoColor satellite layer (cloud cover, both hemispheres)
@@ -377,11 +389,15 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     let cancelled = false;
     // OpenAIP is queried by country (the map centre's), not by area.
     countryCodeAt(mapState.lat, mapState.lon)
-      .then(cc => fetch(`/api/airspaces?south=${south}&west=${west}&north=${north}&east=${east}${cc ? `&country=${cc}` : ''}`))
-      .then(r => r.json())
-      .then(d => {
-        if (!cancelled && d.features) setAirspaces(d.features);
-      })
+      .then(cc => fetch(`/api/airspaces?south=${south}&west=${west}&north=${north}&east=${east}${cc ? `&country=${cc}` : ''}`)
+        .then(r => r.json())
+        .then(d => {
+          if (cancelled) return;
+          if (!d.features) { setAcMissing(cc === 'CO' ? 'unavailable' : null); return; }
+          setAirspaces((d.features as AirspaceFeature[]).map((f, i) => ({ f, k: `${f.properties._id || f.properties.name || i}-${JSON.stringify(f.geometry ?? null).length}` })));
+          setAcMissing(cc === 'CO' && (d.aerocivilError === 'zoom' || d.aerocivilError === 'unavailable') ? d.aerocivilError : null);
+        })
+        .catch(() => { if (!cancelled) setAcMissing(cc === 'CO' ? 'unavailable' : null); }))
       .catch(() => {});
     return () => { cancelled = true; };
   }, [mapState.bbox, mapState.lat, mapState.lon]);
@@ -410,6 +426,22 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     return () => { cancelled = true; };
   }, [pointKindsOn, mapState.bbox, mapState.lat, mapState.lon]);
   const pointsUnavailable = POINT_LAYERS.filter(l => layers[l.id] && points[l.kind]?.source === 'unavailable');
+  // The map notices sit above popups, so each one closes itself after a few
+  // seconds (or with its X) and only comes back when its text changes.
+  const pointsKey = pointsUnavailable.map(l => l.id).join(',');
+  const [closed, setClosed] = useState<{ points: string; zones: string }>({ points: '', zones: '' });
+  useEffect(() => {
+    if (!pointsKey) return;
+    const t = setTimeout(() => setClosed(c => ({ ...c, points: pointsKey })), 6000);
+    return () => clearTimeout(t);
+  }, [pointsKey]);
+  useEffect(() => {
+    if (!acMissing) return;
+    const t = setTimeout(() => setClosed(c => ({ ...c, zones: acMissing })), 8000);
+    return () => clearTimeout(t);
+  }, [acMissing]);
+  const showPoints = pointsKey !== '' && closed.points !== pointsKey;
+  const showZones = !!acMissing && closed.zones !== acMissing;
 
   // Base map URLs
   const googleVectorUrl = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
@@ -538,12 +570,12 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         })}
 
         {/* ── Marcadores de Espacio Aéreo GeoJSON ── */}
-        {airspaces.map((f, idx) => {
+        {airspaces.map(({ f, k }, idx) => {
           const typeDef = LAYER_DEFS.find(l => l.filter && l.filter(f.properties));
           if (!typeDef || !layers[typeDef.id]) return null;
           return (
             <GeoJSON
-              key={`airspace-${f.properties._id || f.properties.name}-${idx}`}
+              key={`airspace-${k}-${idx}`}
               data={f}
               style={{
                 color: typeDef.color,
@@ -556,10 +588,20 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
                   <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || typeDef.label}</div>
                   <div className="opacity-70">{f.properties.typeLabel || typeDef.label}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · CLASE ${f.properties.icaoClass}` : ''}</div>
-                  <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
-                  <div className="">LÍMITE INFERIOR: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
-                  {f.properties.aip && (
-                    <div className="mt-1 opacity-70">Fuente: AIP oficial ({f.properties.aip.authority}) · AIRAC {formatAirac(f.properties.aip.airac)}</div>
+                  {f.properties.aerocivil ? (
+                    <>
+                      {(f.properties.aerocivil.lower || f.properties.aerocivil.upper) && (
+                        <div className="mt-1">LÍMITES: {f.properties.aerocivil.lower ?? '?'} / {f.properties.aerocivil.upper ?? '?'}</div>
+                      )}
+                      {f.properties.aerocivil.remarks && (
+                        <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aerocivil.remarks.length > 220 ? `${f.properties.aerocivil.remarks.slice(0, 220)}…` : f.properties.aerocivil.remarks}</div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
+                      <div className="">LÍMITE INFERIOR: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
+                    </>
                   )}
                 </div>
               </Tooltip>
@@ -673,13 +715,16 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         </div>
       )}
 
-      {pointsUnavailable.length > 0 && (
+      {showPoints && (
         <div className="absolute bottom-48 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <AlertTriangle className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            Sin datos de OpenAIP aquí: {pointsUnavailable.map(l => LAYER_DEFS.find(d => d.id === l.id)?.label.toLowerCase()).join(', ')}
+            Sin datos aquí: {pointsUnavailable.map(l => LAYER_DEFS.find(d => d.id === l.id)?.label.toLowerCase()).join(', ')}
           </span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setClosed(c => ({ ...c, points: pointsKey }))} className="p-1 -m-1">
+            <X className="w-3 h-3" style={{ color: 'var(--z-muted)' }} />
+          </button>
         </div>
       )}
 
@@ -690,6 +735,21 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
             className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             Carta © openAIP
           </a>
+        </div>
+      )}
+
+      {showZones && (
+        <div className="absolute top-4 left-4 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <ShieldAlert className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
+            {acMissing === 'zoom'
+              ? 'Acerca el mapa para ver las zonas de no vuelo, aeropuertos y helipuertos.'
+              : 'No se pudieron cargar las zonas de no vuelo ni los helipuertos. Inténtalo de nuevo en un momento.'}
+          </span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setClosed(c => ({ ...c, zones: acMissing ?? '' }))} className="p-1 -m-1 ml-auto shrink-0">
+            <X className="w-3 h-3" style={{ color: 'var(--z-muted)' }} />
+          </button>
         </div>
       )}
 

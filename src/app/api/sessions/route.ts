@@ -50,6 +50,11 @@ function cleanFields(b: Body): Body {
   set('permit_number', str(b.permit_number, 120));
   set('permit_authority', str(b.permit_authority, 120));
   set('incidents', str(b.incidents, 4000));
+  set('observer_name', str(b.observer_name, 200));
+  set('client_job', str(b.client_job, 200));
+  set('battery_end_pct', int(b.battery_end_pct, 100));
+  set('preflight_done', typeof b.preflight_done === 'boolean' ? b.preflight_done : null);
+  set('airspace_checked', typeof b.airspace_checked === 'boolean' ? b.airspace_checked : null);
   set('weather_attached', typeof b.weather_attached === 'boolean' ? b.weather_attached : true);
   return out;
 }

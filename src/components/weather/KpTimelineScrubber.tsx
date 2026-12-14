@@ -63,7 +63,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
       {/* Bottom Row: Time and Status */}
       <div className="flex justify-between items-center px-1">
         <span className="text-[9px] font-medium text-[var(--z-muted)] uppercase tracking-wide">
-          {blockStr}{kindStr ? ` · ${kindStr}` : ''} · NOAA
+          {blockStr}{kindStr ? ` · ${kindStr}` : ''}
         </span>
         <span className={`text-[9px] font-medium uppercase tracking-wider ${textColor}`}>
           {statusText}

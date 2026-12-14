@@ -345,7 +345,7 @@ export async function GET(req: NextRequest) {
       });
     }
     return NextResponse.json({
-      error: 'Todas las fuentes ADS-B no disponibles. Reintentando pronto.',
+      error: 'Tráfico aéreo no disponible. Reintentando pronto.',
       aircraft: [], count: 0, source: 'none', rateLimited: true, sources,
     }, { status: 503 });
   }

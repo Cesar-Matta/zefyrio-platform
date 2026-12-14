@@ -24,7 +24,7 @@ const es = {
   // GPS
   gps_linking: 'ENLAZANDO GPS:',
   gps_searching: 'Buscando satélites limpios...',
-  gps_syncing: 'Sincronizando modelos Doppler (Open-Meteo)',
+  gps_syncing: 'Sincronizando el pronóstico',
   gps_failed: 'FALLO GPS:',
   gps_denied_fallback: 'GPS Denegado/Tiempo Excedido — Triangulando por IP...',
   gps_no_signal: 'Señal Pérdida. Sin Telemetría.',
@@ -111,7 +111,7 @@ const es = {
 
   // MetarBoard
   metar_tactical_radar: 'Radar Táctico',
-  metar_adsb_limit: 'ADS-B: Límite OpenSky alcanzado — reintentando...',
+  metar_adsb_limit: 'Tráfico aéreo: límite alcanzado — reintentando...',
   metar_scanning: 'Sintonizando Frecuencias METAR...',
   metar_no_stations: 'Sin terminales aéreas en esta cuadrícula. Desplaza el radar.',
   metar_base_station: 'Estación Base Fix',

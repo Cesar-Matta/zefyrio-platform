@@ -19,7 +19,7 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 ### Espacio aéreo oficial de otros países
 
 - **Brasil:** el DECEA tiene todas las coordenadas, pero son cientos de zonas. Hay que descargarlas de `aisweb.decea.mil.br` y cargarlas con el script de `scripts/aip`, no a mano.
-- **Colombia:** el AIP de la Aerocivil no publica las coordenadas. Se usa la copia de OpenAIP de enero de 2025.
+- **Honduras, versión propia del visor de Colombia:** no existe un mapa oficial de zonas para drones. Plan: construir las zonas con las reglas de la AHAC (distancias a aeródromos, helipuertos y sitios sensibles), como hace Guatemala en `rpas.dgac.gob.gt`. Falta conseguir el reglamento RPAS vigente.
 - **México y Argentina:** no se encontró la sección ENR 5.1 oficial (SENEAM y ANAC).
 - **CTR y TMA** todavía no se cargan del AIP (están en ENR 2.1 y AD 2).
 - **Honduras:** confirmar si hay una edición más nueva que la del 20 de marzo de 2025.
@@ -27,7 +27,9 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 ### Por revisar
 
 - **Alertas al móvil con los límites de cada dron:** hoy usan los de la app, porque la suscripción no está ligada a la cuenta.
-- **Probar con una cuenta:** el editor de drones y los círculos de alcance.
+- **Probar con una cuenta:** el editor de drones, los círculos de alcance, guardar un vuelo con los campos nuevos de la bitácora y el botón PDF con vuelos reales.
+- **FAA fuera de Colombia:** si algún día se ponen las claves de la FAA, su lista (vacía fuera de EE. UU.) se tomaría como "zona libre" en otros países. Antes de poner las claves, cambiar eso.
+- **Colombia sin el visor de la Aerocivil:** si el visor no responde se usan OpenAIP y la copia guardada; los NOTAM de la FAA (si hubiera claves) sí se suman.
 - **Licencia de OpenAIP:** CC BY-NC 4.0 (no comercial). Si la app se cobra, pedir permiso a OpenAIP.
 
 - **Prueba en un teléfono real** y **guardar un vuelo con una cuenta real** (hasta ahora: navegador, demo y la base de datos por dentro).
@@ -37,7 +39,6 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Ideas para decidir
 
-- Lista antes de volar (batería, hélices, permiso y zona), guardada con cada vuelo.
 - Lugares guardados, capa "Mis vuelos" en el mapa, clima de vuelos pasados, importar la ruta del vuelo (Airdata, Litchi).
 - Satélites que el teléfono engancha de verdad: solo se puede leer en la app nativa de Android.
 
@@ -54,6 +55,7 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 - Estado de despegue: el peor entre el clima y el espacio aéreo. Dentro de una zona prohibida o restringida dice **VUELO CANCELADO** y nombra la zona.
 - Seis tarjetas que abren un panel con el detalle: viento (en nudos), Kp, METAR más cercano, espacio aéreo, condiciones y luz del día.
 - Aviso de obstáculos registrados a menos de 1 km (torres, edificios, aerogeneradores). Solo informa: no cambia la decisión de vuelo.
+- En el panel de espacio aéreo: botón **Ver zonas DJI (FlySafe)**, que copia tus coordenadas y abre el mapa de DJI para pegarlas (DJI no tiene un servicio público de datos y su página pide captcha, así que la app no puede traer sus zonas). En Colombia, además, enlace al visor de la Aerocivil.
 
 ### Pestaña Clima
 
@@ -61,14 +63,15 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Pestaña Mapa
 
+- En Colombia, las zonas oficiales de la Aerocivil (Visor Geográfico UAS): zonas de no vuelo, aeropuertos (6 km y de 6 a 9 km), helipuertos (3 km) y aviación deportiva, cada una con su capa. Si el mapa está muy alejado o el visor no responde, lo dice.
 - Un mapa con capas: espacio aéreo, METAR por aeropuerto, radar de lluvia, nubes, viento animado, tráfico aéreo cercano (ADS-B), obstáculos, sitios de parapente y ala delta, radioayudas y la carta aeronáutica de OpenAIP.
 
 ### Pestaña Bitácora
 
 - **Iniciar / Terminar vuelo** (cronómetro que sigue aunque se cierre la app) o **Registrar vuelo** para anotar uno ya hecho.
-- Cada vuelo guarda lugar, dron, piloto, operación, altura, baterías, permiso, incidentes y notas.
+- Cada vuelo guarda lugar, dron, piloto, observador, operación, cliente o trabajo, altura, baterías, batería al aterrizar, permiso, incidentes y notas, y dos casillas "Antes de volar": revisé el dron y revisé zonas y avisos.
 - Guarda solo el clima de ese momento (si el vuelo terminó hace menos de 3 h y a menos de 25 km de la lectura) y el **espacio aéreo del punto del vuelo**, con su fuente y la hora de la revisión. El estado del vuelo es el peor de los dos.
-- Mapa de vuelos, totales por piloto y por dron, y exportación a CSV.
+- Mapa de vuelos, totales por piloto y por dron, y exportación a CSV y a **PDF** (formato de bitácora en papel: 10 vuelos por hoja, con total de la hoja, lo traído de antes y el total a la fecha).
 
 ### Mi perfil
 
@@ -101,6 +104,9 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Dentro de zona prohibida, restringida o TFR | NO-GO |
 | A menos de 0.5 NM del borde de una de esas zonas | PRECAUCIÓN |
 | Dentro de zona peligrosa (si empieza desde el suelo), CTR o TMA desde el suelo | PRECAUCIÓN |
+| Colombia: dentro de una zona de no vuelo para drones, a menos de 6 km de un aeropuerto o a menos de 3 km de un helipuerto | NO-GO |
+| Colombia: a menos de 0.1 NM (185 m) del borde de una zona de no vuelo o de un helipuerto | PRECAUCIÓN |
+| Colombia: entre 6 y 9 km de un aeropuerto (máximo 200 ft sobre la pista) o en zona de aviación deportiva | PRECAUCIÓN |
 | Sin ubicación, servicio caído o país sin fuente | PRECAUCIÓN (nunca GO) |
 
 ---
@@ -112,6 +118,7 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Clima y pronóstico | Open-Meteo | MET Norway, luego el METAR más cercano, luego la última lectura guardada |
 | METAR / SIGMET | aviationweather.gov | — |
 | Kp | NOAA SWPC | GFZ Potsdam |
+| Espacio aéreo en Colombia | Visor Geográfico UAS de la Aerocivil (servicio ArcGIS público), más CTR, TMA y TFR de OpenAIP | OpenAIP y la copia guardada |
 | Espacio aéreo | OpenAIP, pedido por país (la búsqueda por zona la bloquea su Cloudflare) | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 20 mar 2025). También cuando OpenAIP no tiene zonas del país o tiene más de 500 |
 | Tráfico ADS-B | adsb.fi y ADSB.lol | Airplanes.live, AviationStack y OpenSky (según claves) |
 | Obstáculos, vuelo libre, radioayudas | OpenAIP por país (en Colombia, sumada la copia de junio de 2026) | La copia de Colombia; fuera de Colombia, "no se pudo revisar" |

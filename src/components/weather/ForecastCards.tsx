@@ -254,7 +254,7 @@ function ForecastCard({
         </div>
         <p className="text-[10px]" style={{ color: "var(--z-muted)" }}>
           {provider && hourly.length > 0
-            ? `${provider} no da este dato por hora. Revísalo en el sitio.`
+            ? 'El pronóstico no da este dato por hora. Revísalo en el sitio.'
             : "Buscando el pronóstico… se vuelve a intentar al recargar."}
         </p>
       </div>
@@ -371,10 +371,9 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
           <ForecastCard key={m} metric={m} hourly={hourly} loading={loading} provider={provider} />
         ))}
       </div>
-      {!loading && provider && (
+      {!loading && (savedAgeMin !== null || provider === "MET Norway") && (
         <p className="text-[9px] text-center" style={{ color: savedAgeMin !== null ? "var(--color-system-orange)" : "var(--z-muted)" }}>
-          Pronóstico: {provider}
-          {savedAgeMin !== null && ` · guardado hace ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)`}
+          {savedAgeMin !== null && `Guardado hace ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)`}
           {provider === "MET Norway" && " · horas aproximadas a la zona horaria"}
         </p>
       )}

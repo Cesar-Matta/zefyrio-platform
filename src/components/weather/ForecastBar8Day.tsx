@@ -157,7 +157,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
       {result && (
         <p className="text-[8px] px-1" style={{ color: 'var(--z-muted)' }}>
-          Última fila: ráfaga máxima del día en nudos · Fuente: {result.source}{result.savedAgeMin !== null && ` · guardado hace ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)`}
+          Última fila: ráfaga máxima del día en nudos{result.savedAgeMin !== null && ` · guardado hace ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)`}
           {result.source === 'MET Norway' ? ' (días según la hora solar del lugar)' : ''}
         </p>
       )}

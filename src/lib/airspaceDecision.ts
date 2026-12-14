@@ -16,6 +16,10 @@
 //  - CTR: controlled airspace from the ground up; drones need ATC permission.
 //    Inside → CAUTION. TMA usually starts well above a drone's height, so it
 //    only counts when its floor is at the ground.
+//  - Colombia (Aerocivil, Visor Geográfico UAS, with the rule it publishes):
+//    drone no-fly zone (110), 6 km around an airport (120) and 3 km around a
+//    heliport (122) → like a restricted zone. Between 6 and 9 km of an airport
+//    (121) → CAUTION, max 200 ft. Sport aviation zone (123) → CAUTION.
 //  - Airspace not checked (no location, still loading, service down, or no
 //    source covers the spot) → never GO: CAUTION at most.
 
@@ -24,7 +28,7 @@ import { aipLabel, type AipBackupInfo } from '@/lib/airac';
 export type DecisionStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
 export interface ZoneHit {
-  /** OpenAIP type code: 1 R, 2 D, 3 P, 4 CTR, 7 TMA, 31 TFR. */
+  /** OpenAIP type code: 1 R, 2 D, 3 P, 4 CTR, 7 TMA, 31 TFR; Aerocivil 110–123 (see lib/aerocivil). */
   type: number;
   name: string;
   /** 0 = inside; otherwise distance to the edge in NM; null = unknown. */
@@ -51,8 +55,12 @@ export interface AirspaceVerdict {
 
 /** Distance to a P/R/TFR edge that still calls for caution, NM. */
 export const EDGE_NM = 0.5;
+/** Same for the small Colombian no-fly polygons and heliport circles: Bogotá
+ *  alone has ~300, so 0.5 NM would flag almost every spot in the city. */
+const EDGE_SMALL_NM = 0.1;
+const SMALL = new Set([110, 122]);
 
-const BANNED = new Set([1, 3, 31]);
+const BANNED = new Set([1, 3, 31, 110, 120, 122]);
 const KIND: Record<number, string> = {
   1: 'la zona restringida',
   2: 'la zona peligrosa',
@@ -60,6 +68,11 @@ const KIND: Record<number, string> = {
   4: 'la zona de control (CTR)',
   7: 'el área terminal (TMA)',
   31: 'la restricción temporal (TFR)',
+  110: 'la zona de no vuelo para drones',
+  120: 'la zona de 6 km alrededor del',
+  121: 'la zona de 6 a 9 km alrededor del',
+  122: 'la zona de 3 km alrededor del',
+  123: 'la zona de aviación deportiva',
 };
 const RANK: Record<DecisionStatus, number> = { GO: 0, CAUTION: 1, 'NO-GO': 2 };
 
@@ -102,7 +115,7 @@ export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
 
   // 2. Close to the edge of one, or near one whose distance is unknown.
   const edge = zones
-    .filter((z) => BANNED.has(z.type) && (z.distanceNm === null || z.distanceNm <= EDGE_NM))
+    .filter((z) => BANNED.has(z.type) && (z.distanceNm === null || z.distanceNm <= (SMALL.has(z.type) ? EDGE_SMALL_NM : EDGE_NM)))
     .sort((a, b) => (a.distanceNm ?? 0) - (b.distanceNm ?? 0))[0];
   if (edge) {
     const where = edge.distanceNm === null ? 'cerca de' : `a ${nm(edge.distanceNm)} NM de`;
@@ -110,19 +123,37 @@ export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
       message: `Estás ${where} ${kindOf(edge)} ${edge.name}. Mantente fuera de su límite.` };
   }
 
-  // 3. Inside a danger zone, CTR or ground-level TMA.
+  // 3. Colombia: 6–9 km from an airport, or a sport aviation zone.
+  const ctr = inside.find((z) => (z.type === 4 && z.floorAtGround !== false) || (z.type === 7 && z.floorAtGround === true));
+  // Any danger zone, CTR or sport zone the pilot is also in goes into the same message.
   const danger = inside.find((z) => z.type === 2 && z.floorAtGround !== false);
+  const ring = inside.find((z) => z.type === 121);
+  const sport = inside.find((z) => z.type === 123);
+  const also = [
+    danger ? ` También estás dentro de ${kindOf(danger)} ${danger.name}: consulta con la autoridad.` : '',
+    ctr ? ` También estás dentro de ${kindOf(ctr)} ${ctr.name}: necesitas autorización del control de tránsito aéreo.` : '',
+  ].join('');
+  if (ring) {
+    const sportToo = sport ? ` También estás en ${kindOf(sport)} ${sport.name}: coordina con la torre de control.` : '';
+    return { level: 'CAUTION', pending: false, short: 'Entre 6 y 9 km de un aeropuerto',
+      message: `Estás en ${kindOf(ring)} ${ring.name}: puedes volar sin pasar de 200 ft (61 m) sobre el umbral más bajo de la pista.${sportToo}${also}` };
+  }
+  if (sport) {
+    return { level: 'CAUTION', pending: false, short: `Dentro de ${sport.name}`,
+      message: `Estás en ${kindOf(sport)} ${sport.name}. Coordina con la torre de control antes de volar.${also}` };
+  }
+
+  // 4. Inside a danger zone, CTR or ground-level TMA.
   if (danger) {
     return { level: 'CAUTION', pending: false, short: `Dentro de ${danger.name}`,
       message: `Estás dentro de ${kindOf(danger)} ${danger.name}: puede haber actividad peligrosa para el vuelo. Consulta con la autoridad antes de despegar.` };
   }
-  const ctr = inside.find((z) => (z.type === 4 && z.floorAtGround !== false) || (z.type === 7 && z.floorAtGround === true));
   if (ctr) {
     return { level: 'CAUTION', pending: false, short: `Dentro de ${ctr.name}`,
       message: `Estás dentro de ${kindOf(ctr)} ${ctr.name}: necesitas autorización del control de tránsito aéreo para volar.` };
   }
 
-  // 4. Nothing limits the flight, but only if a source really covers the spot.
+  // 5. Nothing limits the flight, but only if a source really covers the spot.
   if (!input.verified) {
     return { level: 'CAUTION', pending: false, short: 'Sin verificar',
       message: 'No pudimos confirmar el espacio aéreo aquí. Revisa el mapa oficial de tu país antes de volar.' };

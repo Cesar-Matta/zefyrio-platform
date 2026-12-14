@@ -12,7 +12,7 @@ import { droneLabel } from '@/lib/api/pilot';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { useNearbyMetar, useAirspaceSummary } from '@/components/vuelo/useNearby';
 import { airspaceSnapshot, worseStatus, type AirspaceInput } from '@/lib/airspaceDecision';
-import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
+import { Group, TextRow, SelectRow, TextArea, Button, Note, Row, CheckRow } from '@/components/ui/Form';
 import { kt } from '@/lib/units';
 import {
   weatherFits, toLocalInput, fromLocalInput, toFt, fromFt,
@@ -65,6 +65,13 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
   const [permitNo, setPermitNo] = useState(editing?.permit_number ?? '');
   const [authority, setAuthority] = useState(editing?.permit_authority ?? (readLast(LAST_PERMIT_KEY) || ''));
   const [incidents, setIncidents] = useState(editing?.incidents ?? '');
+  const [observer, setObserver] = useState(editing?.observer_name ?? '');
+  const [clientJob, setClientJob] = useState(editing?.client_job ?? '');
+  const [batteryEnd, setBatteryEnd] = useState(editing?.battery_end_pct != null ? String(editing.battery_end_pct) : '');
+  // null = not recorded (flights saved before these checks existed); a new
+  // flight starts at false.
+  const [preflight, setPreflight] = useState<boolean | null>(editing ? editing.preflight_done ?? null : false);
+  const [airChecked, setAirChecked] = useState<boolean | null>(editing ? editing.airspace_checked ?? null : false);
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [showMap, setShowMap] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,6 +124,8 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
     if (altN != null && (!Number.isFinite(altN) || altN < 0)) { setError('La altura máxima no es un número válido.'); return; }
     const batN = batteries.trim() ? Number(batteries) : null;
     if (batN != null && (!Number.isInteger(batN) || batN < 0)) { setError('Las baterías tienen que ser un número entero.'); return; }
+    const endPct = batteryEnd.trim() ? Number(batteryEnd) : null;
+    if (endPct != null && (!Number.isInteger(endPct) || endPct < 0 || endPct > 100)) { setError('La batería al aterrizar va de 0 a 100 %.'); return; }
 
     if (airChecking) { setError('Espera a que termine la revisión del espacio aéreo.'); return; }
 
@@ -162,6 +171,11 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
       permit_number: permitNo.trim() || null,
       permit_authority: authority || null,
       incidents: incidents.trim() || null,
+      observer_name: observer.trim() || null,
+      client_job: clientJob.trim() || null,
+      battery_end_pct: endPct,
+      preflight_done: preflight,
+      airspace_checked: airChecked,
       notes: notes.trim() || undefined,
     };
     try {
@@ -226,6 +240,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         />
         <TextRow label="Piloto" value={pilot} onChange={setPilot} placeholder="Nombre" />
         <SelectRow label="Función" value={role} onChange={setRole} options={CREW_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+        <TextRow label="Observador" value={observer} onChange={setObserver} placeholder="Si hubo" />
       </Group>
 
       <Group title="Operación">
@@ -233,6 +248,13 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
           options={[{ value: '', label: 'Elegir' }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
         <TextRow label="Altura máxima" hint={unit === 'm' ? 'metros' : 'pies'} type="number" inputMode="numeric" value={altitude} onChange={setAltitude} />
         <TextRow label="Baterías usadas" type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
+        <TextRow label="Batería al aterrizar" hint="%" type="number" inputMode="numeric" value={batteryEnd} onChange={setBatteryEnd} />
+        <TextRow label="Cliente o trabajo" value={clientJob} onChange={setClientJob} placeholder="Si aplica" />
+      </Group>
+
+      <Group title="Antes de volar" footer="Marca lo que revisaste antes de despegar. Queda en la bitácora.">
+        <CheckRow label="Revisé el dron" hint="Hélices, baterías, firmware y brújula" checked={preflight === true} onChange={setPreflight} />
+        <CheckRow label="Revisé zonas y avisos" hint="Espacio aéreo y NOTAM del lugar" checked={airChecked === true} onChange={setAirChecked} />
       </Group>
 
       <Group title="Permiso o autorización">
@@ -267,7 +289,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
             : 'Este vuelo se guardó sin revisar el espacio aéreo.'} />
         ) : airSnap ? (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={
-            `Se guarda: ${airSnap.message || airSnap.short} (${airSnap.source}).`
+            `Se guarda: ${airSnap.message || airSnap.short}.`
             + (fit.ok ? '' : ' Revisado ahora, no a la hora del vuelo.')} />
         ) : (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text="Revisando el espacio aéreo en este punto…" />
@@ -278,7 +300,7 @@ export default function FlightForm({ editing, timerStart, onSaved, onCancel }: F
         <TextArea value={incidents} onChange={setIncidents} placeholder="Sin incidentes" />
       </Group>
       <Group title="Notas">
-        <TextArea value={notes} onChange={setNotes} placeholder="Cliente, objetivo del vuelo, observaciones" />
+        <TextArea value={notes} onChange={setNotes} placeholder="Objetivo del vuelo, observaciones" />
       </Group>
 
       {error && <Note tone="error">{error}</Note>}

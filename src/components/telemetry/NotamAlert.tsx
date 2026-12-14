@@ -87,7 +87,9 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
                   <Clock className="w-3 h-3" />
                   <span>{notam.properties.notamEvent?.type === 'AIP'
                     ? `AIRAC: ${formatAirac(notam.properties.notamEvent.effectiveStart)}`
-                    : `EFECTIVO: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString() : '—'}`}</span>
+                    : notam.properties.notamEvent?.type === 'AEROCIVIL'
+                    ? `ACTUALIZADO: ${notam.properties.notamEvent.effectiveStart ? formatAirac(notam.properties.notamEvent.effectiveStart) : '—'}`
+                    : `EFECTIVO: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</span>
                 </div>
               </div>
               
@@ -109,13 +111,13 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
             onClose={() => setSelected(null)}
             icon={Info}
             accent="var(--color-system-orange)"
-            badge={ev?.type === 'AIP' ? 'AIP OFICIAL' : 'NOTAM'}
+            badge={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? 'ZONA OFICIAL' : 'NOTAM'}
             title={selected.properties.notamNumber}
             subtitle={ev?.location || undefined}
             body={ev?.text || 'Sin descripción disponible.'}
-            fields={ev?.type === 'AIP' ? [
+            fields={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? [
               { label: 'País', value: ev?.location, mono: true },
-              { label: 'Edición AIRAC', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
+              { label: ev?.type === 'AIP' ? 'Edición AIRAC' : 'Actualizado', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
             ] : [
               { label: 'Ubicación', value: ev?.location, mono: true },
               { label: 'Vigente desde', value: fmtDate(ev?.effectiveStart), mono: true },

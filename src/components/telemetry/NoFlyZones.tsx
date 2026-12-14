@@ -79,6 +79,9 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
           return d == null || d <= DRONE_RADIUS_NM;
         });
         items.sort((a, b) => {
+          const ia = a.properties.distanceNm === 0 ? 0 : 1;
+          const ib = b.properties.distanceNm === 0 ? 0 : 1;
+          if (ia !== ib) return ia - ib;
           const pa = SEVERITY[a.properties.airspaceType]?.priority ?? 99;
           const pb = SEVERITY[b.properties.airspaceType]?.priority ?? 99;
           if (pa !== pb) return pa - pb;
@@ -98,7 +101,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   // Where the data came from, when it is the official AIP backup.
   const sourceLine = backup && (
     <p className="text-[9px] mt-1" style={{ color: 'var(--z-muted)' }}>
-      Fuente: {aipLabel(backup)} ({backup.authority}). Solo cubre zonas de {backup.countryName}.
+      Solo cubre zonas de {backup.countryName}.
     </p>
   );
 
@@ -285,10 +288,10 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
             title={selected.properties.notamNumber}
             subtitle={`${selected.properties.typeLabel}${selected.properties.distanceNm != null ? `  ·  ${selected.properties.distanceNm === 0 ? 'estás dentro' : `${selected.properties.distanceNm} nm`}` : ''}`}
             body={ev?.text || 'Sin descripción disponible.'}
-            fields={ev?.type === 'AIP' ? [
+            fields={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? [
               { label: 'País', value: ev?.location, mono: true },
               { label: 'Distancia', value: selected.properties.distanceNm != null ? (selected.properties.distanceNm === 0 ? 'Dentro de la zona' : `${selected.properties.distanceNm} nm`) : null, mono: true },
-              { label: 'Edición AIRAC', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
+              { label: ev?.type === 'AIP' ? 'Edición AIRAC' : 'Actualizado', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
             ] : [
               { label: 'Ubicación', value: ev?.location, mono: true },
               { label: 'Distancia', value: selected.properties.distanceNm != null ? `${selected.properties.distanceNm} nm` : null, mono: true },

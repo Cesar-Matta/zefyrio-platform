@@ -17,12 +17,12 @@ import Sheet from '@/components/ui/Sheet';
 import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
 import { useNearbyMetar, useAirspaceSummary, useNearbyObstacles, OBSTACLE_RADIUS_KM, type MetarStation, type NearbyObstacles } from './useNearby';
 import { formatMeters, type PointProps } from '@/lib/openaipPoints';
-import { aipLabel } from '@/lib/airac';
 import { AIRSPACE_SEVERITY } from '@/lib/airspace';
 import { airspaceVerdict, worseStatus, type AirspaceVerdict, type AirspaceInput } from '@/lib/airspaceDecision';
 import type { FlightStatus } from '@/store/useStore';
 import StatusFactorsModal from '@/components/telemetry/StatusFactorsModal';
 import TacticalTopBar from '@/components/telemetry/TacticalTopBar';
+import OfficialMaps from './OfficialMaps';
 import VerticalWindProfile from '@/components/telemetry/VerticalWindProfile';
 import WindForecastTable from '@/components/weather/WindForecastTable';
 import KpTimelineScrubber from '@/components/weather/KpTimelineScrubber';
@@ -97,7 +97,6 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   else if (as) {
     // When OpenAIP is down the server answers from the country's official
     // AIP; say so, with the edition date, so the pilot knows what "Libre" rests on.
-    const src = as.backup ? ` · ${aipLabel(as.backup)}` : '';
     // A zone the pilot is inside comes first, even if a worse one is farther away.
     const insideZone = as.zones
       .filter((z) => z.distanceNm === 0 && AIRSPACE_SEVERITY[z.type])
@@ -106,14 +105,14 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       const sev = AIRSPACE_SEVERITY[insideZone.type];
       // "Dentro" fits the card; the zone and its kind go in the line under it.
       airValue = 'Dentro';
-      airDetail = `${insideZone.name} (${sev.label.toLowerCase()})${src}`;
+      airDetail = `${insideZone.name} (${sev.label.toLowerCase()})`;
       airTone = AIRSPACE_TONE[sev.tone] ?? 'warn';
     }
     else if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
-    else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = `Sin zonas a 15 NM${src}`; airTone = 'good'; }
+    else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = 'Sin zonas a 15 NM'; airTone = 'good'; }
     else {
       airValue = as.worst.label;
-      airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm.toFixed(1)} NM` : ''}${src}`;
+      airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'estás dentro' : as.worst.distanceNm < 0.1 ? 'a menos de 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`;
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
   }
@@ -154,7 +153,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         <SummaryCard
           icon={Activity} title="Índice Kp"
           value={kp === null ? '—' : kp.toFixed(1)}
-          detail={kp === null ? 'Sin dato: revisa antes de volar' : `${data.kpSource ?? ''}${data.kpTime ? ` · ${formatKpBlock(data.kpTime)}` : ''}`}
+          detail={kp === null ? 'Sin dato: revisa antes de volar' : [data.kpSource?.includes('guardada') ? 'Última lectura guardada' : '', data.kpTime ? formatKpBlock(data.kpTime) : ''].filter(Boolean).join(' · ')}
           tone={kpTone} onClick={() => setSheet('kp')}
         />
         <SummaryCard
@@ -215,10 +214,10 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
           desde 4.5 la app pide precaución.
         </Note>
         {kp === null ? (
-          <Note tone="warn">Ninguna fuente respondió (NOAA ni GFZ). Revisa el Kp en otra fuente antes de volar.</Note>
+          <Note tone="warn">No pudimos obtener el Kp. Revísalo antes de volar.</Note>
         ) : (
           <Note>
-            Ahora: <b>{kp.toFixed(1)}</b>{data.kpSource ? ` · fuente ${data.kpSource}` : ''}{data.kpTime ? ` · ${formatKpBlock(data.kpTime)}` : ''}
+            Ahora: <b>{kp.toFixed(1)}</b>{data.kpSource?.includes('guardada') ? ' · última lectura guardada' : ''}{data.kpTime ? ` · ${formatKpBlock(data.kpTime)}` : ''}
           </Note>
         )}
         {data.kpForecast && data.kpForecast.length > 0 && <KpTimelineScrubber kpForecast={data.kpForecast} />}
@@ -234,6 +233,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
             <NoFlyZones lat={lat} lon={lon} />
             <ObstaclesNote {...obstacles} />
             <NotamAlert lat={lat} lon={lon} />
+            <OfficialMaps lat={lat} lon={lon} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
         ) : <Note tone="warn">Necesitamos tu ubicación para revisar las zonas cercanas.</Note>}
       </Sheet>
@@ -411,7 +411,7 @@ function ObstaclesNote({ loading, error, summary }: { loading: boolean; error: b
     return (
       <Note>
         {summary.source === 'none'
-          ? 'OpenAIP no tiene obstáculos registrados para esta zona.'
+          ? 'No hay obstáculos registrados para esta zona.'
           : `Sin obstáculos registrados a ${km}.`}
         {' '}La lista está incompleta: mira bien el lugar antes de volar.{scope}
       </Note>
@@ -422,7 +422,7 @@ function ObstaclesNote({ loading, error, summary }: { loading: boolean; error: b
       <b>Obstáculos registrados a menos de {km}:</b>
       {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o)}</span>)}
       <span className="block mt-1 text-[11px]" style={{ color: 'var(--z-muted)' }}>
-        Fuente: OpenAIP{summary.source === 'file' ? ' (copia de junio de 2026)' : summary.withCopy ? ' (en vivo y copia de junio de 2026)' : ''}. La lista está incompleta y no cambia la decisión de vuelo.{scope}
+        La lista está incompleta y no cambia la decisión de vuelo.{scope}
       </span>
     </Note>
   );
@@ -459,9 +459,8 @@ function SourceNotes({ data }: { data: TelemetryData }) {
   return (
     <div className="text-[11px] flex flex-col gap-0.5 px-1" style={{ color: 'var(--z-muted)' }}>
       <p>
-        Fuente del clima: {data.weatherSource}
         {data.weatherAgeMin != null && (
-          <span style={{ color: 'var(--color-system-orange)' }}> · última lectura, hace {ageText(data.weatherAgeMin)}</span>
+          <span style={{ color: 'var(--color-system-orange)' }}>Clima: última lectura, hace {ageText(data.weatherAgeMin)}</span>
         )}
       </p>
       {(data.weatherNotes ?? []).map((n, i) => <p key={i}>{n}</p>)}

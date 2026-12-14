@@ -10,6 +10,30 @@ import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
 import { loadAllAipFeatures } from '@/lib/aipBackup';
+import { fetchAerocivil } from '@/lib/aerocivil';
+
+// 'zoom' past 3° because the viewer caps answers at 2000 zones per layer;
+// 'unavailable' so the map can say the official zones are missing.
+async function getAerocivil(south: string, west: string, north: string, east: string) {
+  const box = { s: parseFloat(south), w: parseFloat(west), n: parseFloat(north), e: parseFloat(east) };
+  const span = Math.max(box.n - box.s, box.e - box.w);
+  // Zoomed far out the no-fly list passes the server's 2000-zone cap.
+  if (!(span > 0) || span > 3) return 'zoom' as const;
+  const ac = await fetchAerocivil(box, Math.max(0.00005, span / 3000));
+  if (!ac.ok) return 'unavailable' as const;
+  return ac.zones.map((z) => ({
+    type: 'Feature',
+    properties: {
+      _id: `ac-${z.code}-${z.name}`,
+      name: z.name,
+      type: z.code,
+      typeLabel: z.kindLabel,
+      ...(z.military ? { activity: 'MIL' } : {}),
+      aerocivil: { lower: z.lower, upper: z.upper, remarks: z.remarks, editedAt: ac.editedAt },
+    },
+    geometry: z.geometry,
+  }));
+}
 
 
 /** Fields read from the FAA airspace layers (class airspace and special use). */
@@ -152,6 +176,9 @@ export async function GET(req: NextRequest) {
   // ISO code of the map centre's country, sent by the map.
   const country = searchParams.get("country");
 
+  // Started now so it runs alongside OpenAIP; awaited where it is used.
+  const acPromise = country === 'CO' ? getAerocivil(south, west, north, east) : Promise.resolve(null);
+
   // `openaip` tells us (and anyone checking the response) why a fallback was used.
   const tryFallback = async (openaip: string) => {
     const [faa, aip] = await Promise.all([
@@ -159,8 +186,13 @@ export async function GET(req: NextRequest) {
       getAipInBox(south, west, north, east),
     ]);
     const base = faa ?? await getLocalFallback(south, west, north, east);
-    const features = [...aip, ...(base.features as AirspaceFeature[])];
-    return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip });
+    const ac = await acPromise;
+    const aerocivil = Array.isArray(ac) ? ac : null;
+    // With the Aerocivil's zones, drop the old local file's R/D/P copies.
+    const baseFeatures = (base.features as AirspaceFeature[])
+      .filter((f) => !aerocivil || !['R', 'D', 'P'].includes(String(f.properties?.type)));
+    const features = [...(aerocivil ?? []), ...aip, ...baseFeatures];
+    return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip, aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   };
 
   try {
@@ -172,8 +204,13 @@ export async function GET(req: NextRequest) {
       return await tryFallback(live.status);
     }
 
+    // Colombia: the Aerocivil's zones replace OpenAIP's prohibited,
+    // restricted and danger areas; OpenAIP still gives CTR, TMA and the rest.
+    const ac = await acPromise;
+    const aerocivil = Array.isArray(ac) ? ac : null;
     const features = live.items
       .filter((item) => touchesBox(item.geometry, south, west, north, east))
+      .filter((item) => !aerocivil || ![1, 2, 3].includes((item as { type?: number }).type ?? -1))
       .map((item) => ({
         type: "Feature",
         properties: normalizeAirspaceProps({
@@ -188,7 +225,8 @@ export async function GET(req: NextRequest) {
         geometry: item.geometry
       }));
 
-    return NextResponse.json({ type: "FeatureCollection", features, total: features.length, source: "openaip", openaip: "ok" });
+    const all = [...(aerocivil ?? []), ...features];
+    return NextResponse.json({ type: "FeatureCollection", features: all, total: all.length, source: aerocivil ? "aerocivil+openaip" : "openaip", openaip: "ok", aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   } catch (err) {
     console.error("Airspaces API error:", err);
     return await tryFallback("error");

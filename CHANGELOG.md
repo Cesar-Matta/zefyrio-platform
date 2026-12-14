@@ -9,6 +9,20 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Zonas oficiales de Colombia, bitácora más completa y botón de DJI
+
+- **Colombia usa las zonas oficiales de la Aerocivil** (su Visor Geográfico UAS, actualizado el 3 de diciembre de 2026): 2.896 zonas de no vuelo para drones, aeropuertos a 6 km y de 6 a 9 km, helipuertos a 3 km, zonas de aviación deportiva y las áreas del AIP. Con la regla que ella misma publica: dentro de 6 km de un aeropuerto o 3 km de un helipuerto, no se vuela; entre 6 y 9 km, máximo 200 ft. Las zonas de control (CTR) y las restricciones temporales siguen saliendo de OpenAIP (o de la copia guardada si OpenAIP falla).
+- **Mapa:** capas nuevas para cada tipo de zona de la Aerocivil. Si el mapa está muy alejado (la Aerocivil entrega como máximo 2.000 zonas por vez) o el visor no responde, sale un aviso.
+- **Botón "Ver zonas DJI (FlySafe)"** en el panel de espacio aéreo: copia tus coordenadas y abre el mapa de DJI. No se pueden traer sus datos: DJI no tiene un servicio público y su página pide captcha. En Colombia también hay un enlace al visor de la Aerocivil.
+- **Bitácora más completa** (ideas de una bitácora en papel tipo FAA Part 107): observador, cliente o trabajo, batería al aterrizar y dos casillas "Antes de volar". Los vuelos viejos quedan "sin dato", no "no revisado".
+- **Bitácora en PDF:** botón PDF que abre la impresión con formato de bitácora en papel (10 vuelos por hoja, total de la hoja, lo traído de antes y el total a la fecha). Usa la unidad de altura del piloto.
+- Base de datos: 5 columnas nuevas en `flight_sessions` (migración 0006, ya aplicada).
+- Comprobado en el PC: Mosquera (de 6 a 9 km de El Dorado), El Dorado (dentro de 6 km), 260 m fuera de los 6 km (aviso de borde), Bogotá centro y Parque Simón Bolívar (helipuerto a 3 km), Rionegro (CTR), Honduras sin cambios, OpenAIP caído (CTR de la copia), botón DJI (copia y abre), formulario y validación de la bitácora, PDF con textos larguísimos (cada hoja cabe en una página). Revisión de tipos, lint y compilación sin errores.
+- **Auditoría:** 5 rondas de revisión de código (el máximo). Corregido, entre otros: una CTR podía quedar oculta si OpenAIP fallaba; la lista de la FAA, vacía fuera de EE. UU., se habría leído como "libre" en Colombia; a 70 m de una zona pequeña la app decía "estás dentro" (redondeo); el aviso de borde de 0.5 NM saltaba en casi toda Bogotá (ahora 0.1 NM para zonas pequeñas); no avisaba al estar justo fuera de los 6 km de un aeropuerto; el mensaje callaba una CTR, zona peligrosa o deportiva al estar entre 6 y 9 km; los contornos no se afinaban al acercar el mapa; la lista ponía zonas lejanas antes que la zona donde estás; editar un vuelo viejo lo marcaba "no revisado"; el PDF ignoraba metros y podía partirse en más hojas que sus totales; el botón DJI decía "copiado" sin haber copiado.
+- **Sin nombres de fuentes en pantalla** (pedido de César): avisos, tarjetas, mapa, clima, Kp, satélites, bitácora y exportación CSV ya no dicen de dónde sale cada dato. Solo queda el crédito pequeño de la carta aeronáutica en el mapa, que su licencia exige.
+- **Avisos del mapa** ("Sin datos aquí", zonas de no vuelo sin cargar): se cierran solos a los pocos segundos o con su X, para no tapar lo que se abre en el mapa.
+- **Pendiente:** guardar un vuelo real con cuenta y probar el PDF con vuelos reales; con claves de la FAA, cambiar cómo se lee su lista fuera de Colombia (ver README). La vista `flight_sessions_recent` no muestra las columnas nuevas (la app no la usa).
+
 ### 14 de diciembre de 2026 · Publicado · Datos de cada dron, mejores horas, satélites y alcance
 
 Ideas sacadas de revisar la app UAV Forecast (sin copiar su código ni usar su servidor), hechas con fuentes públicas propias.
