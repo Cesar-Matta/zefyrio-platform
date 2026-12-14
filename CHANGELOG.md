@@ -3,7 +3,7 @@
 Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza con cada tanda de trabajo.
 
 - **Publicado:** ya está en la app en vivo (zefyrio.vercel.app).
-- **En copia de prueba:** está hecho y revisado en la rama `fix/tanda-2`, pero no se publica hasta que César diga que sí.
+- **En copia de prueba:** está hecho y revisado en una rama aparte, pero no se publica hasta que César diga que sí.
 
 Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
@@ -55,12 +55,32 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
   - La bitácora guardada en el teléfono queda separada por usuario. Si dos personas usan el mismo teléfono, o el demo y una cuenta real, no ven los vuelos del otro.
   - Antes de publicar se comparó otra vez con la app en vivo: no se perdió ninguna función.
 
+### 14 de diciembre de 2026 · Espacio aéreo con el AIP oficial · En copia de prueba (sin publicar)
+
+Rama `fix/aip-solo` (solo este cambio, sobre la versión publicada).
+
+- **Respaldo oficial del espacio aéreo:** cuando OpenAIP no responde, la app usa las zonas prohibidas, restringidas y peligrosas (sección ENR 5.1) que publica la autoridad del país. Cada zona lleva sus límites verticales, sus observaciones, la autoridad y la fecha AIRAC.
+- **Honduras cargado:** 14 zonas del eAIP de la AHAC, edición AIRAC del 20 de marzo de 2025 (5 prohibidas o restringidas, como Toncontín, Cerro La Mole y Copán Ruinas, y 9 peligrosas). Los arcos y círculos se comprobaron contra el radio publicado.
+- En vez de "Sin verificar", la tarjeta de espacio aéreo dice "AIP Honduras · AIRAC 20 mar 2025" cuando la respuesta viene de ahí, y aclara que solo cubre zonas de ese país.
+- La app reconoce en qué país estás (BigDataCloud y, de respaldo, OpenStreetMap). Si no sabe el país, el espacio aéreo sigue "sin verificar".
+- **Distancia a las zonas corregida:** antes se medía hasta el centro de la zona, y un piloto dentro de una zona grande podía no verla. Ahora, si estás dentro, dice "Estás dentro"; si no, mide hasta el borde.
+- El mapa también muestra las zonas del AIP con su fuente y fecha cuando OpenAIP falla.
+- Para actualizar Honduras con una edición nueva: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y correr `node scripts/aip/build-aip.mjs hn`.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
 
-- **Clave nueva de OpenAIP** para el espacio aéreo. La clave actual es rechazada. César la deja en espera por ahora.
+- **Clave nueva de OpenAIP** para el espacio aéreo. La clave actual es rechazada. César la deja en espera por ahora. Mientras tanto, Honduras usa el AIP oficial de respaldo.
 - **Clave de la FAA** para los NOTAM. Hace falta abrir una cuenta en la FAA.
+
+### Espacio aéreo oficial de otros países
+
+- **Brasil:** la fuente oficial (DECEA, edición AIRAC del 26 de noviembre de 2026) tiene todas las coordenadas, pero son cientos de zonas. Copiarlas a mano no es seguro; hace falta poder descargar la página `aisweb.decea.mil.br` desde aquí para cargarlas exactas.
+- **Colombia:** el AIP de la Aerocivil (AIRAC AMDT 67/24) lista las zonas pero no publica sus coordenadas; remite a la norma RAC 5 y a las cartas. Por ahora sigue la copia de OpenAIP de enero de 2025 que ya tenía la app.
+- **México y Argentina:** no se encontró en internet la sección ENR 5.1 oficial (SENEAM y ANAC). Solo hay copias de terceros, que no se usan.
+- **CTR y TMA** (zonas de control de aeropuertos) todavía no se cargan del AIP; están en otra sección (ENR 2.1 y AD 2).
+- **Honduras:** no se pudo confirmar si hay una edición más nueva que la del 20 de marzo de 2025, porque la página de la AHAC no terminó de cargar.
 
 ### Por revisar
 

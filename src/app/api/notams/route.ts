@@ -3,10 +3,14 @@
 //      configured) — covers Colombian ICAO stations (SK..).
 //   2) Fallback: nearby restricted/danger/prohibited airspaces from OpenAIP,
 //      so the widget still shows real restrictions before the FAA key is set.
+//   3) When OpenAIP is not available: the official AIP (ENR 5.1) of the
+//      pilot's country, with its authority and AIRAC date (see aipBackup.ts),
+//      plus the older local Colombia file.
 import { NextRequest, NextResponse } from "next/server";
 import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
+import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAllAipFeatures } from '@/lib/aipBackup';
 
 // Haversine distance in nautical miles
 function getDistanceNm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -39,14 +43,14 @@ function getCentroid(geom: GeoPolygon | null | undefined): [number, number] | nu
   }
 }
 
-const isClose = (geom: GeoPolygon | null | undefined, centerLat: number, centerLon: number, radiusNm: number) => {
-  if (!geom) return false;
-  const centroid = getCentroid(geom);
-  if (centroid && getDistanceNm(centerLat, centerLon, centroid[0], centroid[1]) <= radiusNm * 3) return true;
-  for (const [lon, lat] of extractFirstRing(geom)) {
-    if (getDistanceNm(centerLat, centerLon, lat, lon) <= radiusNm) return true;
-  }
-  return false;
+// Real distance to the zone: 0 when the point is inside it, otherwise the
+// distance to its edge. (The centre of a big zone can be far away while the
+// pilot is standing inside it.)
+function zoneDistanceNm(geom: GeoPolygon | null | undefined, lat: number, lon: number): number | null {
+  const d = distanceToZoneNm(geom, lat, lon);
+  if (d !== null) return d;
+  const c = getCentroid(geom);
+  return c ? getDistanceNm(lat, lon, c[0], c[1]) : null;
 }
 
 // ─── FAA NOTAM API ───────────────────────────────────────────────────────────
@@ -162,6 +166,9 @@ export async function GET(req: NextRequest) {
   const lat = parseFloat(searchParams.get("lat") ?? "4.6");
   const lon = parseFloat(searchParams.get("lon") ?? "-74.0");
   const radius = parseFloat(searchParams.get("radius") ?? "50"); // nm
+  // ISO country code of the pilot's position (from the client's reverse
+  // geocoding). Only used to know whether the official AIP covers this area.
+  const country = (searchParams.get("country") ?? "").trim().toUpperCase().slice(0, 2);
 
   // ── 1) Real NOTAMs (FAA) ──────────────────────────────────────────────────
   const faaItems = await fetchFaaNotams(lat, lon, radius);
@@ -172,7 +179,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // ── 2) Fallback: nearby restricted airspaces (OpenAIP / local) ────────────
+  // ── 2) Fallback: nearby restricted airspaces (OpenAIP / official AIP / local)
   const degOffset = (radius / 60) * 1.5;
   const bbox = `${lon - degOffset},${lat - degOffset},${lon + degOffset},${lat + degOffset}`;
   let features: AirspaceFeature[] = [];
@@ -192,30 +199,42 @@ export async function GET(req: NextRequest) {
   try {
     let usedLive = false;
     if (apiKey) {
-      const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`, {
-        headers: { 'x-openaip-api-key': apiKey, 'x-openaip-client-id': apiKey, 'Accept': 'application/json' },
-        next: { revalidate: 3600 },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        console.warn(`[NOTAMs] OpenAIP API error: ${response.statusText}. Falling back to local data.`);
-        features = await loadLocalFeatures();
-      } else {
-        const data = await response.json();
-        interface OpenAipAirspace { geometry: GeoPolygon | null; [k: string]: unknown }
-        features = ((data.items as OpenAipAirspace[]) || []).map((item) => ({
-          type: "Feature" as const,
-          properties: item as AirspaceFeature['properties'],
-          geometry: item.geometry,
-        }));
-        usedLive = true;
+      try {
+        const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`, {
+          headers: { 'x-openaip-api-key': apiKey, 'x-openaip-client-id': apiKey, 'Accept': 'application/json' },
+          next: { revalidate: 3600 },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) {
+          console.warn(`[NOTAMs] OpenAIP API error: ${response.statusText}. Falling back to official AIP / local data.`);
+        } else {
+          const data = await response.json();
+          interface OpenAipAirspace { geometry: GeoPolygon | null; [k: string]: unknown }
+          features = ((data.items as OpenAipAirspace[]) || []).map((item) => ({
+            type: "Feature" as const,
+            properties: item as AirspaceFeature['properties'],
+            geometry: item.geometry,
+          }));
+          usedLive = true;
+        }
+      } catch (err) {
+        console.warn('[NOTAMs] OpenAIP unreachable. Falling back to official AIP / local data.', err);
       }
-    } else {
-      features = await loadLocalFeatures();
+    }
+
+    // Backup when OpenAIP is not available.
+    let localFeatures: AirspaceFeature[] = [];
+    let backup: Awaited<ReturnType<typeof aipSourceFor>> = null;
+    if (!usedLive) {
+      const [local, aip, src] = await Promise.all([loadLocalFeatures(), loadAllAipFeatures(), aipSourceFor(country)]);
+      localFeatures = local;
+      backup = src;
+      features = [...aip, ...local];
     }
 
     // OpenAIP v2 airspace type codes (1 = Restricted, 2 = Danger, 3 = Prohibited,
     // 4 = CTR, 7 = TMA, 31 = TFR). Code 0 means "Other" and is not a restriction.
+    // The official AIP files use the same codes.
     const TYPE_LABELS: Record<number, string> = {
       1: "RESTRICTED AREA",
       2: "DANGER AREA",
@@ -224,20 +243,54 @@ export async function GET(req: NextRequest) {
       7: "TMA — TERMINAL MANEUVERING AREA",
       31: "TFR — TEMPORARY FLIGHT RESTRICTION",
     };
+    const TYPE_ES: Record<number, string> = {
+      1: "Zona restringida",
+      2: "Zona peligrosa",
+      3: "Zona prohibida",
+    };
 
-    const nearbyRestricted = features.filter((f) => {
+    const nearby: { f: AirspaceFeature; d: number | null }[] = [];
+    for (const f of features) {
       const type = f.properties?.type;
-      if (typeof type !== 'number' || !(type in TYPE_LABELS)) return false;
-      return isClose(f.geometry, lat, lon, radius);
-    });
+      if (typeof type !== 'number' || !(type in TYPE_LABELS)) continue;
+      const d = zoneDistanceNm(f.geometry, lat, lon);
+      if (d !== null && d <= radius) nearby.push({ f, d });
+    }
 
-    const items = nearbyRestricted.map((f) => {
+    const items = nearby.map(({ f, d }) => {
       const airspaceType = f.properties?.type ?? -1;
       const typeLabel = TYPE_LABELS[airspaceType] ?? "RESTRICTED AIRSPACE";
-      const centroid = getCentroid(f.geometry);
-      const distanceNm = centroid
-        ? Math.round(getDistanceNm(lat, lon, centroid[0], centroid[1]) * 10) / 10
-        : null;
+      const distanceNm = d === null ? null : Math.round(d * 10) / 10;
+      const aip = f.properties.aip;
+      if (aip) {
+        const kind = TYPE_ES[airspaceType] ?? 'Zona';
+        const countryName = AIP_COUNTRIES[f.properties.country ?? '']?.countryName ?? (f.properties.country ?? '');
+        const text = [
+          `${kind}: ${f.properties.name}.`,
+          `Límites verticales: desde ${aip.lower} hasta ${aip.upper}.`,
+          aip.remarks ? `Observaciones: ${aip.remarks}.` : '',
+          `Fuente: AIP ${countryName} (${aip.authority}), AIRAC ${formatAirac(aip.airac)}.`,
+        ].filter(Boolean).join(' ');
+        return {
+          properties: {
+            notamNumber: f.properties.name || aip.id,
+            airspaceType,
+            typeLabel,
+            distanceNm,
+            notamEvent: {
+              id: aip.id,
+              type: "AIP",
+              classification: "AIP",
+              location: f.properties.country || "",
+              // Noon UTC so the date shows the same day in every American time zone.
+              effectiveStart: `${aip.airac}T12:00:00Z`,
+              effectiveEnd: "",
+              text,
+            },
+            geometry: f.geometry,
+          },
+        };
+      }
       return {
         properties: {
           notamNumber: f.properties.name || "UNNAMED AIRSPACE",
@@ -261,11 +314,13 @@ export async function GET(req: NextRequest) {
     items.sort((a, b) => (a.properties.distanceNm ?? 9999) - (b.properties.distanceNm ?? 9999));
 
     // "verified" tells the client whether an empty list really means "no
-    // restricted airspace here". The local file only covers Colombia, so an
-    // empty result from it anywhere else means "we don't know", not "clear".
-    const verified = usedLive || localCovers(features, lat, lon);
+    // restricted airspace here". Only OpenAIP, the official AIP of the
+    // pilot's own country, or the local file's area can confirm that.
+    // Anywhere else an empty result means "we don't know", not "clear".
+    const verified = usedLive || backup !== null || localCovers(localFeatures, lat, lon);
+    const source = usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
-    return NextResponse.json({ items, source: usedLive ? 'airspace-live' : 'airspace-cache', verified, fetchedAt: Date.now() });
+    return NextResponse.json({ items, source, verified, backup, fetchedAt: Date.now() });
   } catch (err) {
     console.error("[NOTAMs API]", err);
     return NextResponse.json(
