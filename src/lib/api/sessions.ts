@@ -48,26 +48,77 @@ export function loadCachedSessions(): FlightSessionRow[] {
   return readLocal();
 }
 
-export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; live: boolean }> {
-  try {
-    const res = await fetch('/api/sessions', { cache: 'no-store' });
-    if (!res.ok) {
-      return { rows: readLocal(), live: false };
+// Where the list came from, so the UI can say why it isn't synced.
+//   live        → read from the cloud (Supabase) for the signed-in user
+//   signed-out  → the server says there is no session (401)
+//   offline     → the request never reached the server
+//   error       → the server answered with an error
+export type SyncState = 'live' | 'signed-out' | 'offline' | 'error';
+
+// Fields a pending row needs to be sent again.
+function toInput(r: FlightSessionRow): NewSessionInput {
+  return {
+    status: r.status,
+    profile: r.profile,
+    duration_seconds: r.duration_seconds,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    conditions: r.conditions,
+    started_at: r.started_at,
+    ended_at: r.ended_at ?? undefined,
+    notes: r.notes ?? undefined,
+  };
+}
+
+// Try once to upload rows that were saved while offline. Returns the rows
+// that are still pending (failed again).
+async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: FlightSessionRow[]; still: FlightSessionRow[] }> {
+  const synced: FlightSessionRow[] = [];
+  const still: FlightSessionRow[] = [];
+  for (const row of pending) {
+    try {
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(toInput(row)),
+      });
+      const data = res.ok ? await res.json() : null;
+      if (data?.source === 'live' && data.session) synced.push(data.session as FlightSessionRow);
+      else still.push(row);
+    } catch {
+      still.push(row);
     }
-    const data = await res.json();
-    const rows = (data.sessions as FlightSessionRow[]) ?? [];
-    if (data.source === 'live') {
-      // Merge: keep any locally-pending rows that haven't been synced.
-      const localPending = readLocal().filter(r => r._pending || r._local);
-      const merged = [...localPending, ...rows];
-      writeLocal(merged);
-      return { rows: merged, live: true };
-    }
-    // dev-bypass → use local
-    return { rows: readLocal(), live: false };
-  } catch {
-    return { rows: readLocal(), live: false };
   }
+  return { synced, still };
+}
+
+export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state: SyncState }> {
+  let res: Response;
+  try {
+    res = await fetch('/api/sessions', { cache: 'no-store' });
+  } catch {
+    return { rows: readLocal(), state: 'offline' };
+  }
+  if (res.status === 401) return { rows: readLocal(), state: 'signed-out' };
+  if (!res.ok) return { rows: readLocal(), state: 'error' };
+
+  let data: { sessions?: FlightSessionRow[]; source?: string };
+  try {
+    data = await res.json();
+  } catch {
+    // Not JSON (for example an HTML page): treat as a server error.
+    return { rows: readLocal(), state: 'error' };
+  }
+  if (data.source !== 'live') return { rows: readLocal(), state: 'offline' };
+
+  // The cloud list is the truth. Only rows that never reached the server are
+  // kept from this device, and we try to upload them now.
+  const serverRows = data.sessions ?? [];
+  const pending = readLocal().filter(r => r._pending);
+  const { synced, still } = pending.length ? await retryPending(pending) : { synced: [], still: [] };
+  const merged = [...still, ...synced, ...serverRows];
+  writeLocal(merged);
+  return { rows: merged, state: 'live' };
 }
 
 export interface NewSessionInput {
