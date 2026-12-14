@@ -1,6 +1,7 @@
 "use client";
 import { formatAirac } from '@/lib/airac';
 import { countryCodeAt } from '@/lib/countryCode';
+import type { PointKind, PointProps, PointsResponse } from '@/lib/openaipPoints';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -69,7 +70,7 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'special',    label: 'Uso Especial',     icon: Flag,       color: '#C0392B', group: 'navigation',  filter: p => p.type === T.SPECIAL },
   { id: 'military',   label: 'Área Militar',     icon: Shield,     color: '#808000', group: 'navigation',  filter: p => p.activity === ACT.MILITARY },
   { id: 'navaids',    label: 'Radioayudas',      icon: RadioTower, color: '#3498DB', group: 'navigation' },
-  { id: 'hanggliding',label: 'Sectores Parapente',icon: Wind,      color: '#E67E22', group: 'navigation' },
+  { id: 'hanggliding',label: 'Parapente y ala delta',icon: Wind,    color: '#E67E22', group: 'navigation' },
   { id: 'obstacles',  label: 'Obstáculos',       icon: AlertTriangle, color: '#E74C3C', group: 'navigation' },
   { id: 'rc',         label: 'RC Airfields',     icon: RadioTower, color: '#00CED1', group: 'navigation',  filter: p => p.activity === ACT.RC },
   { id: 'parachuting',label: 'Paracaidismo',     icon: Crosshair,  color: '#FFD700', group: 'navigation',  filter: p => p.activity === ACT.PARACHUTING },
@@ -82,12 +83,48 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'rain',       label: 'Radar de lluvia',  icon: CloudRain,  color: '#3B82F6', group: 'base' },
   { id: 'cloudsIr',   label: 'Nubes infrarrojas', icon: Cloud,     color: '#9333EA', group: 'base' },
   { id: 'cloudsVis',  label: 'Nubes visibles',   icon: Sun,        color: '#FBBF24', group: 'base' },
+  { id: 'openaipChart', label: 'Carta aeronáutica', icon: MapIcon,   color: '#0EA5E9', group: 'base' },
 ];
+
+// Map layers fed by /api/openaip-points (OpenAIP live, by country).
+const POINT_LAYERS: { id: string; kind: PointKind; color: string }[] = [
+  { id: 'obstacles', kind: 'obstacles', color: '#E74C3C' },
+  { id: 'hanggliding', kind: 'hang-glidings', color: '#E67E22' },
+  { id: 'navaids', kind: 'navaids', color: '#3498DB' },
+];
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Tooltip text of one OpenAIP point. Names come from OpenAIP, so they are escaped. */
+function pointTooltip(kind: PointKind, p: PointProps, color: string): string {
+  const lines: string[] = [];
+  if (kind === 'obstacles') {
+    lines.push(`${p.typeLabel} · altura ${p.heightM != null ? `${p.heightM} m` : 'desconocida'}`);
+    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
+  } else if (kind === 'hang-glidings') {
+    lines.push(p.typeLabel);
+    if (p.windDirs) lines.push(`Viento apto: ${p.windDirs}`);
+    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
+  } else {
+    lines.push([p.typeLabel, p.frequency].filter(Boolean).join(' · '));
+  }
+  const title = kind === 'navaids' && p.identifier ? `${p.identifier} · ${p.name}` : p.name;
+  return `<div style="font-size: 10px; font-weight: bold;">${escapeHtml(title)}`
+    + lines.map((l) => `<br/><span style="color: ${color};">${escapeHtml(l)}</span>`).join('')
+    + `<br/><span style="opacity: .6; font-weight: normal;">OpenAIP</span></div>`;
+}
+
+const POINT_ICON: Record<PointKind, string> = {
+  obstacles: `<div style="width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #E74C3C; filter: drop-shadow(0 0 2px #E74C3C);"></div>`,
+  'hang-glidings': `<div style="width: 16px; height: 16px; background: #E67E22; border: 2px solid white; border-radius: 4px; box-shadow: 0 0 4px #E67E22; display: flex; align-items: center; justify-content: center;"><span style="color: white; font-size: 10px;">🪁</span></div>`,
+  navaids: `<div style="width: 14px; height: 14px; background: #3498DB; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 4px #3498DB;"></div>`,
+};
 
 const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
+  openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
 };
@@ -208,9 +245,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const [rainPath, setRainPath] = useState<string | null>(null);
   const [rainError, setRainError] = useState(false);
   const [airspaces, setAirspaces] = useState<AirspaceFeature[]>([]);
-  const [navaidsData, setNavaidsData] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [hangGlidingData, setHangGlidingData] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [obstaclesData, setObstaclesData] = useState<GeoJSON.FeatureCollection | null>(null);
+  // OpenAIP points per layer; `v` changes with each answer so <GeoJSON> redraws.
+  const [points, setPoints] = useState<Partial<Record<PointKind, PointsResponse & { v: number }>>>({});
   // GOES-19 GeoColor satellite layer (cloud cover, both hemispheres)
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
   // Colombia local airport info (from co_airports.geojson)
@@ -241,11 +277,6 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         setCoAirports(map);
       })
       .catch(() => {});
-
-    // Load extra geospatial layers
-    fetch('/data/navaids.geojson').then(r => r.json()).then(d => setNavaidsData(d)).catch(() => {});
-    fetch('/data/hang_gliding.geojson').then(r => r.json()).then(d => setHangGlidingData(d)).catch(() => {});
-    fetch('/data/obstaculos.geojson').then(r => r.json()).then(d => setObstaclesData(d)).catch(() => {});
   }, []);
 
   const handleMapMove = useCallback((lat: number, lon: number, zoom: number, bbox: string) => {
@@ -348,6 +379,31 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     return () => { cancelled = true; };
   }, [mapState.bbox, mapState.lat, mapState.lon]);
 
+  // Obstacles, free-flight sites and navaids: only for the layers that are on.
+  const pointKindsOn = POINT_LAYERS.filter(l => layers[l.id]).map(l => l.kind).join(',');
+  useEffect(() => {
+    if (!pointKindsOn) return;
+    const parts = mapState.bbox.split(',');
+    if (parts.length !== 4) return;
+    // Rounded so the CDN can reuse answers for nearby views.
+    const [south, west, north, east] = parts.map(v => Number(v).toFixed(2));
+    let cancelled = false;
+    countryCodeAt(mapState.lat, mapState.lon).then(cc => Promise.all(pointKindsOn.split(',').map(kind =>
+      fetch(`/api/openaip-points?kind=${kind}&south=${south}&west=${west}&north=${north}&east=${east}${cc ? `&country=${cc}` : ''}`)
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((d: PointsResponse) => {
+          if (!cancelled && d.features) setPoints(p => ({ ...p, [kind]: { ...d, v: (p[kind as PointKind]?.v ?? 0) + 1 } }));
+        })
+        // A failed refresh must not leave the previous area's markers as if
+        // current, nor look like "nothing here": it shows the no-data badge.
+        .catch(() => {
+          if (!cancelled) setPoints(p => ({ ...p, [kind]: { type: 'FeatureCollection', features: [], source: 'unavailable', v: (p[kind as PointKind]?.v ?? 0) + 1 } }));
+        })
+    ))).catch(() => {});
+    return () => { cancelled = true; };
+  }, [pointKindsOn, mapState.bbox, mapState.lat, mapState.lon]);
+  const pointsUnavailable = POINT_LAYERS.filter(l => layers[l.id] && points[l.kind]?.source === 'unavailable');
+
   // Base map URLs
   const googleVectorUrl = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
   const googleSatelliteUrl = "https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}";
@@ -439,62 +495,26 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           />
         )}
 
-        {/* Navaids Layer */}
-        {layers.navaids && navaidsData && (
-          <GeoJSON 
-            key="layer-navaids"
-            data={navaidsData} 
-            pointToLayer={(f, latlng) => {
-              const icon = L.divIcon({
-                className: 'custom-icon',
-                html: `<div style="width: 14px; height: 14px; background: #3498DB; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 4px #3498DB;"></div>`,
-                iconSize: [14, 14]
-              });
-              return L.marker(latlng, { icon }).bindTooltip(
-                `<div style="font-size: 10px; font-weight: bold;">${f.properties.name || f.properties.identifier}<br/><span style="color: #3498DB;">Radioayuda ${f.properties.type || ''}</span></div>`,
-                { direction: 'top', offset: [0, -7], className: 'custom-tooltip' }
-              );
-            }} 
-          />
+        {/* OpenAIP aeronautical chart (proxied: the key stays on the server) */}
+        {layers.openaipChart && (
+          <TileLayer url="/api/openaip-tiles/{z}/{x}/{y}" zIndex={4} maxZoom={18} maxNativeZoom={16} />
         )}
 
-        {/* Hang Gliding Layer */}
-        {layers.hanggliding && hangGlidingData && (
-          <GeoJSON 
-            key="layer-hanggliding"
-            data={hangGlidingData} 
-            pointToLayer={(f, latlng) => {
-              const icon = L.divIcon({
-                className: 'custom-icon',
-                html: `<div style="width: 16px; height: 16px; background: #E67E22; border: 2px solid white; border-radius: 4px; box-shadow: 0 0 4px #E67E22; display: flex; align-items: center; justify-content: center;"><span style="color: white; font-size: 10px;">🪁</span></div>`,
-                iconSize: [16, 16]
-              });
-              return L.marker(latlng, { icon }).bindTooltip(
-                `<div style="font-size: 10px; font-weight: bold;">${f.properties.name}<br/><span style="color: #E67E22;">Zona de Parapente</span></div>`,
-                { direction: 'top', offset: [0, -8], className: 'custom-tooltip' }
-              );
-            }} 
-          />
-        )}
-
-        {/* Obstacles Layer */}
-        {layers.obstacles && obstaclesData && (
-          <GeoJSON 
-            key="layer-obstacles"
-            data={obstaclesData} 
-            pointToLayer={(f, latlng) => {
-              const icon = L.divIcon({
-                className: 'custom-icon',
-                html: `<div style="width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #E74C3C; filter: drop-shadow(0 0 2px #E74C3C);"></div>`,
-                iconSize: [14, 14]
-              });
-              return L.marker(latlng, { icon }).bindTooltip(
-                `<div style="font-size: 10px; font-weight: bold;">${f.properties.name || 'Obstáculo'}<br/><span style="color: #E74C3C;">Elevación: ${f.properties.elevation?.value || '?'}m</span></div>`,
-                { direction: 'top', offset: [0, -7], className: 'custom-tooltip' }
-              );
-            }} 
-          />
-        )}
+        {POINT_LAYERS.map(({ id, kind, color }) => {
+          const data = points[kind];
+          if (!layers[id] || !data) return null;
+          return (
+            <GeoJSON
+              key={`layer-${kind}-${data.v}`}
+              data={data as unknown as GeoJSON.FeatureCollection}
+              pointToLayer={(f, latlng) => L.marker(latlng, {
+                icon: L.divIcon({ className: 'custom-icon', html: POINT_ICON[kind], iconSize: [16, 16] }),
+              }).bindTooltip(pointTooltip(kind, f.properties as PointProps, color), {
+                direction: 'top', offset: [0, -8], className: 'custom-tooltip',
+              })}
+            />
+          );
+        })}
 
         {/* ── Marcadores de Espacio Aéreo GeoJSON ── */}
         {airspaces.map((f, idx) => {
@@ -613,6 +633,26 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             GOES‑19{goesTile?.iso ? ` · ${new Date(goesTile.iso).toUTCString().slice(17, 22)}Z` : ''}
           </span>
+        </div>
+      )}
+
+      {pointsUnavailable.length > 0 && (
+        <div className="absolute bottom-48 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <AlertTriangle className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
+            Sin datos de OpenAIP aquí: {pointsUnavailable.map(l => LAYER_DEFS.find(d => d.id === l.id)?.label.toLowerCase()).join(', ')}
+          </span>
+        </div>
+      )}
+
+      {layers.openaipChart && (
+        <div className="absolute bottom-40 left-4 z-[1000] px-2 py-1 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <a href="https://www.openaip.net" target="_blank" rel="noopener noreferrer"
+            className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
+            Carta © openAIP
+          </a>
         </div>
       )}
 

@@ -1,9 +1,10 @@
 "use client";
-// Small data hooks for the Vuelo summary cards: the nearest METAR stations and
-// the airspace around the pilot. Each result is tagged with the place it was
+// Small data hooks for the Vuelo summary cards: the nearest METAR stations,
+// the airspace and the obstacles around the pilot. Each result is tagged with the place it was
 // fetched for, so a card never shows the previous place's data as current.
 
-import { notamsUrl } from '@/lib/countryCode';
+import { countryCodeAt, notamsUrl } from '@/lib/countryCode';
+import type { PointProps, PointsResponse } from '@/lib/openaipPoints';
 import type { AipBackupInfo } from '@/lib/airac';
 import { useEffect, useState } from 'react';
 import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM, type AirspaceTone } from '@/lib/airspace';
@@ -130,6 +131,53 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
           }
         }
         setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false, backup: d.backup ?? null, zones }, error: false });
+      })
+      .catch((err: Error) => {
+        if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });
+      });
+    return () => ctrl.abort();
+  }, [lat, lon]);
+
+  const current = res.key === key && key !== '';
+  return {
+    loading: key !== '' && !current,
+    error: current && res.error,
+    summary: current ? res.data : null,
+  };
+}
+
+/** Obstacles from OpenAIP are checked this close to the pilot (drone range). */
+export const OBSTACLE_RADIUS_KM = 1;
+
+export interface NearbyObstacles {
+  items: PointProps[];
+  source: PointsResponse['source'];
+  withCopy: boolean;
+  /** Country checked; obstacles across a border are not included. */
+  country: string | null;
+}
+
+/** Obstacles (towers, wind turbines, buildings…) within 1 km, nearest first. */
+export function useNearbyObstacles(rawLat: number | null, rawLon: number | null) {
+  // ~10 m grid: GPS jitter must not restart a lookup that can take seconds.
+  const lat = rawLat == null ? null : Number(rawLat.toFixed(4));
+  const lon = rawLon == null ? null : Number(rawLon.toFixed(4));
+  const key = lat != null && lon != null ? `${lat},${lon}` : '';
+  const [res, setRes] = useState<Tagged<NearbyObstacles>>({ key: '', data: null, error: false });
+
+  useEffect(() => {
+    if (lat == null || lon == null) return;
+    const ctrl = new AbortController();
+    const k = `${lat},${lon}`;
+    countryCodeAt(lat, lon)
+      .then(async (cc) => {
+        const r = await fetch(
+          `/api/openaip-points?kind=obstacles&lat=${lat}&lon=${lon}&radiusKm=${OBSTACLE_RADIUS_KM}${cc ? `&country=${cc}` : ''}`,
+          { signal: ctrl.signal },
+        );
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json() as PointsResponse;
+        setRes({ key: k, data: { items: d.features.map((f) => f.properties), source: d.source, withCopy: !!d.withCopy, country: cc }, error: false });
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });

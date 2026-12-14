@@ -26,6 +26,8 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Por revisar
 
+- **Licencia de OpenAIP:** CC BY-NC 4.0 (no comercial). Si la app se cobra, pedir permiso a OpenAIP.
+
 - **Prueba en un teléfono real** y **guardar un vuelo con una cuenta real** (hasta ahora: navegador, demo y la base de datos por dentro).
 - **Aeródromos sin METAR:** decidir qué mostrar cuando el más cercano no publica METAR.
 - **Supabase:** el revisor avisa que los nombres de las tablas se ven por GraphQL (los datos siguen protegidos; la app no usa GraphQL). **No apagar "Email"** en Supabase: el código por correo lo usa.
@@ -50,6 +52,7 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 - Estado de despegue: el peor entre el clima y el espacio aéreo. Dentro de una zona prohibida o restringida dice **VUELO CANCELADO** y nombra la zona.
 - Seis tarjetas que abren un panel con el detalle: viento (en nudos), Kp, METAR más cercano, espacio aéreo, condiciones y luz del día.
+- Aviso de obstáculos registrados a menos de 1 km (torres, edificios, aerogeneradores). Solo informa: no cambia la decisión de vuelo.
 
 ### Pestaña Clima
 
@@ -57,7 +60,7 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Pestaña Mapa
 
-- Un mapa con capas: espacio aéreo, METAR por aeropuerto, radar de lluvia, nubes, viento animado y tráfico aéreo cercano (ADS-B).
+- Un mapa con capas: espacio aéreo, METAR por aeropuerto, radar de lluvia, nubes, viento animado, tráfico aéreo cercano (ADS-B), obstáculos, sitios de parapente y ala delta, radioayudas y la carta aeronáutica de OpenAIP.
 
 ### Pestaña Bitácora
 
@@ -110,6 +113,8 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Kp | NOAA SWPC | GFZ Potsdam |
 | Espacio aéreo | OpenAIP, pedido por país (la búsqueda por zona la bloquea su Cloudflare) | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 20 mar 2025). También cuando OpenAIP no tiene zonas del país o tiene más de 500 |
 | Tráfico ADS-B | adsb.fi y ADSB.lol | Airplanes.live, AviationStack y OpenSky (según claves) |
+| Obstáculos, vuelo libre, radioayudas | OpenAIP por país (en Colombia, sumada la copia de junio de 2026) | La copia de Colombia; fuera de Colombia, "no se pudo revisar" |
+| Carta aeronáutica | Teselas de OpenAIP, pasadas por el servidor | — |
 | País de la ubicación | BigDataCloud | OpenStreetMap |
 
 Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y correr `node scripts/aip/build-aip.mjs hn`.

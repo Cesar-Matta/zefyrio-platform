@@ -9,6 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Obstáculos, vuelo libre y carta aeronáutica de OpenAIP
+
+- **Aviso de obstáculos cerca del vuelo:** en la tarjeta de espacio aéreo sale el obstáculo registrado más cercano (por ejemplo "edificio a 410 m"). Su panel lista los de menos de 1 km con su tipo (torre, edificio, aerogenerador, chimenea), su distancia y su altura. Es solo un aviso: la lista de OpenAIP está incompleta y no cambia la decisión de vuelo. Si no se pudo revisar, lo dice; nunca dice "no hay" sin haber revisado.
+- **Mapa:** las capas de obstáculos, parapente y ala delta, y radioayudas ya no salen de archivos fijos de Colombia, sino de OpenAIP en vivo, del país del centro del mapa. Los sitios de vuelo libre muestran si son despegue o aterrizaje y con qué vientos sirven; las radioayudas, su tipo y frecuencia. Si OpenAIP no entrega datos de ese país, sale el aviso "Sin datos de OpenAIP aquí".
+- **Carta aeronáutica** (Mapa → Mapa base): la capa de OpenAIP encima del mapa, con su crédito. La clave no llega al teléfono: las imágenes pasan por el servidor y se guardan un día.
+- En Colombia se suma siempre la copia guardada de junio de 2026, porque OpenAIP en vivo tiene menos datos (obstáculos: 11 en vivo y 56 en la copia, entre ellos la torre BD Bacatá de 216 m).
+- Comprobado en el PC: Bogotá (BD Bacatá a menos de 10 m, 216 m de altura), Honduras (aerogeneradores en vivo), Alemania y EE. UU. ("no se pudo revisar"), la carta en el mapa y las capas encendidas. Revisión de tipos, lint y compilación sin errores.
+- **Auditoría:** 5 rondas de revisión de código (el máximo). Corregido: decir "no hay" cuando no se pudo revisar (varios casos), duplicados entre la copia y OpenAIP, fallos pasajeros guardados una hora, capas viejas tras un fallo, búsqueda reiniciada por el GPS y la fuente mal indicada. Descartado: el aviso de pies contra metros, porque OpenAIP documenta que esas alturas siempre vienen en metros.
+
 ### 14 de diciembre de 2026 · Publicado · OpenAIP vuelve a funcionar
 
 - **La causa:** la cuenta y la clave de OpenAIP estaban bien. La protección de OpenAIP (Cloudflare) bloquea toda búsqueda "por zona del mapa", con clave o sin ella. La búsqueda "por país" sí responde.
@@ -162,6 +171,9 @@ El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 - Las tablas se pueden ver por GraphQL (sus nombres, no los datos de otros pilotos: cada fila sigue protegida). La app no usa GraphQL.
 
 ### Por revisar
+
+- **OpenAIP, detalles menores que quedan de la auditoría:** el mapa solo pide el país del centro (no los vecinos que se ven), al volver a encender una capa se ven un momento los puntos de la zona anterior, y la ruta de la carta no tiene límite de uso (cualquiera podría gastar la cuota de la clave). En países con más de 1.000 obstáculos (EE. UU., Alemania) no se pueden revisar por ahora.
+- **Licencia de OpenAIP:** sus datos son CC BY-NC 4.0 (no comercial). Si Zefyrio se cobra, hay que pedir permiso a OpenAIP.
 
 - **Ver la app publicada en un teléfono real.** Desde aquí solo se puede revisar en un navegador.
 - **Guardar un vuelo y el perfil en la nube con una cuenta real.** Desde aquí no se entra con cuentas; se revisó la base de datos por dentro y el demo.

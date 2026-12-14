@@ -15,7 +15,8 @@ import { DRONE_LIMITS } from '@/lib/limits';
 import { formatKpBlock } from '@/lib/kpFormat';
 import Sheet from '@/components/ui/Sheet';
 import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
-import { useNearbyMetar, useAirspaceSummary, type MetarStation } from './useNearby';
+import { useNearbyMetar, useAirspaceSummary, useNearbyObstacles, OBSTACLE_RADIUS_KM, type MetarStation, type NearbyObstacles } from './useNearby';
+import { formatMeters, type PointProps } from '@/lib/openaipPoints';
 import { aipLabel } from '@/lib/airac';
 import { AIRSPACE_SEVERITY } from '@/lib/airspace';
 import { airspaceVerdict, worseStatus, type AirspaceVerdict, type AirspaceInput } from '@/lib/airspaceDecision';
@@ -60,6 +61,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   const close = () => setSheet(null);
   const metar = useNearbyMetar(lat, lon);
   const airspace = useAirspaceSummary(lat, lon);
+  const obstacles = useNearbyObstacles(lat, lon);
   const sample = !!data.isSample;
 
   // ── Wind ──
@@ -108,6 +110,12 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm.toFixed(1)} NM` : ''}${src}`;
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
+  }
+  // The nearest registered obstacle is a heads-up only: OpenAIP's list is
+  // incomplete, so it never changes the takeoff decision.
+  const nearObstacle = obstacles.summary?.items[0];
+  if (nearObstacle?.distanceM != null && as && !airspace.error) {
+    airDetail += ` · ${nearObstacle.typeLabel.toLowerCase()} a ${formatMeters(nearObstacle.distanceM)}`;
   }
 
   // ── Takeoff decision: the weather status, capped by the airspace ──
@@ -218,6 +226,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         {lat !== null && lon !== null ? (
           <>
             <NoFlyZones lat={lat} lon={lon} />
+            <ObstaclesNote {...obstacles} />
             <NotamAlert lat={lat} lon={lon} />
           </>
         ) : <Note tone="warn">Necesitamos tu ubicación para revisar las zonas cercanas.</Note>}
@@ -370,6 +379,46 @@ function Mini({ label, value, color }: { label: string; value: string; color?: s
       <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{label}</p>
       <p className="text-[14px] font-semibold" style={{ color: color ?? 'var(--z-text)' }}>{value}</p>
     </div>
+  );
+}
+
+/** "Colombia", or the code when the browser has no name for it. */
+function countryName(cc: string): string {
+  try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(cc) ?? cc; } catch { return cc; }
+}
+
+function obstacleLine(o: PointProps): string {
+  const what = o.name !== o.typeLabel ? `${o.typeLabel} «${o.name}»` : o.typeLabel;
+  const height = o.heightM != null ? `altura ${o.heightM} m` : 'altura desconocida';
+  return `${what} · a ${formatMeters(o.distanceM ?? 0)} · ${height}`;
+}
+
+/** Obstacles near the pilot. Informative: never changes the GO / no-go. */
+function ObstaclesNote({ loading, error, summary }: { loading: boolean; error: boolean; summary: NearbyObstacles | null }) {
+  const km = `${OBSTACLE_RADIUS_KM} km`;
+  if (loading) return <Searching text={`Buscando obstáculos a ${km}…`} />;
+  if (error || !summary || summary.source === 'unavailable') {
+    return <Note tone="warn">No se pudieron revisar los obstáculos cercanos. Mira bien el lugar antes de volar.</Note>;
+  }
+  const scope = summary.country ? ` Solo se revisa ${countryName(summary.country)}.` : '';
+  if (summary.items.length === 0) {
+    return (
+      <Note>
+        {summary.source === 'none'
+          ? 'OpenAIP no tiene obstáculos registrados para esta zona.'
+          : `Sin obstáculos registrados a ${km}.`}
+        {' '}La lista está incompleta: mira bien el lugar antes de volar.{scope}
+      </Note>
+    );
+  }
+  return (
+    <Note tone="warn">
+      <b>Obstáculos registrados a menos de {km}:</b>
+      {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o)}</span>)}
+      <span className="block mt-1 text-[11px]" style={{ color: 'var(--z-muted)' }}>
+        Fuente: OpenAIP{summary.source === 'file' ? ' (copia de junio de 2026)' : summary.withCopy ? ' (en vivo y copia de junio de 2026)' : ''}. La lista está incompleta y no cambia la decisión de vuelo.{scope}
+      </span>
+    </Note>
   );
 }
 
