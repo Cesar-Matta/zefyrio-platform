@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
-import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAerodromeZones, loadAllAipFeatures } from '@/lib/aipBackup';
+import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAerodromeZones, loadAllAipFeatures, loadExtraDroneZones } from '@/lib/aipBackup';
 import { EDGE_NM, aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
 import { AC, AEROCIVIL_VIEWER, boxAround, fetchAerocivil, type AerocivilZone } from '@/lib/aerocivil';
@@ -335,9 +335,10 @@ export async function GET(req: NextRequest) {
       backup = src;
       features = [...aip, ...local];
     }
-    // Aerodrome and heliport circles apply whichever source gave the rest.
-    const adZones = await loadAerodromeZones();
+    // Aerodrome circles, protected areas and sensitive sites apply whichever source gave the rest.
+    const [adZones, extraZones] = await Promise.all([loadAerodromeZones(), loadExtraDroneZones()]);
     if (adZones) features = [...features, ...adZones];
+    if (extraZones) features = [...features, ...extraZones];
 
     // OpenAIP v2 airspace type codes (1 = Restricted, 2 = Danger, 3 = Prohibited,
     // 4 = CTR, 7 = TMA, 31 = TFR). Code 0 means "Other" and is not a restriction.
@@ -352,6 +353,9 @@ export async function GET(req: NextRequest) {
       130: "AEROPUERTO — 5 KM SIN DRONES",
       131: "AERÓDROMO — 3 KM SIN DRONES",
       132: "HELIPUERTO — 1 KM SIN DRONES",
+      133: "RESERVA BIOLÓGICA — NO VUELO DRONES",
+      134: "ÁREA PROTEGIDA — PRECAUCIÓN",
+      135: "SITIO SENSIBLE — NO VUELO DRONES",
     };
     const TYPE_ES: Record<number, string> = {
       1: "Zona restringida",
@@ -360,14 +364,19 @@ export async function GET(req: NextRequest) {
       130: "Zona de no vuelo para drones",
       131: "Zona de no vuelo para drones",
       132: "Zona de no vuelo para drones",
+      133: "Reserva biológica",
+      134: "Área protegida",
+      135: "Sitio sensible",
     };
 
     const nearby: { f: AirspaceFeature; d: number | null }[] = [];
     for (const f of features) {
       const type = f.properties?.type;
       if (typeof type !== 'number' || !(type in TYPE_LABELS)) continue;
+      // Cap sensitive sites to 2 NM so distant hospitals/buildings across town do not flood the list.
+      const maxD = type === 135 ? Math.min(radius, 2) : radius;
       const d = zoneDistanceNm(f.geometry, lat, lon);
-      if (d !== null && d <= radius) nearby.push({ f, d });
+      if (d !== null && d <= maxD) nearby.push({ f, d });
     }
 
     const items = nearby.map(({ f, d }) => {
@@ -400,7 +409,7 @@ export async function GET(req: NextRequest) {
               effectiveEnd: "",
               text,
             },
-            geometry: f.geometry,
+            ...(airspaceType >= 133 && airspaceType <= 135 ? {} : { geometry: f.geometry }),
           },
         };
       }
@@ -432,7 +441,7 @@ export async function GET(req: NextRequest) {
     // restricted airspace here". Only OpenAIP, the official AIP of the
     // pilot's own country, or the local file's area can confirm that.
     // Anywhere else an empty result means "we don't know", not "clear".
-    const verified = adZones !== null && (usedLive || backup !== null || localCovers(localFeatures, lat, lon));
+    const verified = adZones !== null && extraZones !== null && (usedLive || backup !== null || localCovers(localFeatures, lat, lon));
     const source = usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
     return NextResponse.json({ items: [...extraFaa, ...items], source, verified, backup, fetchedAt: Date.now() });

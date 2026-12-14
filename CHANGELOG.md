@@ -9,6 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Honduras: áreas protegidas, reservas biológicas y sitios sensibles
+
+- **Áreas protegidas oficiales de Honduras (SINAPH / ICF):** cargadas las 75 áreas protegidas declaradas. Las **12 reservas biológicas** (como Cerro de Uyuca, El Chile, Misoco, Opalaca o Güisayote) marcan **VUELO CANCELADO** dentro y **PRECAUCIÓN** cerca del borde; las otras **63 áreas protegidas** (como Parque Nacional La Tigra o Cayos Cochinos) marcan **PRECAUCIÓN** dentro.
+- **451 sitios sensibles de Honduras (regla 11 de la Circular AHAC):** hospitales (174), subestaciones (67), sedes de gobierno y tribunales (55), plantas eléctricas (46), instalaciones militares (38), embajadas y consulados (24), centros penitenciarios (22), represas (21) y puertos (4). Marcan **VUELO CANCELADO** sobre el sitio y **PRECAUCIÓN** a menos de 0.1 NM del borde.
+- **Aviso de cobertura incompleta y crédito de mapa:** el panel de espacio aéreo en Honduras advierte que la lista de sitios sensibles puede estar incompleta; el mapa muestra el crédito mínimo `© OpenStreetMap` cuando hay sitios sensibles visibles.
+- **Mapa:** tres capas nuevas activas por defecto en *Zonas dron* (*Reservas biológicas*, *Áreas protegidas* y *Sitios sensibles*); soporte completo para polígonos grandes (`MultiPolygon`) aunque el usuario haga zoom dentro de un parque.
+- **Auditoría (2 rondas limpias):** `tsc`, `eslint`, `next build` y pruebas reales de API y navegador en Reserva Biológica Cerro de Uyuca (NO-GO), Hospital San Felipe (NO-GO), Represa José Cecilio del Valle (NO-GO), Parque Nacional La Tigra (PRECAUCIÓN por área protegida) y mapa de Tegucigalpa (`© OpenStreetMap` visible, cero fugas de nombres de fuente en textos).
+- **Generador:** `scripts/aip/build-hn-zones.mjs` genera `public/data/aip/hn-pa.geojson` (834 KB) y `public/data/aip/hn-sensitive.geojson` (361 KB).
+
 ### 14 de diciembre de 2026 · Publicado · Pantalla completa, mapa 16:9, capas ordenadas, aeropuertos, nubes globales e íconos de dron
 
 - **Menú inferior siempre visible al abrir:** ajustado el alto real de la app (`100dvh`) en móvil y en PC para que la barra de menú de abajo se vea desde el primer momento sin tener que deslizar.

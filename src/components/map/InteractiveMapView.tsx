@@ -71,6 +71,9 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'adNoFly',    label: 'Aeropuertos · no vuelo', icon: RadioTower, color: '#F97316', group: 'drones',   filter: p => p.type === 'AD6' || p.type === 'HN_CTL' },
   { id: 'aerodromes', label: 'Aeródromos',            icon: RadioTower,  color: '#FB923C', group: 'drones',   filter: p => p.type === 'HN_AD' },
   { id: 'heliports',  label: 'Helipuertos',           icon: Target,      color: '#EC4899', group: 'drones',   filter: p => p.type === 'HEL' || p.type === 'HN_HEL' },
+  { id: 'bioReserves',    label: 'Reservas biológicas', icon: ShieldAlert, color: '#DC2626', group: 'drones', filter: p => p.type === 'HN_BIO' },
+  { id: 'protectedAreas', label: 'Áreas protegidas',    icon: Shield,      color: '#10B981', group: 'drones', filter: p => p.type === 'HN_PA' },
+  { id: 'sensitiveSites', label: 'Sitios sensibles',    icon: AlertTriangle, color: '#E11D48', group: 'drones', filter: p => p.type === 'HN_SENS' },
   { id: 'adOuter',    label: 'Aeropuertos · 6 a 9 km', icon: RadioTower, color: '#FBBF24', group: 'drones',   filter: p => p.type === 'AD9' },
   { id: 'dep',        label: 'Aviación deportiva',    icon: Wind,        color: '#14B8A6', group: 'drones',   filter: p => p.type === 'DEP' },
   { id: 'range',      label: 'Alcance de tu dron',    icon: DroneIcon,   color: '#22C55E', group: 'drones' },
@@ -142,7 +145,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
-  znvd: true, adNoFly: true, aerodromes: true, heliports: true, adOuter: false, dep: false,
+  znvd: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, sensitiveSites: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
@@ -807,16 +810,22 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         </div>
       )}
 
-      {layers.openaipChart && (
-        <a
-          href="https://www.openaip.net"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="absolute bottom-[74px] right-3 z-[900] text-[9px] font-medium opacity-70 hover:opacity-100"
+      {(layers.openaipChart || (layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS'))) && (
+        <div
+          className="absolute bottom-[74px] right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
           style={{ color: 'var(--z-text)', textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
         >
-          © openAIP
-        </a>
+          {layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:opacity-100">
+              © OpenStreetMap
+            </a>
+          )}
+          {layers.openaipChart && (
+            <a href="https://www.openaip.net" target="_blank" rel="noopener noreferrer" className="hover:opacity-100">
+              © openAIP
+            </a>
+          )}
+        </div>
       )}
 
       {showZones && (

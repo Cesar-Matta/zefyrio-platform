@@ -19,8 +19,13 @@ export type AipSource = AipBackupInfo;
 export { formatAirac } from '@/lib/airac';
 
 /** Países con datos oficiales cargados. */
-export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; aerodromes?: string }> = {
-  HN: { file: 'hn.geojson', countryName: 'Honduras', aerodromes: 'hn-ad.geojson' },
+export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; aerodromes?: string; extraZones?: string[] }> = {
+  HN: {
+    file: 'hn.geojson',
+    countryName: 'Honduras',
+    aerodromes: 'hn-ad.geojson',
+    extraZones: ['hn-pa.geojson', 'hn-sensitive.geojson'],
+  },
 };
 
 interface AipCollection {
@@ -71,6 +76,19 @@ export async function loadAllAipFeatures(): Promise<AirspaceFeature[]> {
  *  Returns null if any file fails to load so callers never treat it as clear. */
 export async function loadAerodromeZones(): Promise<AirspaceFeature[] | null> {
   const files = Object.values(AIP_COUNTRIES).flatMap((c) => (c.aerodromes ? [c.aerodromes] : []));
+  const cols = await Promise.all(files.map(loadFile));
+  const features: AirspaceFeature[] = [];
+  for (const col of cols) {
+    if (!col) return null;
+    features.push(...col.features);
+  }
+  return features;
+}
+
+/** Protected areas (133–134) and sensitive sites (135) for countries that define them.
+ *  Returns null if any file fails to load so callers never treat it as clear. */
+export async function loadExtraDroneZones(): Promise<AirspaceFeature[] | null> {
+  const files = Object.values(AIP_COUNTRIES).flatMap((c) => c.extraZones ?? []);
   const cols = await Promise.all(files.map(loadFile));
   const features: AirspaceFeature[] = [];
   for (const col of cols) {

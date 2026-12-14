@@ -19,7 +19,6 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 ### Espacio aéreo oficial de otros países
 
 - **Brasil:** el DECEA tiene todas las coordenadas, pero son cientos de zonas. Hay que descargarlas de `aisweb.decea.mil.br` y cargarlas con el script de `scripts/aip`, no a mano.
-- **Honduras, sitios sensibles y áreas protegidas:** ya están los círculos de aeropuertos (5 km), aeródromos (3 km) y helipuertos (1 km). Faltan hospitales, cárceles, embajadas, plantas eléctricas, represas, puertos, instalaciones militares y de gobierno, y las reservas biológicas (regla 11 de la Circular COC-ATL-002-2018).
 - **Honduras, aeródromos sin coordenadas:** MHGC, MHLV y MHPJ salen en la lista oficial sin coordenadas, así que no tienen círculo.
 - **México y Argentina:** no se encontró la sección ENR 5.1 oficial (SENEAM y ANAC).
 - **CTR y TMA** todavía no se cargan del AIP (están en ENR 2.1 y AD 2).
@@ -107,8 +106,8 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Colombia: dentro de una zona de no vuelo para drones, a menos de 6 km de un aeropuerto o a menos de 3 km de un helipuerto | NO-GO |
 | Colombia: a menos de 0.1 NM (185 m) del borde de una zona de no vuelo o de un helipuerto | PRECAUCIÓN |
 | Colombia: entre 6 y 9 km de un aeropuerto (máximo 200 ft sobre la pista) o en zona de aviación deportiva | PRECAUCIÓN |
-| Honduras: a menos de 5 km de un aeropuerto, 3 km de un aeródromo o 1 km de un helipuerto | NO-GO |
-| Honduras: a menos de 0.5 NM del borde del círculo de un aeropuerto o aeródromo, o 0.1 NM del de un helipuerto | PRECAUCIÓN |
+| Honduras: a menos de 5 km de un aeropuerto, 3 km de un aeródromo, 1 km de un helipuerto, sobre una reserva biológica o sobre un sitio sensible | NO-GO |
+| Honduras: a menos de 0.5 NM del borde de un aeropuerto, aeródromo o reserva biológica, a 0.1 NM de un helipuerto o sitio sensible, o dentro de otra área protegida | PRECAUCIÓN |
 | Sin ubicación, servicio caído o país sin fuente | PRECAUCIÓN (nunca GO) |
 
 ---
@@ -128,9 +127,9 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | País de la ubicación | BigDataCloud | OpenStreetMap |
 | Satélites por hora | Órbitas de CelesTrak (grupo GNSS), calculadas con satellite.js | — (si no responde, lo dice) |
 
-Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y la lista de AD 1.3 en `scripts/aip/sources/hn-ad-1.3.txt`, y correr `node scripts/aip/build-aip.mjs hn`. El eAIP de Honduras ahora está en COCESNA: https://www.cocesna.org/aipca/AIPMH/inicio.html.
+Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y la lista de AD 1.3 en `scripts/aip/sources/hn-ad-1.3.txt`, y correr `node scripts/aip/build-aip.mjs hn`. El eAIP de Honduras ahora está en COCESNA: https://www.cocesna.org/aipca/AIPMH/inicio.html. Para actualizar áreas protegidas (ICF/SINAPH) y sitios sensibles (OpenStreetMap ODbL): correr `node scripts/aip/build-hn-zones.mjs`.
 
-Reglas de Honduras (Circular AHAC COC-ATL-002-2018): máximo 400 ft; no volar en zonas P, R o D; no volar a menos de 5 km de un aeropuerto, 3 km de un aeródromo no controlado ni 1 km de un helipuerto. En la app: dentro de esos círculos, VUELO CANCELADO; cerca del borde, PRECAUCIÓN.
+Reglas de Honduras (Circular AHAC COC-ATL-002-2018): máximo 400 ft; no volar en zonas P, R o D; no volar a menos de 5 km de un aeropuerto, 3 km de un aeródromo no controlado ni 1 km de un helipuerto; no volar sobre reservas biológicas ni sitios sensibles (hospitales, cárceles, embajadas, plantas y subestaciones eléctricas, represas, puertos, instalaciones militares y sedes de gobierno). Otras áreas protegidas declaradas salen como PRECAUCIÓN.
 
 ---
 

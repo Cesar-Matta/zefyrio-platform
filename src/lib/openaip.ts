@@ -18,10 +18,13 @@ const TYPE_CODE: Record<number, string> = {
   26: 'TMA', // CTA (control area)
   31: 'R',   // TFR (temporary flight restriction)
   36: 'CTR', // MCTR (military CTR)
-  // Not OpenAIP: Honduras no-fly circles around aerodromes (lib/aipBackup.ts)
+  // Not OpenAIP: Honduras drone zones (lib/aipBackup.ts)
   130: 'HN_CTL',
   131: 'HN_AD',
   132: 'HN_HEL',
+  133: 'HN_BIO',
+  134: 'HN_PA',
+  135: 'HN_SENS',
 };
 
 /** Human readable label for the tooltip */
@@ -34,7 +37,8 @@ const TYPE_LABEL: Record<number, string> = {
   28: 'Actividad deportiva o recreativa', 29: 'Restricción de sobrevuelo bajo', 30: 'MRT',
   31: 'TFR', 32: 'Sector VFR', 33: 'Sector FIS', 34: 'LTA', 35: 'UTA', 36: 'MCTR',
   130: 'No vuelo drones · 5 km del aeropuerto', 131: 'No vuelo drones · 3 km del aeródromo',
-  132: 'No vuelo drones · 1 km del helipuerto',
+  132: 'No vuelo drones · 1 km del helipuerto', 133: 'Reserva biológica · no vuelo drones',
+  134: 'Área protegida · precaución', 135: 'Sitio sensible · no vuelo drones',
 };
 
 const MILITARY_TYPES = new Set([14, 16, 25, 36]);

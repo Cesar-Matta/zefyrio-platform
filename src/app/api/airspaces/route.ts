@@ -9,7 +9,7 @@ import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
-import { loadAerodromeZones, loadAllAipFeatures } from '@/lib/aipBackup';
+import { loadAerodromeZones, loadAllAipFeatures, loadExtraDroneZones } from '@/lib/aipBackup';
 import { fetchAerocivil } from '@/lib/aerocivil';
 
 // 'zoom' past 3° because the viewer caps answers at 2000 zones per layer;
@@ -68,21 +68,41 @@ async function getLocalFallback(south: string, west: string, north: string, east
   }
 }
 
-/** True when a polygon has a corner inside the visible area (plus a margin). */
-function touchesBox(geometry: unknown, south: string, west: string, north: string, east: string): boolean {
+/** True when a Polygon or MultiPolygon bounding box intersects the visible area (plus a margin). */
+function touchesBox(geometry: unknown, south: string, west: string, north: string, east: string, pad = 0.5): boolean {
   const g = geometry as { type?: string; coordinates?: unknown } | null;
-  if (!g || g.type !== 'Polygon') return false;
+  if (!g || (g.type !== 'Polygon' && g.type !== 'MultiPolygon')) return false;
   const s = parseFloat(south); const w = parseFloat(west);
   const n = parseFloat(north); const e = parseFloat(east);
-  const PAD = 0.5;
-  const ring = ((g.coordinates as number[][][])?.[0]) ?? [];
-  return ring.some(([lon, lat]) => lat >= s - PAD && lat <= n + PAD && lon >= w - PAD && lon <= e + PAD);
+  const rings: number[][][] =
+    g.type === 'Polygon'
+      ? [((g.coordinates as number[][][])?.[0]) ?? []]
+      : ((g.coordinates as number[][][][]) ?? []).map((p) => p?.[0] ?? []);
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const ring of rings) {
+    for (const [lon, lat] of ring) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+    }
+  }
+  if (!Number.isFinite(minLat)) return false;
+  return maxLat >= s - pad && minLat <= n + pad && maxLon >= w - pad && minLon <= e + pad;
 }
 
-async function getAerodromesInBox(south: string, west: string, north: string, east: string) {
-  const all = await loadAerodromeZones();
-  if (!all) return [];
-  return all.filter((f) => touchesBox(f.geometry, south, west, north, east)).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
+async function getDroneZonesInBox(south: string, west: string, north: string, east: string) {
+  const [ads, extra] = await Promise.all([loadAerodromeZones(), loadExtraDroneZones()]);
+  const span = Math.max(parseFloat(north) - parseFloat(south), parseFloat(east) - parseFloat(west));
+  const all = [...(ads ?? []), ...(extra ?? [])];
+  return all
+    .filter((f) => {
+      const isSmallSensitive = f.properties?.type === 135;
+      // Sensitive site circles (~100 m) are invisible sub-pixel dots when zoomed out past ~2.5°.
+      if (isSmallSensitive && span > 2.5) return false;
+      return touchesBox(f.geometry, south, west, north, east, isSmallSensitive ? 0.15 : 0.5);
+    })
+    .map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
 }
 
 /** Official AIP zones that touch the visible map area. */
@@ -185,7 +205,7 @@ export async function GET(req: NextRequest) {
   // Started now so it runs alongside OpenAIP; awaited where it is used.
   const acPromise = country === 'CO' ? getAerocivil(south, west, north, east) : Promise.resolve(null);
   // Not tied to `country`: near a border the map shows both sides.
-  const adPromise = getAerodromesInBox(south, west, north, east);
+  const adPromise = getDroneZonesInBox(south, west, north, east);
 
   // `openaip` tells us (and anyone checking the response) why a fallback was used.
   const tryFallback = async (openaip: string) => {

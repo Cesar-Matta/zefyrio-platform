@@ -98,10 +98,10 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   }, [lat, lon]);
 
 
-  // Where the data came from, when it is the official AIP backup.
   const sourceLine = backup && (
     <p className="text-[9px] mt-1" style={{ color: 'var(--z-muted)' }}>
       Solo cubre zonas de {backup.countryName}.
+      {backup.country === 'HN' && ' La cobertura de sitios sensibles (hospitales, embajadas, plantas eléctricas, etc.) puede estar incompleta: revisa siempre el entorno.'}
     </p>
   );
 
