@@ -60,7 +60,6 @@ export default function UserMenu() {
 
   const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
   const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
-  const initials = displayName.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <div ref={wrapperRef} className="relative">

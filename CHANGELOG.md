@@ -5,6 +5,8 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 - **Publicado:** ya está en la app en vivo (zefyrio.vercel.app).
 - **En copia de prueba:** está hecho y revisado en la rama `fix/tanda-2`, pero no se publica hasta que César diga que sí.
 
+Para ver la app sin cuenta: zefyrio.vercel.app/demo
+
 ## Hecho
 
 ### 13 de diciembre de 2026 · Publicado
@@ -20,7 +22,7 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 - El panel ya no autoriza el vuelo ni muestra el espacio aéreo como libre cuando los datos son de ejemplo.
 - Índice Kp real de NOAA, con GFZ como fuente de respaldo, mostrando su hora y su fuente.
 
-### 14 de diciembre de 2026 · En copia de prueba (sin publicar)
+### 14 de diciembre de 2026 · Publicado
 
 - Clima con fuente de respaldo (MET Norway) cuando falla la principal (Open-Meteo). La app nunca inventa valores.
 - METAR del aeropuerto más cercano como tercera fuente del clima. Llena los datos que falten y dice de qué estación y de hace cuánto son.
@@ -45,6 +47,13 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
   - **Bitácora:** selector entre Vuelos y Estadísticas.
   - La búsqueda de lugar pasa a una lupa arriba. Las alertas y el modo claro u oscuro están en el menú del avatar.
   - Revisión pieza por pieza contra la app publicada: se devolvieron las capas de nubes infrarrojas y nubes visibles (ahora en el mapa), el aviso "Modo Demo", la etiqueta "Mi posición", las opciones "Mi perfil" y "Configuración" (siguen marcadas "Pronto") y el texto que nombra las fuentes mientras se busca el clima.
+- **Tanda 4, limpieza del código:**
+  - Se quitaron 9 piezas que ninguna pantalla usaba desde el rediseño (el panel de estado viejo, la pestaña METAR vieja con su radar, el aviso SIGMET que ya estaba apagado y botones sueltos).
+  - El revisor de código queda sin errores: tipos claros en tráfico ADS-B, aeropuertos, espacio aéreo y mapa, y variables sin usar borradas.
+  - El archivo `middleware` pasa a llamarse `proxy`, como pide Next.js 16.
+  - La ruta que ubica al usuario por su conexión (`/api/geo`) deja el modo "edge", que Next.js ya no recomienda. Sigue usando la ubicación que da Vercel.
+  - La bitácora guardada en el teléfono queda separada por usuario. Si dos personas usan el mismo teléfono, o el demo y una cuenta real, no ven los vuelos del otro.
+  - Antes de publicar se comparó otra vez con la app en vivo: no se perdió ninguna función.
 
 ## Pendiente
 
@@ -55,7 +64,7 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 
 ### Por revisar
 
-- **Ver el rediseño en un teléfono real** antes de publicarlo. Desde aquí no se pudo abrir la app en un navegador.
+- **Ver el rediseño en un teléfono real.** Desde aquí solo se puede revisar la versión publicada.
 
 - **Aeródromos sin METAR:** no se pudo comprobar desde aquí con la fuente de aviationweather.gov.
 
@@ -66,9 +75,10 @@ Este archivo guarda lo que se ha cambiado en la app y lo que falta. Se actualiza
 - **Lugares guardados:** sitios de vuelo frecuentes para abrirlos con un toque.
 - **GNSS por constelación** (GPS, GLONASS, Galileo, BeiDou). Los datos reales solo se pueden leer en la app nativa de Android.
 
-### Siguientes tandas
+### Quedan avisos menores del revisor de código
 
-- **Tanda 4:** limpieza del código: errores del revisor de código, variables sin usar, archivo `middleware` que Next.js pide renombrar, la ruta `/api/geo` la bitácora guardada en el teléfono sin separar por usuario, y borrar las piezas que quedaron sin usar tras el rediseño.
+- La pantalla de inicio de sesión recarga la página completa después de entrar. Es a propósito, para que la sesión quede activa.
+- Dos imágenes usan la etiqueta `<img>` en lugar de la de Next.js. No afecta el funcionamiento.
 
 ### Más adelante
 

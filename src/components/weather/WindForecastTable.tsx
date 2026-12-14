@@ -1,6 +1,5 @@
 "use client";
 import React from "react";
-import { useTranslation } from "@/lib/i18n/useTranslation";
 import { useStore } from "@/store/useStore";
 import { Navigation } from "lucide-react";
 import { kt } from '@/lib/units';
@@ -12,7 +11,6 @@ const STATE_CONFIG = {
 } as const;
 
 export default function WindForecastTable() {
-  const { t } = useTranslation();
   const { telemetryData } = useStore();
 
   if (!telemetryData?.windForecast || telemetryData.windForecast.length === 0) {

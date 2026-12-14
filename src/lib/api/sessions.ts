@@ -29,19 +29,73 @@ export interface FlightSessionRow {
   _pending?: boolean;     // marker: tried to sync but failed
 }
 
-const LS_KEY = 'zefyrio_flight_sessions_v2';
+// The device copy is kept per signed-in pilot, so two people who share a phone
+// (or the guest demo and a real account) never see each other's flights.
+const LEGACY_KEY = 'zefyrio_flight_sessions_v2';
+const LS_PREFIX = 'zefyrio_flight_sessions_v3_';
+const LAST_UID_KEY = 'zefyrio_flight_sessions_last_uid';
+
+let currentUid: string | null | undefined;
+
+function storage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try { return window.localStorage; } catch { return null; }
+}
+
+// Before the session is read, use the pilot who was signed in last time.
+function uidForCache(): string | null {
+  if (currentUid !== undefined) return currentUid;
+  return storage()?.getItem(LAST_UID_KEY) ?? null;
+}
+
+// Reads the signed-in pilot from the local Supabase session (no network call).
+async function ensureUid(): Promise<string | null> {
+  const ls = storage();
+  if (!ls) return null;
+  try {
+    const { createClient } = await import('@/lib/supabase/client');
+    const { data } = await createClient().auth.getSession();
+    currentUid = data.session?.user.id ?? null;
+  } catch {
+    currentUid = null;
+  }
+  try {
+    if (currentUid) {
+      ls.setItem(LAST_UID_KEY, currentUid);
+      // One-time move of the old shared copy: keep only this pilot's rows
+      // and rows that never reached the server.
+      const legacy = ls.getItem(LEGACY_KEY);
+      if (legacy) {
+        const key = LS_PREFIX + currentUid;
+        if (!ls.getItem(key)) {
+          const rows = (JSON.parse(legacy) as FlightSessionRow[])
+            .filter(r => r.user_id === currentUid || r._pending);
+          ls.setItem(key, JSON.stringify(rows));
+        }
+        ls.removeItem(LEGACY_KEY);
+      }
+    } else {
+      ls.removeItem(LAST_UID_KEY);
+    }
+  } catch {}
+  return currentUid;
+}
 
 function readLocal(): FlightSessionRow[] {
-  if (typeof window === 'undefined') return [];
+  const uid = uidForCache();
+  const ls = storage();
+  if (!uid || !ls) return [];
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = ls.getItem(LS_PREFIX + uid);
     return raw ? JSON.parse(raw) : [];
   } catch { return []; }
 }
 
 function writeLocal(rows: FlightSessionRow[]) {
-  if (typeof window === 'undefined') return;
-  try { localStorage.setItem(LS_KEY, JSON.stringify(rows.slice(0, 200))); } catch {}
+  const uid = uidForCache();
+  const ls = storage();
+  if (!uid || !ls) return;
+  try { ls.setItem(LS_PREFIX + uid, JSON.stringify(rows.slice(0, 200))); } catch {}
 }
 
 export function loadCachedSessions(): FlightSessionRow[] {
@@ -93,6 +147,7 @@ async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: Flig
 }
 
 export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state: SyncState }> {
+  await ensureUid();
   let res: Response;
   try {
     res = await fetch('/api/sessions', { cache: 'no-store' });
@@ -134,6 +189,7 @@ export interface NewSessionInput {
 }
 
 export async function createSession(input: NewSessionInput): Promise<FlightSessionRow> {
+  await ensureUid();
   const optimistic: FlightSessionRow = {
     id: crypto.randomUUID(),
     user_id: 'pending',
@@ -171,6 +227,7 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
 }
 
 export async function deleteSession(id: string): Promise<boolean> {
+  await ensureUid();
   // Optimistic local delete
   writeLocal(readLocal().filter(r => r.id !== id));
   try {

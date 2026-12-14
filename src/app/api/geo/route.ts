@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════
-// ZEFYRIO — Geolocation Resolver (Edge-friendly, zero-latency)
+// ZEFYRIO — Geolocation Resolver (no rate limit, no extra service)
 // Source: Vercel's built-in IP geolocation request headers
 //   x-vercel-ip-country, x-vercel-ip-country-region,
 //   x-vercel-ip-city, x-vercel-ip-latitude, x-vercel-ip-longitude
@@ -11,13 +11,12 @@
 //     is blocked as mixed content from an HTTPS page.
 //   • ipwho.is — inconsistent CORS, sporadic availability.
 //
-// Vercel headers are populated at the edge for every request, so this
+// Vercel adds these headers to every request it serves, so this
 // route is sub-1ms, has no rate limit, no CORS issues, and works
 // globally everywhere Vercel serves traffic from.
 // ═══════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 
-export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {

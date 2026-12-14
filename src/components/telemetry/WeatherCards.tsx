@@ -13,9 +13,8 @@ interface WeatherCardsProps {
   className?: string;
 }
 
-export default function WeatherCards({ temperature, feelsLike, precipMm, clouds, className = "" }: WeatherCardsProps) {
+export default function WeatherCards({ temperature, feelsLike, precipMm, clouds }: WeatherCardsProps) {
   const { t } = useTranslation();
-  const tempColor = temperature > 35 ? '#ff5733' : temperature < 5 ? '#60a5fa' : 'var(--z-text)';
   // Any rain is a NO-GO in the decision engine, so any amount shows blue.
   const rainColor = precipMm === null ? 'var(--color-system-orange)' : precipMm > 0 ? '#3b82f6' : 'var(--color-system-green)';
 

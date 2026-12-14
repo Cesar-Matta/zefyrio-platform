@@ -1,9 +1,8 @@
 "use client";
 // VerticalWindProfile — i18n-ready
-import React, { useState } from "react";
-import { Wind, CalendarDays, X, ChevronDown, ChevronUp } from "lucide-react";
+import React from "react";
+import { Wind } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
-import { useStore } from "@/store/useStore";
 import { kt } from '@/lib/units';
 
 interface VerticalWindProfileProps {
@@ -20,15 +19,8 @@ const STATE_CONFIG = {
 
 export default function VerticalWindProfile({ verticalProfile, className = "" }: VerticalWindProfileProps) {
   const { t } = useTranslation();
-  const { telemetryData } = useStore();
 
   const maxSpeed = Math.max(...verticalProfile.map(l => l.speed), 1);
-
-  const getStateFromSpeed = (speed: number) => {
-    if (speed > 25) return STATE_CONFIG.critical;
-    if (speed > 15) return STATE_CONFIG.warn;
-    return STATE_CONFIG.calm;
-  };
 
   return (
     <section 

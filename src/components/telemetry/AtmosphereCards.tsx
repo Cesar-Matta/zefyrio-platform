@@ -1,7 +1,6 @@
 "use client";
 
 import { Eye, Cloud } from "lucide-react";
-import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface AtmosphereCardsProps {
   visibility: string | null;  // km
@@ -9,8 +8,6 @@ interface AtmosphereCardsProps {
 }
 
 export default function AtmosphereCards({ visibility, cloudBase }: AtmosphereCardsProps) {
-  const { t } = useTranslation();
-  
   const noData = 'var(--color-system-orange)';
   const visNum = visibility === null ? null : parseFloat(visibility);
   const visKnown = visNum !== null && Number.isFinite(visNum);

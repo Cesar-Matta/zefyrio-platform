@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { PlaneTakeoff, Mail, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
 const GoogleIcon = () => (
   <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -21,7 +21,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState(() => {
     // Surface any error returned by the OAuth callback (?error=...)
     if (typeof window === 'undefined') return '';
@@ -71,18 +70,6 @@ export default function LoginPage() {
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
     if (error) setError('No se pudo conectar con Google. Intenta de nuevo.');
-  };
-
-  const handleGuest = async () => {
-    setError('');
-    setLoading(true);
-    const { error } = await supabase.auth.signInAnonymously();
-    if (error) {
-      setError('No se pudo iniciar el demo. Intenta de nuevo.');
-      setLoading(false);
-      return;
-    }
-    window.location.href = '/';
   };
 
 
