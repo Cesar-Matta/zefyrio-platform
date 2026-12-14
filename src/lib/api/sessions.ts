@@ -285,6 +285,7 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
 
 /** Change a saved flight. Offline, the change waits on this device. */
 export async function updateSession(row: FlightSessionRow, changes: NewSessionInput): Promise<FlightSessionRow> {
+  await ensureUid();
   const merged: FlightSessionRow = { ...row, ...changes, ended_at: changes.ended_at ?? row.ended_at, notes: changes.notes ?? null };
   if (row._pending) {
     // Never reached the cloud: it goes up as a new row on the next sync.
