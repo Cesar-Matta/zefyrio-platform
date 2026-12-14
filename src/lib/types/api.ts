@@ -17,6 +17,18 @@ export interface AirspaceProperties {
   upperLimit?: { value: number; unit: number; referenceDatum: number };
   lowerLimit?: { value: number; unit: number; referenceDatum: number };
   createdAt?: string;
+  /** Solo en zonas del AIP oficial (respaldo): datos tal cual los publica la autoridad. */
+  aip?: AipZoneInfo;
+}
+
+export interface AipZoneInfo {
+  id: string;
+  upper: string;
+  lower: string;
+  remarks: string;
+  authority: string;
+  airac: string;
+  url: string;
 }
 
 export interface AirspaceFeature {

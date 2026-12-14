@@ -3,6 +3,8 @@
 // the airspace around the pilot. Each result is tagged with the place it was
 // fetched for, so a card never shows the previous place's data as current.
 
+import { notamsUrl } from '@/lib/countryCode';
+import type { AipBackupInfo } from '@/lib/airac';
 import { useEffect, useState } from 'react';
 import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM, type AirspaceTone } from '@/lib/airspace';
 
@@ -72,6 +74,8 @@ export interface AirspaceSummary {
   worst: { label: string; tone: AirspaceTone; distanceNm: number | null } | null;
   /** False when the server could not confirm the airspace for this spot. */
   verified: boolean;
+  /** Official AIP used as backup (when OpenAIP did not answer), with its date. */
+  backup: AipBackupInfo | null;
 }
 
 interface AirspaceItem {
@@ -87,9 +91,10 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
     if (lat == null || lon == null) return;
     const ctrl = new AbortController();
     const k = `${lat.toFixed(3)},${lon.toFixed(3)}`;
-    fetch(`/api/notams?lat=${lat}&lon=${lon}&radius=${DRONE_AIRSPACE_RADIUS_NM}`, { signal: ctrl.signal })
+    notamsUrl(lat, lon, DRONE_AIRSPACE_RADIUS_NM)
+      .then((url) => fetch(url, { signal: ctrl.signal }))
       .then((r) => r.json())
-      .then((d: { items?: AirspaceItem[]; verified?: boolean }) => {
+      .then((d: { items?: AirspaceItem[]; verified?: boolean; backup?: AipBackupInfo | null }) => {
         const items = (d.items ?? []).filter((z) => {
           const dist = z.properties?.distanceNm;
           return dist == null || dist <= DRONE_AIRSPACE_RADIUS_NM;
@@ -108,7 +113,7 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
             };
           }
         }
-        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false }, error: false });
+        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false, backup: d.backup ?? null }, error: false });
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });

@@ -1,9 +1,12 @@
-// Airspaces API — Live OpenAIP connection for global map rendering
+// Airspaces API — Live OpenAIP connection for global map rendering.
+// When OpenAIP fails: FAA (USA) or the local Colombia file, plus the zones of
+// the official AIPs we have loaded (each one keeps its authority and AIRAC date).
 import { NextRequest, NextResponse } from "next/server";
 import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
+import { loadAllAipFeatures } from '@/lib/aipBackup';
 
 
 /** Fields read from the FAA airspace layers (class airspace and special use). */
@@ -42,6 +45,19 @@ async function getLocalFallback(south: string, west: string, north: string, east
     console.error(err);
     return { type: "FeatureCollection", features: [], error: "Local fallback failed." };
   }
+}
+
+/** Official AIP zones that touch the visible map area. */
+async function getAipInBox(south: string, west: string, north: string, east: string) {
+  const s = parseFloat(south); const w = parseFloat(west);
+  const n = parseFloat(north); const e = parseFloat(east);
+  const PAD = 0.5;
+  const all = await loadAllAipFeatures();
+  return all.filter((f) => {
+    if (!f.geometry || f.geometry.type !== 'Polygon') return false;
+    const ring = (f.geometry.coordinates[0] as number[][]) ?? [];
+    return ring.some(([lon, lat]) => lat >= s - PAD && lat <= n + PAD && lon >= w - PAD && lon <= e + PAD);
+  }).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
 }
 
 async function getFAAAirspaces(south: string, west: string, north: string, east: string) {
@@ -137,9 +153,13 @@ export async function GET(req: NextRequest) {
 
   // `openaip` tells us (and anyone checking the response) why a fallback was used.
   const tryFallback = async (openaip: string) => {
-    const faa = await getFAAAirspaces(south, west, north, east);
-    if (faa) return NextResponse.json({ ...faa, openaip });
-    return NextResponse.json({ ...(await getLocalFallback(south, west, north, east)), openaip });
+    const [faa, aip] = await Promise.all([
+      getFAAAirspaces(south, west, north, east),
+      getAipInBox(south, west, north, east),
+    ]);
+    const base = faa ?? await getLocalFallback(south, west, north, east);
+    const features = [...aip, ...(base.features as AirspaceFeature[])];
+    return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip });
   };
 
   if (!apiKey) {

@@ -1,0 +1,48 @@
+# AIP Honduras · ENR 5.1 Zonas prohibidas, restringidas y peligrosas
+# Autoridad: AHAC (Agencia Hondureña de Aeronáutica Civil)
+# Edición: eAIP Honduras, AIRAC efectiva 2025-03-20
+# Página: https://www.ahac.gob.hn/eAIP1/AIP_2527/Eurocontrol/HONDURAS/2025-03-20-AIRAC/html/eAIP/ES-MH-ENR-5.1-es-ES.html
+# Copiado tal cual de la página oficial el 2026-12-14. Una zona por bloque:
+#   ID | NOMBRE | TIPO (P/R/D) | LÍMITE SUPERIOR | LÍMITE INFERIOR | OBSERVACIONES
+#   límites laterales en la línea siguiente
+MHP4 | CERRO LA MOLE | P | FL 300 | GND | Instalación Militar; Riesgo de Interceptación en caso de penetración inadvertida
+Circle of 3 NM of radius with center in (135400.00N 0870800.00W)
+
+MHP5 | COPAN RUINAS | P | 5000FT AMSL | GND | Zona de reserva cultural Parque Arqueológico Copan Ruinas, Patrimonio de la Humanidad
+Circle of 1 NM of radius with center in (145007.00N 0890836.00W)
+
+MHR4 | TONCONTIN | R | FL 200 | GND | Zona Militar
+140408.00N 0871251.00W - 140348.00N 0871153.00W - 140246.00N 0871215.00W - 140306.00N 0871313.00W - 140408.00N 0871251.00W
+
+MHR5 | ZAMBRANO | R | 18000FT AMSL | GND | Tiro
+Circle of 8 NM of radius with center in (141800.00N 0872500.00W)
+
+MHR6 | POLIGONO DE TIRO | R | FL 200 | GND | Tiro
+153546.36N 0870314.18W - 153920.88N 0864803.07W - Along the arc of 65 NM of radius with center in (152811.40N 0875430.70W) until: 150406.82N 0865202.57W - 151104.81N 0870551.30W - Along the arc anticlockwise of 50 NM of radius with center in (152811.40N 0875430.70W) until: 153546.36N 0870314.18W
+
+MHD3 | AREA CHARLIE | D | FL 250 | GND | Entrenamiento Militar
+154530.70N 0874407.72W - Along the arc anticlockwise of 20 NM of radius with center in (152811.40N 0875430.70W) until: 154752.72N 0875810.41W - 161725.99N 0880333.46W - Along the arc of 50 NM of radius with center in (152811.40N 0875430.70W) until: 161138.16N 0872847.74W - 154530.70N 0874407.72W
+
+MHD4 | AREA ECHO | D | FL 250 | GND | Entrenamiento Militar
+151251.80N 0874111.42W - Along the arc anticlockwise of 20 NM of radius with center in (152811.40N 0875430.70W) until: 152815.13N 0873345.69W - 152802.15N 0870239.36W - Along the arc of 50 NM of radius with center in (152811.40N 0875430.70W) until: 144952.63N 0872114.21W - 151251.80N 0874111.42W
+
+MHD5 | AREA FOXTROT | D | FL 300 | 8000FT AMSL | Entrenamiento Militar
+151043.24N 0880434.37W - Along the arc anticlockwise of 20 NM of radius with center in (152811.40N 0875430.70W) until: 150834.38N 0875030.18W - 141928.79N 0874044.74W - Along the arc of 70 NM of radius with center in (152811.40N 0875430.70W) until: 142642.53N 0882907.90W - 151043.24N 0880434.37W
+
+MHD6 | AREA HOTEL | D | FL 400 | 10000FT AMSL | Entrenamiento Militar
+155540.00N 0864200.00W - Along the arc of 15 NM of radius with center in (154412.10N 0865151.00W) until: 154645.00N 0863635.00W - 155528.78N 0854519.52W - Along the arc anticlockwise of 65 NM of radius with center in (154412.10N 0865151.00W) until: 163425.71N 0860853.21W - 155540.00N 0864200.00W
+
+MHD7 | AREA INDIA | D | FL 400 | 10000FT AMSL | Entrenamiento Militar
+154650.02N 0863631.86W - Along the arc of 15 NM of radius with center in (154412.10N 0865151.00W) until: 153641.84N 0863821.94W - 151135.04N 0855331.90W - Along the arc anticlockwise of 65 NM of radius with center in (154412.10N 0865151.00W) until: 155518.79N 0854517.38W - 154650.02N 0863631.86W
+
+MHD8 | AREA JULIET | D | FL 400 | 10000FT AMSL | Entrenamiento Militar
+153641.84N 0863821.94W - Along the arc of 15 NM of radius with center in (154412.10N 0865151.00W) until: 152943.73N 0864735.92W - 144249.14N 0862943.53W - Along the arc anticlockwise of 65 NM of radius with center in (154412.10N 0865151.00W) until: 151135.04N 0855331.90W - 153641.84N 0863821.94W
+
+MHD9 | AREA KILO | D | FL 250 | 11000FT AMSL | Entrenamiento Militar
+143020.72N 0871754.91W - Along the arc anticlockwise of 20 NM of radius with center in (142331.00N 0873719.50W) until: 143854.61N 0872408.25W - 150147.08N 0870403.30W - Along the arc of 50 NM of radius with center in (142331.00N 0873719.50W) until: 144046.04N 0864850.82W - 143020.72N 0871754.91W
+
+MHD10 | AREA ZAMORANO | D | 9000FT AMSL | GND | Entrenamiento Militar
+140651.49N 0865912.83W - Along the arc of 15 NM of radius with center in (140144.11N 0871344.79W) until: 135204.05N 0870155.90W - 134539.30N 0865401.90W - Along the arc anticlockwise of 25 NM of radius with center in (140144.11N 0871344.79W) until: 141020.54N 0864932.85W - 140651.49N 0865912.83W
+
+MHD11 | AREA TAMARA | D | 9500FT AMSL | GND | Entrenamiento Militar
+140914.07N 0872708.94W - Along the arc anticlockwise of 15 NM of radius with center in (140144.11N 0871344.79W) until: 135411.00N 0872706.00W - 134913.34N 0873602.71W - Along the arc of 25 NM of radius with center in (140144.11N 0871344.79W) until: 141414.88N 0873603.78W - 140914.07N 0872708.94W
