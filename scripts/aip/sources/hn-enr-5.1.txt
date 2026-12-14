@@ -1,7 +1,7 @@
 # AIP Honduras · ENR 5.1 Zonas prohibidas, restringidas y peligrosas
 # Autoridad: AHAC (Agencia Hondureña de Aeronáutica Civil)
-# Edición: eAIP Honduras, AIRAC efectiva 2025-03-20
-# Página: https://www.ahac.gob.hn/eAIP1/AIP_2527/Eurocontrol/HONDURAS/2025-03-20-AIRAC/html/eAIP/ES-MH-ENR-5.1-es-ES.html
+# Edición: eAIP Honduras, AIRAC efectiva 2026-11-26
+# Página: https://www.cocesna.org/aipca/AIPMH/AIP_2632/Eurocontrol/HONDURAS/2026-11-26-AIRAC/html/eAIP/ES-MH-ENR-5.1-es-ES.html
 # Copiado tal cual de la página oficial el 2026-12-14. Una zona por bloque:
 #   ID | NOMBRE | TIPO (P/R/D) | LÍMITE SUPERIOR | LÍMITE INFERIOR | OBSERVACIONES
 #   límites laterales en la línea siguiente
@@ -20,10 +20,10 @@ Circle of 8 NM of radius with center in (141800.00N 0872500.00W)
 MHR6 | POLIGONO DE TIRO | R | FL 200 | GND | Tiro
 153546.36N 0870314.18W - 153920.88N 0864803.07W - Along the arc of 65 NM of radius with center in (152811.40N 0875430.70W) until: 150406.82N 0865202.57W - 151104.81N 0870551.30W - Along the arc anticlockwise of 50 NM of radius with center in (152811.40N 0875430.70W) until: 153546.36N 0870314.18W
 
-MHD3 | AREA CHARLIE | D | FL 250 | GND | Entrenamiento Militar
+MHD3 | AREA CHARLIE | D | 25000FT AGL | GND | Entrenamiento Militar
 154530.70N 0874407.72W - Along the arc anticlockwise of 20 NM of radius with center in (152811.40N 0875430.70W) until: 154752.72N 0875810.41W - 161725.99N 0880333.46W - Along the arc of 50 NM of radius with center in (152811.40N 0875430.70W) until: 161138.16N 0872847.74W - 154530.70N 0874407.72W
 
-MHD4 | AREA ECHO | D | FL 250 | GND | Entrenamiento Militar
+MHD4 | AREA ECHO | D | 25000FT AGL | GND | Entrenamiento Militar
 151251.80N 0874111.42W - Along the arc anticlockwise of 20 NM of radius with center in (152811.40N 0875430.70W) until: 152815.13N 0873345.69W - 152802.15N 0870239.36W - Along the arc of 50 NM of radius with center in (152811.40N 0875430.70W) until: 144952.63N 0872114.21W - 151251.80N 0874111.42W
 
 MHD5 | AREA FOXTROT | D | FL 300 | 8000FT AMSL | Entrenamiento Militar

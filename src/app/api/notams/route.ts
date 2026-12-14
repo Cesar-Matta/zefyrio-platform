@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
-import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAllAipFeatures } from '@/lib/aipBackup';
+import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAerodromeZones, loadAllAipFeatures } from '@/lib/aipBackup';
 import { EDGE_NM, aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
 import { AC, AEROCIVIL_VIEWER, boxAround, fetchAerocivil, type AerocivilZone } from '@/lib/aerocivil';
@@ -277,14 +277,14 @@ export async function GET(req: NextRequest) {
   // ── 1) Colombia: the Aerocivil's official drone zones, plus OpenAIP's
   //       CTR/TMA (the Aerocivil viewer has no control zones).
   //       Real NOTAMs from the FAA are added when its keys are set.
-  let coFaa: NotamItem[] = [];
+  let extraFaa: NotamItem[] = [];
   if (country === 'CO') {
     const [official, faa] = await Promise.all([
       // A surprise in the viewer's data must not cost the OpenAIP fallback below.
       aerocivilItems(lat, lon, radius).catch((err) => { console.error('[NOTAMs] Aerocivil', err); return null; }),
       fetchFaaNotams(lat, lon, radius),
     ]);
-    coFaa = faa ?? [];
+    extraFaa = faa ?? [];
     if (official) {
       return NextResponse.json(
         { items: [...(faa ?? []), ...official.items], source: 'aerocivil', verified: official.verified, backup: official.backup, fetchedAt: Date.now() },
@@ -296,9 +296,11 @@ export async function GET(req: NextRequest) {
 
   // ── 2) Real NOTAMs (FAA) ──────────────────────────────────────────────────
   // Not for Colombia: there the FAA list (usually empty) would read as "clear"
-  // and skip the zone fallback below.
+  // and skip the zone fallback below. Same for countries with official data
+  // loaded: their NOTAMs are added to the zones instead of replacing them.
   const faaItems = country === 'CO' ? null : await fetchFaaNotams(lat, lon, radius);
-  if (faaItems) {
+  if (faaItems && AIP_COUNTRIES[country]) extraFaa = faaItems;
+  else if (faaItems) {
     return NextResponse.json(
       { items: faaItems, source: 'faa', verified: true, fetchedAt: Date.now() },
       { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } }
@@ -333,6 +335,9 @@ export async function GET(req: NextRequest) {
       backup = src;
       features = [...aip, ...local];
     }
+    // Aerodrome and heliport circles apply whichever source gave the rest.
+    const adZones = await loadAerodromeZones();
+    if (adZones) features = [...features, ...adZones];
 
     // OpenAIP v2 airspace type codes (1 = Restricted, 2 = Danger, 3 = Prohibited,
     // 4 = CTR, 7 = TMA, 31 = TFR). Code 0 means "Other" and is not a restriction.
@@ -344,11 +349,17 @@ export async function GET(req: NextRequest) {
       4: "CTR — CONTROL ZONE",
       7: "TMA — TERMINAL MANEUVERING AREA",
       31: "TFR — TEMPORARY FLIGHT RESTRICTION",
+      130: "AEROPUERTO — 5 KM SIN DRONES",
+      131: "AERÓDROMO — 3 KM SIN DRONES",
+      132: "HELIPUERTO — 1 KM SIN DRONES",
     };
     const TYPE_ES: Record<number, string> = {
       1: "Zona restringida",
       2: "Zona peligrosa",
       3: "Zona prohibida",
+      130: "Zona de no vuelo para drones",
+      131: "Zona de no vuelo para drones",
+      132: "Zona de no vuelo para drones",
     };
 
     const nearby: { f: AirspaceFeature; d: number | null }[] = [];
@@ -368,7 +379,7 @@ export async function GET(req: NextRequest) {
         const kind = TYPE_ES[airspaceType] ?? 'Zona';
         const text = [
           `${kind}: ${f.properties.name}.`,
-          `Límites verticales: desde ${aip.lower} hasta ${aip.upper}.`,
+          aip.upper ? `Límites verticales: desde ${aip.lower} hasta ${aip.upper}.` : '',
           aip.remarks ? `Observaciones: ${aip.remarks}.` : '',
         ].filter(Boolean).join(' ');
         return {
@@ -421,10 +432,10 @@ export async function GET(req: NextRequest) {
     // restricted airspace here". Only OpenAIP, the official AIP of the
     // pilot's own country, or the local file's area can confirm that.
     // Anywhere else an empty result means "we don't know", not "clear".
-    const verified = usedLive || backup !== null || localCovers(localFeatures, lat, lon);
+    const verified = adZones !== null && (usedLive || backup !== null || localCovers(localFeatures, lat, lon));
     const source = usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
-    return NextResponse.json({ items: [...coFaa, ...items], source, verified, backup, fetchedAt: Date.now() });
+    return NextResponse.json({ items: [...extraFaa, ...items], source, verified, backup, fetchedAt: Date.now() });
   } catch (err) {
     console.error("[NOTAMs API]", err);
     return NextResponse.json(

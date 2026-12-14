@@ -19,8 +19,8 @@ export type AipSource = AipBackupInfo;
 export { formatAirac } from '@/lib/airac';
 
 /** Países con datos oficiales cargados. */
-export const AIP_COUNTRIES: Record<string, { file: string; countryName: string }> = {
-  HN: { file: 'hn.geojson', countryName: 'Honduras' },
+export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; aerodromes?: string }> = {
+  HN: { file: 'hn.geojson', countryName: 'Honduras', aerodromes: 'hn-ad.geojson' },
 };
 
 interface AipCollection {
@@ -30,21 +30,24 @@ interface AipCollection {
 
 const cache = new Map<string, Promise<AipCollection | null>>();
 
-function loadCountry(code: string): Promise<AipCollection | null> {
-  const entry = AIP_COUNTRIES[code];
-  if (!entry) return Promise.resolve(null);
-  let p = cache.get(code);
+function loadFile(file: string): Promise<AipCollection | null> {
+  let p = cache.get(file);
   if (!p) {
-    p = fs.readFile(path.join(process.cwd(), 'public', 'data', 'aip', entry.file), 'utf-8')
+    p = fs.readFile(path.join(process.cwd(), 'public', 'data', 'aip', file), 'utf-8')
       .then((raw) => JSON.parse(raw) as AipCollection)
       .catch((err) => {
-        console.error(`[AIP] No se pudo leer ${entry.file}`, err);
-        cache.delete(code);
+        console.error(`[AIP] No se pudo leer ${file}`, err);
+        cache.delete(file);
         return null;
       });
-    cache.set(code, p);
+    cache.set(file, p);
   }
   return p;
+}
+
+function loadCountry(code: string): Promise<AipCollection | null> {
+  const entry = AIP_COUNTRIES[code];
+  return entry ? loadFile(entry.file) : Promise.resolve(null);
 }
 
 /** Fuente oficial del país, o null si ese país no tiene datos cargados. */
@@ -60,6 +63,21 @@ export async function aipSourceFor(country: string | null | undefined): Promise<
 export async function loadAllAipFeatures(): Promise<AirspaceFeature[]> {
   const cols = await Promise.all(Object.keys(AIP_COUNTRIES).map(loadCountry));
   return cols.flatMap((c) => c?.features ?? []);
+}
+
+/** No-fly circles around every listed aerodrome and heliport (types 130–132),
+ *  from the country's AD 1.3 list and its drone rule. They apply whatever
+ *  source gives the rest of the airspace, so the routes always add them.
+ *  Returns null if any file fails to load so callers never treat it as clear. */
+export async function loadAerodromeZones(): Promise<AirspaceFeature[] | null> {
+  const files = Object.values(AIP_COUNTRIES).flatMap((c) => (c.aerodromes ? [c.aerodromes] : []));
+  const cols = await Promise.all(files.map(loadFile));
+  const features: AirspaceFeature[] = [];
+  for (const col of cols) {
+    if (!col) return null;
+    features.push(...col.features);
+  }
+  return features;
 }
 
 // ─── Geometría: distancia real a una zona ────────────────────────────────────

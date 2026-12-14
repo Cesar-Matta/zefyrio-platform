@@ -9,7 +9,7 @@ import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
-import { loadAllAipFeatures } from '@/lib/aipBackup';
+import { loadAerodromeZones, loadAllAipFeatures } from '@/lib/aipBackup';
 import { fetchAerocivil } from '@/lib/aerocivil';
 
 // 'zoom' past 3° because the viewer caps answers at 2000 zones per layer;
@@ -77,6 +77,12 @@ function touchesBox(geometry: unknown, south: string, west: string, north: strin
   const PAD = 0.5;
   const ring = ((g.coordinates as number[][][])?.[0]) ?? [];
   return ring.some(([lon, lat]) => lat >= s - PAD && lat <= n + PAD && lon >= w - PAD && lon <= e + PAD);
+}
+
+async function getAerodromesInBox(south: string, west: string, north: string, east: string) {
+  const all = await loadAerodromeZones();
+  if (!all) return [];
+  return all.filter((f) => touchesBox(f.geometry, south, west, north, east)).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
 }
 
 /** Official AIP zones that touch the visible map area. */
@@ -178,6 +184,8 @@ export async function GET(req: NextRequest) {
 
   // Started now so it runs alongside OpenAIP; awaited where it is used.
   const acPromise = country === 'CO' ? getAerocivil(south, west, north, east) : Promise.resolve(null);
+  // Not tied to `country`: near a border the map shows both sides.
+  const adPromise = getAerodromesInBox(south, west, north, east);
 
   // `openaip` tells us (and anyone checking the response) why a fallback was used.
   const tryFallback = async (openaip: string) => {
@@ -191,7 +199,7 @@ export async function GET(req: NextRequest) {
     // With the Aerocivil's zones, drop the old local file's R/D/P copies.
     const baseFeatures = (base.features as AirspaceFeature[])
       .filter((f) => !aerocivil || !['R', 'D', 'P'].includes(String(f.properties?.type)));
-    const features = [...(aerocivil ?? []), ...aip, ...baseFeatures];
+    const features = [...(aerocivil ?? []), ...(await adPromise), ...aip, ...baseFeatures];
     return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip, aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   };
 
@@ -225,7 +233,7 @@ export async function GET(req: NextRequest) {
         geometry: item.geometry
       }));
 
-    const all = [...(aerocivil ?? []), ...features];
+    const all = [...(aerocivil ?? []), ...(await adPromise), ...features];
     return NextResponse.json({ type: "FeatureCollection", features: all, total: all.length, source: aerocivil ? "aerocivil+openaip" : "openaip", openaip: "ok", aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   } catch (err) {
     console.error("Airspaces API error:", err);

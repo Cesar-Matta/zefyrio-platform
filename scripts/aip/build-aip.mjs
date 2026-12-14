@@ -2,6 +2,8 @@
 // ═══════════════════════════════════════════════════════════════════
 // ZEFYRIO — Convierte el texto oficial del AIP (ENR 5.1) en GeoJSON.
 //
+// También: <pais>-ad-1.3.txt (aeródromos) → <pais>-ad.geojson (círculos).
+//
 // Uso:  node scripts/aip/build-aip.mjs            (todos los países)
 //       node scripts/aip/build-aip.mjs hn         (solo uno)
 //
@@ -207,8 +209,93 @@ function build(country) {
   console.log(`${country.toUpperCase()}: ${features.length} zonas, AIRAC ${airac} → ${path.relative(ROOT, outFile)}`);
 }
 
+// ─── Aeródromos y helipuertos (AD 1.3) → círculos de no vuelo ─────────────
+// La norma del país fija la distancia: Honduras no permite drones a menos de
+// 5 km de un aeropuerto (controlado), 3 km de un aeródromo no controlado ni
+// 1 km de un helipuerto. Los códigos 130-132 son propios de Zefyrio.
+const AD_RULES = {
+  hn: {
+    CTL: { type: 130, km: 5, kind: 'Aeropuerto', remarks: 'No se permite volar drones a menos de 5 km de un aeropuerto' },
+    AD: { type: 131, km: 3, kind: 'Aeródromo', remarks: 'No se permite volar drones a menos de 3 km de un aeródromo' },
+    HEL: { type: 132, km: 1, kind: 'Helipuerto', remarks: 'No se permite volar drones a menos de 1 km de un helipuerto' },
+  },
+};
+
+const LOWER_WORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y']);
+const titleCase = (s) =>
+  s.toLowerCase().replace(/(^|[\s/(-])(\p{L}+)/gu, (_, sep, word, offset) =>
+    offset > 0 && !s.slice(0, offset).trimEnd().endsWith('/') && LOWER_WORDS.has(word)
+      ? sep + word
+      : sep + word[0].toUpperCase() + word.slice(1)
+  );
+
+function buildAerodromes(country) {
+  const file = path.join(SRC_DIR, `${country}-ad-1.3.txt`);
+  if (!fs.existsSync(file)) return;
+  const rules = AD_RULES[country];
+  if (!rules) throw new Error(`${country}: faltan las reglas de distancia en AD_RULES`);
+  const raw = fs.readFileSync(file, 'utf8');
+  const header = {};
+  const features = [];
+  const ids = new Set();
+  const missing = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.startsWith('#')) {
+      const kv = /^#\s*(Autoridad|Edición|Página):\s*(.+)$/.exec(line);
+      if (kv) header[kv[1]] = kv[2].trim();
+    }
+  }
+  const authority = header['Autoridad']?.split(/\s+\(/)[0];
+  const airac = /(\d{4}-\d{2}-\d{2})/.exec(header['Edición'] ?? '')?.[1];
+  if (!authority || !airac || !header['Página']) {
+    throw new Error(`${path.basename(file)}: faltan Autoridad, Edición (con fecha AAAA-MM-DD) o Página en el encabezado`);
+  }
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.startsWith('#') || !line.trim()) continue;
+    const cols = line.split('|').map((s) => s.trim());
+    if (cols.length !== 4) throw new Error(`Línea de aeródromo mal formada: "${line}"`);
+    const [id, name, kind, coords] = cols;
+    if (ids.has(id)) throw new Error(`Aeródromo repetido: ${id}`);
+    ids.add(id);
+    const rule = rules[kind];
+    if (!rule) throw new Error(`${id}: tipo "${kind}" no es CTL, AD ni HEL`);
+    if (coords === 'SIN COORDENADAS') { missing.push(id); continue; }
+    const center = parsePoint(coords);
+    const r6 = (n) => Math.round(n * 1e6) / 1e6;
+    const ring = circle(center, rule.km / 1.852);
+    features.push({
+      type: 'Feature',
+      properties: {
+        name: `${rule.kind} ${titleCase(name)} (${id})`,
+        type: rule.type,
+        country: country.toUpperCase(),
+        aip: { id, upper: '', lower: 'GND', remarks: rule.remarks, authority, airac, url: header['Página'] },
+      },
+      geometry: { type: 'Polygon', coordinates: [ring.map((p) => [r6(p.lon), r6(p.lat)])] },
+    });
+  }
+  const out = {
+    type: 'FeatureCollection',
+    // missing: listed without published coordinates, so no circle is drawn.
+    metadata: { country: country.toUpperCase(), authority, airac, url: header['Página'], section: 'AD 1.3', zones: features.length, missing },
+    features,
+  };
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const outFile = path.join(OUT_DIR, `${country}-ad.geojson`);
+  fs.writeFileSync(outFile, JSON.stringify(out) + '\n');
+  console.log(`${country.toUpperCase()}: ${features.length} aeródromos y helipuertos (sin coordenadas: ${missing.join(', ') || 'ninguno'}) → ${path.relative(ROOT, outFile)}`);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const wanted = process.argv.slice(2);
-  const all = fs.readdirSync(SRC_DIR).filter((f) => f.endsWith('-enr-5.1.txt')).map((f) => f.split('-')[0]);
-  for (const c of wanted.length ? wanted : all) build(c);
+  const files = fs.readdirSync(SRC_DIR);
+  const has = (c, suffix) => files.includes(`${c}${suffix}`);
+  const all = [...new Set(files.filter((f) => /-(enr-5\.1|ad-1\.3)\.txt$/.test(f)).map((f) => f.split('-')[0]))];
+  for (const c of wanted.length ? wanted : all) {
+    const hasEnr = has(c, '-enr-5.1.txt');
+    const hasAd = has(c, '-ad-1.3.txt');
+    if (!hasEnr && !hasAd) throw new Error(`País desconocido: "${c}" (sin archivos en ${path.relative(ROOT, SRC_DIR)})`);
+    if (hasEnr) build(c);
+    if (hasAd) buildAerodromes(c);
+  }
 }

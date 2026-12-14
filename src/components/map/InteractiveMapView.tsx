@@ -38,7 +38,7 @@ interface AirspaceFeature {
     lowerLimit?: { value?: number; unit?: number; referenceDatum?: number };
     country?: string;
     /** Zones from an official AIP: limits as published, authority and AIRAC date. */
-    aip?: { upper: string; lower: string; authority: string; airac: string };
+    aip?: { upper: string; lower: string; authority: string; airac: string; remarks?: string };
     /** Colombia's official drone zones (Aerocivil, Visor Geográfico UAS). */
     aerocivil?: { lower: string | null; upper: string | null; remarks: string; editedAt: string | null };
   };
@@ -71,6 +71,9 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'ad9',        label: 'Aeropuertos · 6 a 9 km', icon: Plane,   color: '#FBBF24', group: 'navigation', filter: p => p.type === 'AD9' },
   { id: 'hel',        label: 'Helipuertos · 3 km',  icon: Target,     color: '#EC4899', group: 'navigation', filter: p => p.type === 'HEL' },
   { id: 'dep',        label: 'Aviación deportiva',  icon: Wind,       color: '#14B8A6', group: 'navigation', filter: p => p.type === 'DEP' },
+  { id: 'hnCtl',      label: 'Aeropuertos · 5 km',  icon: Plane,      color: '#F97316', group: 'navigation', filter: p => p.type === 'HN_CTL' },
+  { id: 'hnAd',       label: 'Aeródromos · 3 km',   icon: Plane,      color: '#FB923C', group: 'navigation', filter: p => p.type === 'HN_AD' },
+  { id: 'hnHel',      label: 'Helipuertos · 1 km',  icon: Target,     color: '#EC4899', group: 'navigation', filter: p => p.type === 'HN_HEL' },
   { id: 'classE',     label: 'Clase E',          icon: MapPin,     color: '#9B59B6', group: 'navigation',  filter: p => p.icaoClass === C.E },
   { id: 'classF',     label: 'Clase F',          icon: MapPin,     color: '#6C3483', group: 'navigation',  filter: p => p.icaoClass === C.F },
   { id: 'classG',     label: 'Clase G',          icon: MapPin,     color: '#27AE60', group: 'navigation',  filter: p => p.icaoClass === C.G },
@@ -137,7 +140,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
-  znvd: true, ad6: true, ad9: false, hel: true, dep: false,
+  znvd: true, ad6: true, ad9: false, hel: true, dep: false, hnCtl: true, hnAd: true, hnHel: true,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
@@ -597,6 +600,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
                         <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aerocivil.remarks.length > 220 ? `${f.properties.aerocivil.remarks.slice(0, 220)}…` : f.properties.aerocivil.remarks}</div>
                       )}
                     </>
+                  ) : f.properties.aip && !f.properties.aip.upper ? (
+                    f.properties.aip.remarks && <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aip.remarks}</div>
                   ) : (
                     <>
                       <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>

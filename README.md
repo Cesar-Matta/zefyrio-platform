@@ -19,10 +19,10 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 ### Espacio aéreo oficial de otros países
 
 - **Brasil:** el DECEA tiene todas las coordenadas, pero son cientos de zonas. Hay que descargarlas de `aisweb.decea.mil.br` y cargarlas con el script de `scripts/aip`, no a mano.
-- **Honduras, versión propia del visor de Colombia:** no existe un mapa oficial de zonas para drones. Plan: construir las zonas con las reglas de la AHAC (distancias a aeródromos, helipuertos y sitios sensibles), como hace Guatemala en `rpas.dgac.gob.gt`. Falta conseguir el reglamento RPAS vigente.
+- **Honduras, sitios sensibles y áreas protegidas:** ya están los círculos de aeropuertos (5 km), aeródromos (3 km) y helipuertos (1 km). Faltan hospitales, cárceles, embajadas, plantas eléctricas, represas, puertos, instalaciones militares y de gobierno, y las reservas biológicas (regla 11 de la Circular COC-ATL-002-2018).
+- **Honduras, aeródromos sin coordenadas:** MHGC, MHLV y MHPJ salen en la lista oficial sin coordenadas, así que no tienen círculo.
 - **México y Argentina:** no se encontró la sección ENR 5.1 oficial (SENEAM y ANAC).
 - **CTR y TMA** todavía no se cargan del AIP (están en ENR 2.1 y AD 2).
-- **Honduras:** confirmar si hay una edición más nueva que la del 20 de marzo de 2025.
 
 ### Por revisar
 
@@ -107,6 +107,8 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Colombia: dentro de una zona de no vuelo para drones, a menos de 6 km de un aeropuerto o a menos de 3 km de un helipuerto | NO-GO |
 | Colombia: a menos de 0.1 NM (185 m) del borde de una zona de no vuelo o de un helipuerto | PRECAUCIÓN |
 | Colombia: entre 6 y 9 km de un aeropuerto (máximo 200 ft sobre la pista) o en zona de aviación deportiva | PRECAUCIÓN |
+| Honduras: a menos de 5 km de un aeropuerto, 3 km de un aeródromo o 1 km de un helipuerto | NO-GO |
+| Honduras: a menos de 0.5 NM del borde del círculo de un aeropuerto o aeródromo, o 0.1 NM del de un helipuerto | PRECAUCIÓN |
 | Sin ubicación, servicio caído o país sin fuente | PRECAUCIÓN (nunca GO) |
 
 ---
@@ -119,14 +121,16 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | METAR / SIGMET | aviationweather.gov | — |
 | Kp | NOAA SWPC | GFZ Potsdam |
 | Espacio aéreo en Colombia | Visor Geográfico UAS de la Aerocivil (servicio ArcGIS público), más CTR, TMA y TFR de OpenAIP | OpenAIP y la copia guardada |
-| Espacio aéreo | OpenAIP, pedido por país (la búsqueda por zona la bloquea su Cloudflare) | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 20 mar 2025). También cuando OpenAIP no tiene zonas del país o tiene más de 500 |
+| Espacio aéreo | OpenAIP, pedido por país (la búsqueda por zona la bloquea su Cloudflare) | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 26 nov 2026). También cuando OpenAIP no tiene zonas del país o tiene más de 500 |
 | Tráfico ADS-B | adsb.fi y ADSB.lol | Airplanes.live, AviationStack y OpenSky (según claves) |
 | Obstáculos, vuelo libre, radioayudas | OpenAIP por país (en Colombia, sumada la copia de junio de 2026) | La copia de Colombia; fuera de Colombia, "no se pudo revisar" |
 | Carta aeronáutica | Teselas de OpenAIP, pasadas por el servidor | — |
 | País de la ubicación | BigDataCloud | OpenStreetMap |
 | Satélites por hora | Órbitas de CelesTrak (grupo GNSS), calculadas con satellite.js | — (si no responde, lo dice) |
 
-Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y correr `node scripts/aip/build-aip.mjs hn`.
+Para actualizar el AIP de Honduras: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y la lista de AD 1.3 en `scripts/aip/sources/hn-ad-1.3.txt`, y correr `node scripts/aip/build-aip.mjs hn`. El eAIP de Honduras ahora está en COCESNA: https://www.cocesna.org/aipca/AIPMH/inicio.html.
+
+Reglas de Honduras (Circular AHAC COC-ATL-002-2018): máximo 400 ft; no volar en zonas P, R o D; no volar a menos de 5 km de un aeropuerto, 3 km de un aeródromo no controlado ni 1 km de un helipuerto. En la app: dentro de esos círculos, VUELO CANCELADO; cerca del borde, PRECAUCIÓN.
 
 ---
 

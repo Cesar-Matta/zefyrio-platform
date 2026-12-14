@@ -20,6 +20,9 @@
 //    drone no-fly zone (110), 6 km around an airport (120) and 3 km around a
 //    heliport (122) → like a restricted zone. Between 6 and 9 km of an airport
 //    (121) → CAUTION, max 200 ft. Sport aviation zone (123) → CAUTION.
+//  - Honduras (drone rule of the AHAC): within 5 km of an airport (130),
+//    3 km of an aerodrome (131) or 1 km of a heliport (132) → like a
+//    restricted zone.
 //  - Airspace not checked (no location, still loading, service down, or no
 //    source covers the spot) → never GO: CAUTION at most.
 
@@ -28,7 +31,7 @@ import { aipLabel, type AipBackupInfo } from '@/lib/airac';
 export type DecisionStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
 export interface ZoneHit {
-  /** OpenAIP type code: 1 R, 2 D, 3 P, 4 CTR, 7 TMA, 31 TFR; Aerocivil 110–123 (see lib/aerocivil). */
+  /** OpenAIP type code: 1 R, 2 D, 3 P, 4 CTR, 7 TMA, 31 TFR; Aerocivil 110–123 (see lib/aerocivil); Honduras aerodromes 130–132. */
   type: number;
   name: string;
   /** 0 = inside; otherwise distance to the edge in NM; null = unknown. */
@@ -58,9 +61,9 @@ export const EDGE_NM = 0.5;
 /** Same for the small Colombian no-fly polygons and heliport circles: Bogotá
  *  alone has ~300, so 0.5 NM would flag almost every spot in the city. */
 const EDGE_SMALL_NM = 0.1;
-const SMALL = new Set([110, 122]);
+const SMALL = new Set([110, 122, 132]);
 
-const BANNED = new Set([1, 3, 31, 110, 120, 122]);
+const BANNED = new Set([1, 3, 31, 110, 120, 122, 130, 131, 132]);
 const KIND: Record<number, string> = {
   1: 'la zona restringida',
   2: 'la zona peligrosa',
@@ -73,6 +76,9 @@ const KIND: Record<number, string> = {
   121: 'la zona de 6 a 9 km alrededor del',
   122: 'la zona de 3 km alrededor del',
   123: 'la zona de aviación deportiva',
+  130: 'la zona de 5 km alrededor del',
+  131: 'la zona de 3 km alrededor del',
+  132: 'la zona de 1 km alrededor del',
 };
 const RANK: Record<DecisionStatus, number> = { GO: 0, CAUTION: 1, 'NO-GO': 2 };
 

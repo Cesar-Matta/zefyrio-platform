@@ -16,6 +16,10 @@ export const AIRSPACE_SEVERITY: Record<number, { tone: AirspaceTone; label: stri
   122: { tone: 'red',    label: 'HELIPUERTO 3 KM', priority: 2 },
   121: { tone: 'amber',  label: 'AEROPUERTO 9 KM', priority: 4 },
   123: { tone: 'amber',  label: 'AVIACIÓN DEPORTIVA', priority: 5 },
+  // Honduras, aerodromes and heliports (lib/aipBackup.ts)
+  130: { tone: 'red',    label: 'AEROPUERTO 5 KM', priority: 2 },
+  131: { tone: 'red',    label: 'AERÓDROMO 3 KM', priority: 2 },
+  132: { tone: 'red',    label: 'HELIPUERTO 1 KM', priority: 2 },
 };
 
 /** Drone-relevant search radius around the pilot, in nautical miles. */

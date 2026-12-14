@@ -9,6 +9,21 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Honduras: aeropuertos, aeródromos y helipuertos
+
+- El AIP de Honduras pasa a la edición del 26 de noviembre de 2026 (ahora lo publica COCESNA). Las 14 zonas P, R y D se revisaron una por una: solo cambió el techo de MHD3 y MHD4.
+- Nuevas zonas de no vuelo, según la norma de la AHAC: 5 km alrededor de los 5 aeropuertos, 3 km alrededor de 128 aeródromos y 1 km alrededor de 23 helipuertos (de la lista oficial AD 1.3).
+- Dentro de un círculo la app dice VUELO CANCELADO; cerca del borde, PRECAUCIÓN. En el mapa hay tres capas nuevas: Aeropuertos · 5 km, Aeródromos · 3 km y Helipuertos · 1 km.
+- Probado en Tegucigalpa, San Pedro Sula, La Ceiba, Roatán y una zona rural.
+- Auditoría (4 rondas; rondas 3 y 4 limpias):
+  - Ronda 1 (6 hallazgos, corregidos): con claves de la FAA Honduras habría perdido sus zonas; aeródromos sin coordenadas ahora quedan anotados en los datos; el generador sirve para países con solo lista de aeródromos y avisa si falta el encabezado; se quitó un import sin uso; formato de nombres con letras acentuadas; faltaba esta entrada en el CHANGELOG.
+  - Ronda 2 (5 hallazgos + 1 nota, corregidos): si falla la carga de aeródromos el espacio aéreo pasa a «sin verificar» en vez de poder dar GO; quitado el doble punto final en los avisos («aeropuerto..»); artículos y conectores (de, del, la, el, los, las, y) en minúscula dentro de los nombres («Alas del Socorro»); el generador ahora da error con países desconocidos o sin reglas y crea la carpeta de salida si falta; quitados comentarios redundantes.
+  - Rondas 3 y 4: sin hallazgos (revisión de tipos, lint, compilación y pruebas reales en Tegucigalpa, SPS, La Ceiba, Roatán, Alas del Socorro y zona rural).
+- Pendiente:
+  - Sitios sensibles (hospitales, cárceles, embajadas, plantas eléctricas, represas, puertos, instalaciones militares y de gobierno).
+  - Reservas biológicas y áreas protegidas.
+  - Tres aeródromos sin coordenadas oficiales: MHGC, MHLV y MHPJ.
+
 ### 14 de diciembre de 2026 · Publicado · Zonas oficiales de Colombia, bitácora más completa y botón de DJI
 
 - **Colombia usa las zonas oficiales de la Aerocivil** (su Visor Geográfico UAS, actualizado el 3 de diciembre de 2026): 2.896 zonas de no vuelo para drones, aeropuertos a 6 km y de 6 a 9 km, helipuertos a 3 km, zonas de aviación deportiva y las áreas del AIP. Con la regla que ella misma publica: dentro de 6 km de un aeropuerto o 3 km de un helipuerto, no se vuela; entre 6 y 9 km, máximo 200 ft. Las zonas de control (CTR) y las restricciones temporales siguen saliendo de OpenAIP (o de la copia guardada si OpenAIP falla).
