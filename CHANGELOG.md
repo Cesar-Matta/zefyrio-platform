@@ -112,11 +112,14 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - De las 3 cuentas con contraseña, las 2 de Gmail ya tenían Google conectado y siguen entrando con Google (sus vuelos se conservan). La tercera (`info@cesarmatta.com`) era de prueba, sin vuelos, y se borró.
 - Comprobado: la compilación pasa, la pantalla se ve bien en un teléfono y el botón lleva al inicio de sesión de Google.
 
-### 14 de diciembre de 2026 · Entrar con un código por correo · En copia de prueba (`fix/codigo-correo`)
+### 14 de diciembre de 2026 · Entrar con un código por correo · Publicado
 
 - Además de Google, se puede entrar con **cualquier correo**: se escribe el correo, llega un código y se entra con él. Sin contraseñas.
 - La primera vez se crea la cuenta. Se puede reenviar el código cada minuto o cambiar el correo.
-- **Falta antes de publicar:** conectar un servicio de envío de correos propio en Supabase (el que trae de fábrica solo envía a los miembros del equipo y muy pocos por hora), y poner `{{ .Token }}` en la plantilla del correo para que llegue el código.
+- Los correos salen de **Zefyrio <no-reply@nodyt.com>** por Resend (el dominio nodyt.com ya estaba verificado ahí). La clave de Resend es de solo envío y solo para nodyt.com ("Zefyrio Supabase SMTP").
+- Plantillas "Magic link or OTP" y "Confirm sign up" en español, con el código. El código trae 8 números; la app acepta de 6 a 10.
+- Comprobado: el correo llega a contact@nodyt.com con el asunto y texto nuevos, el código abre la sesión, y el aviso de "espera un minuto" aparece si se pide otro muy rápido. Quedó creada la cuenta de Zefyrio de contact@nodyt.com.
+- Supabase permite 30 correos por hora con este servicio; se puede subir en Authentication → Rate Limits.
 
 ## Pendiente
 
