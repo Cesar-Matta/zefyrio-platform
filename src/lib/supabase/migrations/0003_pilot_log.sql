@@ -98,10 +98,12 @@ ALTER TABLE public.flight_sessions
   ADD COLUMN IF NOT EXISTS incidents        TEXT,
   ADD COLUMN IF NOT EXISTS weather_attached BOOLEAN NOT NULL DEFAULT TRUE;
 
--- Rebuild the helper view so it shows the new columns.
+-- Rebuild the helper view so it shows the new columns. security_invoker makes
+-- it respect each pilot's row rules; the old view let anyone read every row.
 DROP VIEW IF EXISTS public.flight_sessions_recent;
 CREATE VIEW public.flight_sessions_recent WITH (security_invoker = true) AS
   SELECT * FROM public.flight_sessions ORDER BY started_at DESC LIMIT 200;
+REVOKE ALL ON public.flight_sessions_recent FROM anon;
 GRANT SELECT ON public.flight_sessions_recent TO authenticated;
 
 -- ─────────────────────────────────────────────────────────────────────────────
