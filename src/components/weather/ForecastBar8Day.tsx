@@ -1,8 +1,13 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
-import { Cloud, CloudSun, Sun, CloudRain, CloudDrizzle, CloudFog, CloudSnow, CloudLightning, HelpCircle, RefreshCw } from 'lucide-react';
+// ForecastBar8Day — Full-page Apple Weather style 8-day drone outlook.
+
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Cloud, CloudSun, Sun, CloudRain, CloudDrizzle, CloudFog, CloudSnow,
+  CloudLightning, HelpCircle, RefreshCw, Wind, Droplets, ChevronDown,
+} from 'lucide-react';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
-import { openMeteoDailyUrl, parseOpenMeteoDaily, type DailyResult, type SkyKind } from '@/lib/weather/daily';
+import { openMeteoDailyUrl, parseOpenMeteoDaily, type DailyResult, type DayForecast, type SkyKind } from '@/lib/weather/daily';
 import { kt } from '@/lib/units';
 
 const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }> = {
@@ -16,16 +21,38 @@ const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }>
   storm:   { Icon: CloudLightning, color: '#a855f7',                    label: 'Tormenta eléctrica' },
 };
 
-// Same gust limits as the GO/NO-GO engine (kept in km/h; shown in knots).
-const gustColor = (g: number) => (g > 30 ? 'var(--color-system-red)' : g > 22 ? 'var(--color-system-orange)' : 'var(--z-muted)');
+function dayVerdict(day: DayForecast): { label: string; color: string; tip: string; score: number } {
+  const rain = day.precipMm ?? 0;
+  const gust = day.gustMaxKmh ?? 0;
+  if (day.kind === 'storm' || rain >= 4 || gust > 30) {
+    return {
+      label: 'No ideal',
+      color: 'var(--color-system-red)',
+      tip: day.kind === 'storm' ? 'Riesgo de tormenta eléctrica.' : rain >= 4 ? 'Lluvia significativa prevista.' : 'Ráfagas fuertes por encima del límite seguro.',
+      score: 0,
+    };
+  }
+  if (rain > 0.4 || gust > 22 || day.kind === 'fog') {
+    return {
+      label: 'Precaución',
+      color: 'var(--color-system-orange)',
+      tip: rain > 0.4 ? 'Posibles lluvias o chubascos; busca ventanas secas.' : 'Ráfagas moderadas; conviene volar temprano en la mañana.',
+      score: 1,
+    };
+  }
+  return {
+    label: 'Apto',
+    color: 'var(--color-system-green)',
+    tip: 'Buenas condiciones generales para planificar vuelos con dron.',
+    score: 2,
+  };
+}
 
-// Last good 8-day forecast on this device, used (with its age) when no
-// source answers. Up to 12 hours old and ~15 km away; past days are dropped.
 const KEY = 'zefyrio:lastDaily:v1';
 type Loaded = DailyResult & { savedAgeMin: number | null };
 
 function saveDaily(lat: number, lon: number, res: DailyResult) {
-  try { localStorage.setItem(KEY, JSON.stringify({ lat, lon, at: Date.now(), res })); } catch { /* storage blocked */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lat, lon, at: Date.now(), res })); } catch {}
 }
 function savedDaily(lat: number, lon: number): Loaded | null {
   try {
@@ -41,8 +68,24 @@ function savedDaily(lat: number, lon: number): Loaded | null {
   }
 }
 
-// Browser first (fast, no server cost); the server route has the backup
-// source; then the last saved forecast.
+async function loadLive(lat: number, lon: number): Promise<DailyResult | null> {
+  try {
+    const r = await fetchWithTimeout(openMeteoDailyUrl(lat, lon), {}, 6000);
+    if (r.ok) {
+      const res = parseOpenMeteoDaily(await r.json());
+      if (res) return res;
+    }
+  } catch {}
+  try {
+    const r = await fetchWithTimeout(`/api/forecast/daily?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {}, 14000);
+    if (r.ok) {
+      const d = await r.json() as { source: DailyResult['source'] | null; days: DailyResult['days'] };
+      if (d.source && d.days?.length) return { source: d.source, days: d.days };
+    }
+  } catch {}
+  return null;
+}
+
 async function loadDaily(lat: number, lon: number): Promise<Loaded | null> {
   const live = await loadLive(lat, lon);
   if (live) {
@@ -52,31 +95,13 @@ async function loadDaily(lat: number, lon: number): Promise<Loaded | null> {
   return savedDaily(lat, lon);
 }
 
-async function loadLive(lat: number, lon: number): Promise<DailyResult | null> {
-  try {
-    const r = await fetchWithTimeout(openMeteoDailyUrl(lat, lon), {}, 6000);
-    if (r.ok) {
-      const res = parseOpenMeteoDaily(await r.json());
-      if (res) return res;
-    }
-  } catch { /* try the server */ }
-  try {
-    const r = await fetchWithTimeout(`/api/forecast/daily?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {}, 14000);
-    if (r.ok) {
-      const d = await r.json() as { source: DailyResult['source'] | null; days: DailyResult['days'] };
-      if (d.source && d.days?.length) return { source: d.source, days: d.days };
-    }
-  } catch { /* no source answered */ }
-  return null;
-}
-
-export default function ForecastBar8Day({ lat, lon, locationName }: { lat: number, lon: number, locationName?: string }) {
+export default function ForecastBar8Day({ lat, lon, locationName }: { lat: number; lon: number; locationName?: string }) {
   const [result, setResult] = useState<Loaded | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [expandedDate, setExpandedDate] = useState<string | null>(null);
 
   const fetchForecast = useCallback(async () => {
-    // 0 is a valid coordinate; only reject non-numbers.
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     setIsLoading(true);
     const res = await loadDaily(lat, lon);
@@ -98,67 +123,208 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
   const days = result?.days ?? [];
 
+  const summary = useMemo(() => {
+    if (!days.length) return null;
+    const mins = days.map((d) => d.min).filter((v): v is number => v !== null);
+    const maxs = days.map((d) => d.max).filter((v): v is number => v !== null);
+    const weekMin = mins.length ? Math.min(...mins) : 0;
+    const weekMax = maxs.length ? Math.max(...maxs) : 30;
+    const goDays = days.filter((d) => dayVerdict(d).score === 2).length;
+    const bestDay = [...days].sort((a, b) => {
+      const sa = dayVerdict(a).score;
+      const sb = dayVerdict(b).score;
+      if (sb !== sa) return sb - sa;
+      return (a.gustMaxKmh ?? 99) - (b.gustMaxKmh ?? 99);
+    })[0];
+    return { weekMin, weekMax, range: Math.max(1, weekMax - weekMin), goDays, bestDay };
+  }, [days]);
+
   return (
-    <div className="w-full flex flex-col gap-2 relative">
-      <div className="flex justify-between items-center px-1">
-        <span className="text-[10px] font-bold tracking-tight text-[var(--z-text)] uppercase opacity-80">
-          Pronóstico {days.length ? `${days.length} días` : ''} {locationName ? `· ${locationName}` : ''}
-        </span>
-        <button
-          onClick={fetchForecast}
-          disabled={isLoading}
-          className="p-1 rounded-md hover:bg-white/5 transition-colors disabled:opacity-50"
-          title="Actualizar pronóstico"
-        >
-          <RefreshCw className={`w-3 h-3 text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+    <div className="w-full flex flex-col gap-3">
+      {/* Apple-style Weekly Summary Card */}
+      <section
+        className="rounded-[24px] p-4 flex flex-col gap-3"
+        style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+              Pronóstico de {days.length || 8} días
+            </p>
+            <h3 className="text-[18px] font-bold tracking-tight truncate mt-0.5" style={{ color: 'var(--z-text)' }}>
+              {locationName || 'Mi ubicación'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={fetchForecast}
+            disabled={isLoading}
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition active:scale-95 disabled:opacity-50"
+            style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}
+            title="Actualizar pronóstico"
+            aria-label="Actualizar pronóstico"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} style={{ color: 'var(--z-cyan)' }} />
+          </button>
+        </div>
+
+        {summary && (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Días aptos</span>
+              <span className="text-[16px] font-bold tabular-nums" style={{ color: 'var(--color-system-green)' }}>
+                {summary.goDays} / {days.length}
+              </span>
+            </div>
+            <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Rango temp.</span>
+              <span className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--z-text)' }}>
+                {Math.round(summary.weekMin)}° – {Math.round(summary.weekMax)}°
+              </span>
+            </div>
+            <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Mejor día</span>
+              <span className="text-[14px] font-bold capitalize truncate block" style={{ color: 'var(--z-cyan)' }}>
+                {summary.bestDay.date === days[0]?.date
+                  ? 'Hoy'
+                  : new Date(summary.bestDay.date + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}
+              </span>
+            </div>
+          </div>
+        )}
+      </section>
 
       {failed && !isLoading && (
-        <p className="text-[10px] px-1" style={{ color: 'var(--z-muted)' }}>
-          No pude cargar el pronóstico (Open-Meteo y MET Norway sin respuesta). Toca actualizar en unos minutos.
-        </p>
-      )}
-
-      {isLoading && !days.length && (
-        <div className="h-20 rounded-xl animate-pulse" style={{ background: 'var(--z-surface)' }} />
-      )}
-
-      {days.length > 0 && (
-        <div className="flex justify-between w-full gap-0.5">
-          {days.map((day, i) => {
-            const date = new Date(day.date + 'T12:00:00Z'); // midday avoids time zone shifts
-            const icon = day.kind ? ICONS[day.kind] : null;
-            const Icon = icon?.Icon ?? HelpCircle;
-            return (
-              <div key={day.date} className={`flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-xl flex-1 ${i === 0 ? 'bg-[var(--z-bg)] border border-[var(--z-border)] shadow-sm' : ''}`}>
-                <span className="text-[9px] font-bold tracking-tighter capitalize text-[var(--z-text)]">
-                  {i === 0 ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short', timeZone: 'UTC' })}
-                </span>
-                <span title={icon?.label ?? 'Cielo no indicado por la fuente'} className="py-0.5 flex items-center justify-center">
-                  <Icon className="w-5 h-5" style={{ color: icon?.color ?? 'var(--z-muted)' }} />
-                </span>
-                <div className="flex flex-col items-center leading-tight">
-                  <span className="text-[11px] font-black text-[var(--z-text)]">{day.max === null ? '—' : `${Math.round(day.max)}°`}</span>
-                  <span className="text-[9px] font-medium text-[var(--z-muted)]">{day.min === null ? '—' : `${Math.round(day.min)}°`}</span>
-                </div>
-                <span
-                  className="text-[8px] font-data"
-                  title="Ráfaga máxima del día (nudos)"
-                  style={{ color: day.gustMaxKmh === null ? 'var(--z-muted)' : gustColor(day.gustMaxKmh) }}
-                >
-                  {day.gustMaxKmh === null ? '—' : kt(day.gustMaxKmh)}
-                </span>
-              </div>
-            );
-          })}
+        <div className="rounded-[20px] p-4 text-[13px]" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}>
+          No se pudo cargar el pronóstico de 8 días ahora. Toca el botón de actualizar en unos minutos.
         </div>
       )}
 
-      {result && (
-        <p className="text-[8px] px-1" style={{ color: 'var(--z-muted)' }}>
-          Última fila: ráfaga máxima del día en nudos{result.savedAgeMin !== null && ` · guardado hace ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)`}
-          {result.source === 'MET Norway' ? ' (días según la hora solar del lugar)' : ''}
+      {isLoading && !days.length && (
+        <div className="flex flex-col gap-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-[64px] rounded-[20px] animate-pulse" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }} />
+          ))}
+        </div>
+      )}
+
+      {/* Full 8-day interactive vertical cards */}
+      {days.length > 0 && summary && (
+        <section className="rounded-[24px] overflow-hidden" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
+          {days.map((day, i) => {
+            const date = new Date(day.date + 'T12:00:00Z');
+            const icon = day.kind ? ICONS[day.kind] : null;
+            const Icon = icon?.Icon ?? HelpCircle;
+            const verdict = dayVerdict(day);
+            const open = expandedDate === day.date;
+            const leftPct = day.min !== null ? Math.round(((day.min - summary.weekMin) / summary.range) * 100) : 0;
+            const widthPct = day.min !== null && day.max !== null
+              ? Math.max(12, Math.round(((day.max - day.min) / summary.range) * 100))
+              : 100;
+
+            return (
+              <div key={day.date} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--z-border)' }}>
+                <button
+                  type="button"
+                  onClick={() => setExpandedDate(open ? null : day.date)}
+                  className="w-full px-4 py-3.5 flex items-center gap-2.5 text-left transition active:bg-white/5"
+                >
+                  <div className="w-[74px] shrink-0">
+                    <p className="text-[14px] font-bold capitalize leading-tight" style={{ color: i === 0 ? 'var(--z-cyan)' : 'var(--z-text)' }}>
+                      {i === 0 ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short', timeZone: 'UTC' })}
+                    </p>
+                    <p className="text-[10px] capitalize" style={{ color: 'var(--z-muted)' }}>
+                      {date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                    </p>
+                  </div>
+
+                  <div className="w-8 flex flex-col items-center shrink-0">
+                    <Icon className="w-5 h-5" style={{ color: icon?.color ?? 'var(--z-muted)' }} />
+                    {day.precipMm != null && day.precipMm > 0.2 && (
+                      <span className="text-[9px] font-data font-semibold" style={{ color: '#3b82f6' }}>
+                        {day.precipMm.toFixed(0)}mm
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Apple-style temperature range bar */}
+                  <div className="flex-1 flex items-center gap-2 min-w-0">
+                    <span className="text-[12px] font-data w-7 text-right shrink-0" style={{ color: 'var(--z-muted)' }}>
+                      {day.min === null ? '—' : `${Math.round(day.min)}°`}
+                    </span>
+                    <div className="flex-1 h-1.5 rounded-full relative overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+                      <div
+                        className="absolute top-0 bottom-0 rounded-full"
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${Math.min(100 - leftPct, widthPct)}%`,
+                          background: 'linear-gradient(90deg, #38bdf8 0%, #34c759 45%, #ff9500 100%)',
+                        }}
+                      />
+                    </div>
+                    <span className="text-[13px] font-bold font-data w-7 shrink-0" style={{ color: 'var(--z-text)' }}>
+                      {day.max === null ? '—' : `${Math.round(day.max)}°`}
+                    </span>
+                  </div>
+
+                  {/* Flight suitability pill */}
+                  <span
+                    className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                    style={{ background: `${verdict.color}1c`, color: verdict.color }}
+                  >
+                    {day.gustMaxKmh !== null ? `${kt(day.gustMaxKmh)} kt` : verdict.label}
+                  </span>
+
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+                    style={{ color: 'var(--z-muted)' }}
+                  />
+                </button>
+
+                {open && (
+                  <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5 animate-in fade-in duration-150" style={{ background: 'var(--z-surface)' }}>
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-semibold" style={{ color: 'var(--z-text)' }}>{icon?.label ?? 'Pronóstico diario'}</span>
+                      <span className="font-bold" style={{ color: verdict.color }}>{verdict.label}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
+                        <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
+                          <Wind className="w-3 h-3" /> Viento máx.
+                        </span>
+                        <span className="text-[14px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
+                          {day.windMaxKmh !== null ? `${kt(day.windMaxKmh)} kt` : '—'}
+                        </span>
+                      </div>
+                      <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
+                        <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
+                          <Wind className="w-3 h-3" /> Ráfagas
+                        </span>
+                        <span className="text-[14px] font-bold font-data" style={{ color: verdict.color }}>
+                          {day.gustMaxKmh !== null ? `${kt(day.gustMaxKmh)} kt` : '—'}
+                        </span>
+                      </div>
+                      <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
+                        <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
+                          <Droplets className="w-3 h-3" /> Lluvia
+                        </span>
+                        <span className="text-[14px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
+                          {day.precipMm !== null ? `${day.precipMm.toFixed(1)} mm` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>{verdict.tip}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {result?.savedAgeMin != null && (
+        <p className="text-[11px] text-center" style={{ color: 'var(--color-system-orange)' }}>
+          Pronóstico guardado hace {result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)
         </p>
       )}
     </div>

@@ -9,6 +9,27 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Navegación unificada sin barra inferior, fichas estilo Apple a pantalla completa, Kp multi-fuente, Clima interactivo, flujo Pre/Post vuelo y Reporte de Misión PDF
+
+- **Cabecera fija en toda la app y menú completo unificado (sin barra inferior flotante):** eliminada la barra flotante inferior que tapaba contenido; el logo + **Zefyrio** + lupa + botón de usuario/menú permanecen visibles en todas las pantallas (incluido el Mapa, flotando sin estorbar). Al tocar el botón de usuario/menú se despliega el menú completo con todas las secciones, perfil, mis drones, licencias, configuración, alertas y tema.
+- **Mapa corregido (ubicación fija y doble clic normal):** el doble clic acerca el mapa sin sacarte a Inicio; tocar o hacer doble clic en el mapa nunca sobrescribe tu ubicación (solo cambia por GPS o búsqueda). Se corrigió el geocodificador inverso para no mostrar «Estados Unidos contiguos» en lugar del nombre real de la ciudad.
+- **Vuelo — fichas a pantalla completa estilo Apple (de arriba hacia abajo):**
+  - **Viento:** panel completo con tarjeta hero, margen frente al límite del dron, perfil vertical y tabla 24 h.
+  - **Índice Kp multi-fuente (`/api/kp-sources`):** compara en vivo 3 redes independientes (lectura 1 min, referencia planetaria 3 h y bloque oficial 3 h) con consenso, escala 0–9 y pronóstico.
+  - **METAR:** ficha decodificada a pantalla completa (viento, techo, temp/rocío, QNH) y lista interactiva de estaciones cercanas.
+  - **Espacio aéreo:** recordatorio visual de obstáculos adaptado a zona urbana o abierta (en lugar del aviso negativo anterior) y visor **DJI FlySafe embebido** dentro de la app con copiado automático de coordenadas.
+  - **Condiciones animadas:** tarjetas estilo Apple Weather con animaciones acordes al dato real (sol/calor/frío en temperatura, gotas de lluvia, horizonte con bruma en visibilidad y nubes en movimiento en techo). «Luz del día» se mantuvo intacta.
+- **Clima reorganizado e interactivo:** «Satélites GNSS» salió de Clima y quedó como acceso discreto en Vuelo; las 6 tarjetas climáticas ahora se abren al tocarlas mostrando su evolución **hora por hora** a pantalla completa; «8 días» llena toda la pantalla con barras de rango térmico y filas expandibles; «Viento y Kp» muestra curva 24 h (superficie, ráfagas, 400 ft) y gráfica interactiva de barras Kp.
+- **Bitácora, flujo Pre/Post vuelo, Reporte de Misión PDF y Analítica:**
+  - Cabecera en dos filas limpias sin botones remontados en móvil.
+  - **Flujo guiado de misión:** al pulsar «Iniciar misión» se abre primero la **Checklist Pre-vuelo (8 puntos)** antes de habilitar el despegue; al finalizar el vuelo se exige la **Checklist Post-vuelo (6 puntos)** antes de guardar.
+  - **Misión comercial e importador del dron:** orden de vuelo, empresa, contrato, tiempos de llegada/checklist/vuelo, conteo de fotos/videos, fotos de evidencia e incidente, e importador local de logs `.csv`, `.srt`, `.kml`, `.gpx` y fotos `.jpg` (EXIF).
+  - **PDF móvil corregido (`@media print`):** Bitácora PDF, Resumen de Vuelos PDF y **«Reporte de Misión · Zefyrio»** (con logo, licencia, fotos y bloque de firmas) imprimen/guardan siempre el reporte limpio y nunca la pantalla de la app.
+  - **Compartir y Analítica:** quitado el helicóptero del texto al compartir; tablero de **Analítica de vuelo** rediseñado en tarjetas estilo Apple con **Horas acumuladas del piloto** y progreso a siguiente hito (sin «Horas por piloto»).
+- **Auditoría (3 rondas; rondas 2 y 3 limpias):**
+  - Ronda 1 (8 hallazgos, todos corregidos): `prefer-const` en `droneImport.ts`; limpieza de `mission` al vaciar campos en edición; ocultamiento de grilla vacía de clima cuando solo existe `mission`; texto de estado vacío en bitácora; coincidencia `manufacturer` en `Drone` y nulabilidad `kpTime`/`kpSource`; corrección crítica de vuelos terminados en el mismo minuto donde `end === start` impedía guardar.
+  - Rondas 2 y 3: sin hallazgos (`tsc --noEmit`, `eslint src --quiet`, `next build`, pruebas unitarias CSV/SRT/KML, `/api/kp-sources` 3/3 redes en vivo, y Playwright completo en móvil `390×844`, PC `1280×720` y `@media print`).
+
 ### 14 de diciembre de 2026 · Publicado · Ficha de aeropuerto a pantalla completa, analítica por día/mes/año, mapa de orgullo y Golden/Blue Hour
 
 - **Ficha de aeropuerto a pantalla completa en móvil:** al tocar cualquier aeropuerto en el mapa se abre un panel a pantalla completa con botón `X` y desplazamiento fluido para ver sin recortes el clima, datos del aeródromo (elevación, pistas, frecuencias), METAR, TAF y NOTAMs/restricciones activas. Se corrigió el orden de capas (`z-index`) de los paneles sobre el mapa y el menú inferior.

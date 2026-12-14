@@ -2,6 +2,7 @@
 // Always returns DB-shaped rows so the UI never branches on storage origin.
 
 import type { SavedAirspace } from '@/lib/airspaceDecision';
+import type { MissionData } from '@/lib/mission';
 
 export type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
@@ -31,6 +32,8 @@ export interface FlightSessionRow {
     metarKm?: number;
     /** Airspace at the flight's spot, checked when the flight was saved. */
     airspace?: SavedAirspace;
+    /** Commercial mission details: flight order, timings, pre/post checklists, media & photos. */
+    mission?: MissionData;
   };
   notes: string | null;
   created_at: string;

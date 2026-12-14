@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import {
-  ShieldCheck, ShieldAlert, ShieldX, ChevronRight,
+  ShieldCheck, ShieldAlert, ShieldX, ChevronRight, Satellite, Compass, Eye,
   Wind, Activity, RadioTower, ShieldAlert as AirspaceIcon, Thermometer, Sunrise,
 } from 'lucide-react';
 import { useStore, type TelemetryData } from '@/store/useStore';
@@ -23,16 +23,17 @@ import type { FlightStatus } from '@/store/useStore';
 import StatusFactorsModal from '@/components/telemetry/StatusFactorsModal';
 import TacticalTopBar from '@/components/telemetry/TacticalTopBar';
 import OfficialMaps from './OfficialMaps';
+import KpMultiSourcePanel from './KpMultiSourcePanel';
 import VerticalWindProfile from '@/components/telemetry/VerticalWindProfile';
 import WindForecastTable from '@/components/weather/WindForecastTable';
-import KpTimelineScrubber from '@/components/weather/KpTimelineScrubber';
+import GnssHours from '@/components/weather/GnssHours';
 import NoFlyZones from '@/components/telemetry/NoFlyZones';
 import NotamAlert from '@/components/telemetry/NotamAlert';
 import WeatherCards from '@/components/telemetry/WeatherCards';
 import AtmosphereCards from '@/components/telemetry/AtmosphereCards';
 import FlightWindow from '@/components/telemetry/FlightWindow';
 
-type SheetId = 'status' | 'wind' | 'kp' | 'metar' | 'airspace' | 'conditions' | 'sun' | null;
+type SheetId = 'status' | 'wind' | 'kp' | 'metar' | 'airspace' | 'conditions' | 'sun' | 'gnss' | null;
 
 interface FlightHomeProps {
   data: TelemetryData;
@@ -185,7 +186,24 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       </div>
 
-      {/* ── Sheets ───────────────────────────────────────────────────────── */}
+      {/* Compact optional GNSS satellites launcher (moved out of Clima without cluttering Vuelo) */}
+      {lat !== null && lon !== null && (
+        <button
+          type="button"
+          onClick={() => setSheet('gnss')}
+          className="z-card rounded-[18px] px-4 py-3 flex items-center gap-3 text-left w-full active:scale-[0.98] transition"
+          style={{ border: '0.5px solid var(--z-border)' }}
+        >
+          <Satellite className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+          <div className="flex-1 min-w-0">
+            <p className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>Satélites GNSS</p>
+            <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>Recepción satelital y señal GPS por horas</p>
+          </div>
+          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
+        </button>
+      )}
+
+      {/* ── Sheets (Apple full-screen top-to-bottom views) ───────────────── */}
       {!sample && (
         <StatusFactorsModal
           open={sheet === 'status'} onClose={close}
@@ -194,9 +212,16 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       )}
 
-      <Sheet open={sheet === 'wind'} onClose={close} title="Viento" subtitle="En nudos (kt), en superficie y en altura">
+      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title="Viento" subtitle="Velocidad, ráfagas y perfil vertical en nudos (kt)">
         {sample ? <Searching /> : (
           <>
+            <WindHeroCard
+              windKmh={windKnown ? windKmh : null}
+              gustKmh={gustKnown ? (gustKmh as number) : null}
+              direction={data.surfaceWind.direction}
+              limitGustKmh={L.gustsKmh}
+              tone={windTone}
+            />
             <TacticalTopBar
               gpsAccuracyM={data.gpsAccuracyM} kpIndex={data.kpIndex} kpTime={data.kpTime} kpSource={data.kpSource}
               surfaceWind={data.surfaceWind} maxGusts={data.maxGusts} online={online} limits={L}
@@ -207,42 +232,35 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'kp'} onClose={close} title="Índice Kp" subtitle="Actividad geomagnética">
-        <Note>
-          El Kp mide qué tan alterado está el campo magnético de la Tierra, de 0 a 9.
-          Con Kp alto la brújula y el GPS del dron pueden fallar. Hasta 3 es tranquilo;
-          desde 4.5 la app pide precaución.
-        </Note>
-        {kp === null ? (
-          <Note tone="warn">No pudimos obtener el Kp. Revísalo antes de volar.</Note>
-        ) : (
-          <Note>
-            Ahora: <b>{kp.toFixed(1)}</b>{data.kpSource?.includes('guardada') ? ' · última lectura guardada' : ''}{data.kpTime ? ` · ${formatKpBlock(data.kpTime)}` : ''}
-          </Note>
-        )}
-        {data.kpForecast && data.kpForecast.length > 0 && <KpTimelineScrubber kpForecast={data.kpForecast} />}
+      <Sheet open={sheet === 'kp'} onClose={close} fullScreen title="Índice Kp" subtitle="Verificación geomagnética en varias redes">
+        <KpMultiSourcePanel
+          kpIndex={kp}
+          kpTime={data.kpTime}
+          kpSource={data.kpSource}
+          kpForecast={data.kpForecast}
+        />
       </Sheet>
 
-      <Sheet open={sheet === 'metar'} onClose={close} title="METAR cercano" subtitle="Reporte oficial de los aeropuertos más cercanos">
+      <Sheet open={sheet === 'metar'} onClose={close} fullScreen title="METAR cercano" subtitle="Observaciones aeronáuticas oficiales cerca de ti">
         <MetarDetail stations={metar.stations} loading={metar.loading} error={metar.error} />
       </Sheet>
 
-      <Sheet open={sheet === 'airspace'} onClose={close} title="Espacio aéreo" subtitle="Zonas a 15 NM de tu punto">
+      <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title="Espacio aéreo" subtitle="Zonas y avisos a 15 NM de tu punto">
         {lat !== null && lon !== null ? (
           <>
             <NoFlyZones lat={lat} lon={lon} />
-            <ObstaclesNote {...obstacles} />
+            <ObstaclesNote {...obstacles} locationName={data.locationName} nearestAirportKm={nearest?.distanceKm ?? null} />
             <NotamAlert lat={lat} lon={lon} />
             <OfficialMaps lat={lat} lon={lon} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
         ) : <Note tone="warn">Necesitamos tu ubicación para revisar las zonas cercanas.</Note>}
       </Sheet>
 
-      <Sheet open={sheet === 'conditions'} onClose={close} title="Condiciones" subtitle="Temperatura, lluvia, nubes y visibilidad">
+      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title="Condiciones" subtitle="Temperatura, lluvia, visibilidad y techo de nubes">
         {sample ? <Searching /> : (
           <>
             <WeatherCards temperature={data.temperature} feelsLike={data.feelsLike} precipMm={data.precipMm} clouds={data.clouds} />
-            <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} />
+            <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} clouds={data.clouds} />
             <SourceNotes data={data} />
           </>
         )}
@@ -250,6 +268,14 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
       <Sheet open={sheet === 'sun'} onClose={close} title="Luz del día" subtitle="Horas de vuelo con luz natural">
         {sample ? <Searching /> : <FlightWindow sun={data.sun} />}
+      </Sheet>
+
+      <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title="Satélites GNSS" subtitle="Calidad de señal satelital y ventanas óptimas">
+        {lat !== null && lon !== null ? (
+          <GnssHours lat={lat} lon={lon} />
+        ) : (
+          <Note tone="warn">Necesitamos tu ubicación para calcular la cobertura satelital.</Note>
+        )}
       </Sheet>
     </div>
   );
@@ -317,7 +343,92 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
   );
 }
 
-// ─── METAR detail ───────────────────────────────────────────────────────────
+// ─── Apple-style Wind Hero Card ──────────────────────────────────────────────
+function WindHeroCard({
+  windKmh, gustKmh, direction, limitGustKmh, tone,
+}: {
+  windKmh: number | null;
+  gustKmh: number | null;
+  direction: string;
+  limitGustKmh: number;
+  tone: Tone;
+}) {
+  const color = TONE_COLOR[tone];
+  const windKt = windKmh !== null ? kt(windKmh) : null;
+  const gustKt = gustKmh !== null ? kt(gustKmh) : null;
+  const limitKt = kt(limitGustKmh);
+  const ratio = gustKmh !== null && limitGustKmh > 0 ? Math.min(100, Math.round((gustKmh / limitGustKmh) * 100)) : 0;
+  const verdictLabel = tone === 'good' ? 'Viento estable para volar' : tone === 'warn' ? 'Ráfagas moderadas · precaución' : tone === 'bad' ? 'Supera límite seguro de ráfagas' : 'Sin lectura';
+
+  return (
+    <section
+      className="rounded-[24px] p-5 flex flex-col gap-4"
+      style={{
+        background: `linear-gradient(155deg, ${color}18 0%, var(--z-card) 72%)`,
+        border: `1px solid ${color}45`,
+        boxShadow: 'var(--z-shadow)',
+      }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+            Viento en superficie
+          </p>
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: 'var(--z-text)' }}>
+              {windKt ?? '—'}
+            </span>
+            <span className="text-[16px] font-semibold" style={{ color: 'var(--z-muted)' }}>kt</span>
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-1.5">
+          <span className="px-3 py-1 rounded-full text-[12px] font-semibold" style={{ background: `${color}20`, color }}>
+            {verdictLabel}
+          </span>
+          <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>
+            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> Dirección {direction || '—'}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Mini label="Ráfagas" value={gustKt !== null ? `${gustKt} kt` : '—'} color={color} />
+        <Mini label="Límite dron" value={`${limitKt} kt`} />
+        <Mini label="Margen" value={gustKt !== null ? `${Math.max(0, limitKt - gustKt)} kt` : '—'} color={gustKt !== null && gustKt <= limitKt ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
+      </div>
+
+      {gustKmh !== null && (
+        <div className="flex flex-col gap-1">
+          <div className="flex justify-between text-[11px]" style={{ color: 'var(--z-muted)' }}>
+            <span>Uso del límite de ráfagas</span>
+            <span className="font-data font-semibold" style={{ color }}>{ratio}%</span>
+          </div>
+          <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+            <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(4, ratio)}%`, background: color }} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ─── METAR detail (Apple-style decoded card + nearby stations) ───────────────
+function parseMetarBits(raw?: string) {
+  if (!raw) return { wind: null, qnh: null, tempDew: null };
+  const windM = /\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/.exec(raw);
+  const qnhM = /\b(Q\d{4}|A\d{4})\b/.exec(raw);
+  const tdM = /\b(M?\d{2})\/(M?\d{2})\b/.exec(raw);
+  const wind = windM
+    ? `${windM[1] === 'VRB' ? 'Var' : `${windM[1]}°`} · ${Number(windM[2])}${windM[3] ? `–${Number(windM[3])}` : ''} kt`
+    : null;
+  const qnh = qnhM
+    ? qnhM[1].startsWith('Q') ? `${qnhM[1].slice(1)} hPa` : `${(Number(qnhM[1].slice(1)) / 100).toFixed(2)} inHg`
+    : null;
+  const fmtT = (s: string) => (s.startsWith('M') ? `-${Number(s.slice(1))}°` : `${Number(s)}°`);
+  const tempDew = tdM ? `${fmtT(tdM[1])} / ${fmtT(tdM[2])}` : null;
+  return { wind, qnh, tempDew };
+}
+
 function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; loading: boolean; error: boolean }) {
   const [picked, setPicked] = useState<string | null>(null);
   if (loading) return <Searching text="Buscando estaciones METAR cercanas…" />;
@@ -326,52 +437,99 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
     return (
       <Note>
         No hay aeropuertos con reporte METAR cerca de tu punto. El viento y el clima de la app vienen
-        de modelos de pronóstico para tu ubicación, no de una observación.
+        de pronósticos para tu ubicación, no de una observación directa de aeropuerto.
       </Note>
     );
   }
   const sel = stations.find((s) => s.icaoId === picked) ?? stations[0];
   const bases = (sel.clouds ?? []).map((c) => c.base).filter((b): b is number => typeof b === 'number');
   const color = TONE_COLOR[fltcatTone(sel.fltcat)];
+  const bits = parseMetarBits(sel.rawOb);
+
   return (
     <>
-      <section className="z-card rounded-[20px] p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }}>
-        <div className="flex items-baseline gap-2">
-          <span className="text-[24px] font-bold" style={{ color: 'var(--z-text)' }}>{sel.icaoId}</span>
-          <span className="text-[12px] truncate" style={{ color: 'var(--z-muted)' }}>{sel.name ?? ''}</span>
+      <section
+        className="rounded-[24px] p-5 flex flex-col gap-4"
+        style={{
+          background: `linear-gradient(155deg, ${color}16 0%, var(--z-card) 72%)`,
+          border: `1px solid ${color}45`,
+          boxShadow: 'var(--z-shadow)',
+        }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+              Estación seleccionada
+            </p>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-[34px] font-bold leading-none tracking-tight font-data" style={{ color: 'var(--z-text)' }}>{sel.icaoId}</span>
+              {sel.distanceKm != null && (
+                <span className="text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>a {Math.round(sel.distanceKm)} km</span>
+              )}
+            </div>
+            {sel.name && <p className="text-[13px] mt-1 truncate" style={{ color: 'var(--z-muted)' }}>{sel.name}</p>}
+          </div>
+          <span
+            className="px-3 py-1 rounded-full text-[13px] font-bold shrink-0"
+            style={{ background: `${color}22`, color }}
+          >
+            {sel.fltcat ?? '—'}
+          </span>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Mini label="Categoría" value={sel.fltcat ?? '—'} color={color} />
-          <Mini label="Distancia" value={sel.distanceKm != null ? `${Math.round(sel.distanceKm)} km` : '—'} />
-          <Mini label="Nubes más bajas" value={bases.length ? `${Math.min(...bases)} ft` : 'Despejado'} />
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <Mini label="Viento observado" value={bits.wind ?? '—'} />
+          <Mini label="Techo nubes" value={bases.length ? `${Math.min(...bases).toLocaleString('es')} ft` : 'Despejado'} />
+          <Mini label="Temp / Rocío" value={bits.tempDew ?? '—'} />
+          <Mini label="Presión (QNH)" value={bits.qnh ?? '—'} />
         </div>
+
         {sel.rawOb && (
-          <p className="text-[12px] leading-snug break-words rounded-xl p-3 font-data"
-            style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
-            {sel.rawOb}
-          </p>
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Reporte METAR crudo</span>
+            <p className="text-[12px] leading-relaxed break-words rounded-2xl p-3.5 font-data"
+              style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+              {sel.rawOb}
+            </p>
+          </div>
         )}
-        <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-          VFR: buena visibilidad · MVFR: algo limitada · IFR / LIFR: mala visibilidad o nubes bajas.
-        </p>
+
+        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-center">
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-green)' }}><b>VFR</b> · buena</span>
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-orange)' }}><b>MVFR</b> · limitada</span>
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-red)' }}><b>IFR</b> · mala</span>
+        </div>
       </section>
+
       {stations.length > 1 && (
-        <section className="z-card rounded-[20px] overflow-hidden" style={{ border: '1px solid var(--z-border)' }}>
-          {stations.slice(0, 8).map((s, i) => (
-            <button
-              key={s.icaoId}
-              onClick={() => setPicked(s.icaoId)}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-left"
-              style={{ borderTop: i === 0 ? 'none' : '1px solid var(--z-border)', background: s.icaoId === sel.icaoId ? 'var(--z-surface)' : 'transparent' }}
-            >
-              <span className="text-[14px] font-semibold w-14" style={{ color: 'var(--z-text)' }}>{s.icaoId}</span>
-              <span className="text-[12px] flex-1 truncate" style={{ color: 'var(--z-muted)' }}>{s.name ?? ''}</span>
-              <span className="text-[12px] font-semibold" style={{ color: TONE_COLOR[fltcatTone(s.fltcat)] }}>{s.fltcat ?? '—'}</span>
-              <span className="text-[12px] w-14 text-right" style={{ color: 'var(--z-muted)' }}>
-                {s.distanceKm != null ? `${Math.round(s.distanceKm)} km` : ''}
-              </span>
-            </button>
-          ))}
+        <section className="flex flex-col gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
+            Otras estaciones cercanas ({stations.length})
+          </p>
+          <div className="z-card rounded-[22px] overflow-hidden" style={{ border: '1px solid var(--z-border)' }}>
+            {stations.slice(0, 10).map((s, i) => {
+              const active = s.icaoId === sel.icaoId;
+              return (
+                <button
+                  key={s.icaoId}
+                  type="button"
+                  onClick={() => setPicked(s.icaoId)}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-left transition"
+                  style={{
+                    borderTop: i === 0 ? 'none' : '1px solid var(--z-border)',
+                    background: active ? 'var(--z-surface)' : 'transparent',
+                  }}
+                >
+                  <span className="text-[14px] font-bold font-data w-14" style={{ color: active ? 'var(--z-cyan)' : 'var(--z-text)' }}>{s.icaoId}</span>
+                  <span className="text-[12px] flex-1 truncate" style={{ color: 'var(--z-muted)' }}>{s.name ?? ''}</span>
+                  <span className="text-[12px] font-bold" style={{ color: TONE_COLOR[fltcatTone(s.fltcat)] }}>{s.fltcat ?? '—'}</span>
+                  <span className="text-[12px] w-14 text-right font-data" style={{ color: 'var(--z-muted)' }}>
+                    {s.distanceKm != null ? `${Math.round(s.distanceKm)} km` : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </section>
       )}
     </>
@@ -399,30 +557,49 @@ function obstacleLine(o: PointProps): string {
   return `${what} · a ${formatMeters(o.distanceM ?? 0)} · ${height}`;
 }
 
-/** Obstacles near the pilot. Informative: never changes the GO / no-go. */
-function ObstaclesNote({ loading, error, summary }: { loading: boolean; error: boolean; summary: NearbyObstacles | null }) {
+/** Obstacles reminder tailored to urban vs open/rural surroundings. */
+function ObstaclesNote({
+  loading, error, summary, locationName, nearestAirportKm,
+}: {
+  loading: boolean;
+  error: boolean;
+  summary: NearbyObstacles | null;
+  locationName?: string;
+  nearestAirportKm: number | null;
+}) {
   const km = `${OBSTACLE_RADIUS_KM} km`;
-  if (loading) return <Searching text={`Buscando obstáculos a ${km}…`} />;
-  if (error || !summary || summary.source === 'unavailable') {
-    return <Note tone="warn">No se pudieron revisar los obstáculos cercanos. Mira bien el lugar antes de volar.</Note>;
-  }
-  const scope = summary.country ? ` Solo se revisa ${countryName(summary.country)}.` : '';
-  if (summary.items.length === 0) {
+  const isUrban = nearestAirportKm !== null && nearestAirportKm <= 20;
+  const placeLabel = locationName && locationName !== 'Mi ubicación' ? ` en ${locationName}` : '';
+  const contextualTip = isUrban
+    ? `Recuerda revisar visualmente obstáculos cercanos${placeLabel}: edificios, grúas, torres, antenas, cables eléctricos y tránsito de personas antes de despegar.`
+    : `Recuerda revisar visualmente obstáculos cercanos${placeLabel}: árboles altos, líneas de alta tensión, torres de comunicaciones, aves y cambios del terreno antes de despegar.`;
+
+  if (loading) return <Searching text={`Revisando obstáculos a ${km}…`} />;
+  if (error || !summary || summary.source === 'unavailable' || summary.items.length === 0) {
     return (
-      <Note>
-        {summary.source === 'none'
-          ? 'No hay obstáculos registrados para esta zona.'
-          : `Sin obstáculos registrados a ${km}.`}
-        {' '}La lista está incompleta: mira bien el lugar antes de volar.{scope}
-      </Note>
+      <div
+        className="rounded-[20px] p-4 flex gap-3 items-start"
+        style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+      >
+        <Eye className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--z-cyan)' }} />
+        <div className="flex flex-col gap-1">
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>
+            Revisión visual de obstáculos ({isUrban ? 'zona urbana' : 'zona abierta'})
+          </p>
+          <p className="text-[12px] leading-relaxed" style={{ color: 'var(--z-muted)' }}>
+            {contextualTip}
+          </p>
+        </div>
+      </div>
     );
   }
+  const scope = summary.country ? ` Cobertura de ${countryName(summary.country)}.` : '';
   return (
     <Note tone="warn">
       <b>Obstáculos registrados a menos de {km}:</b>
       {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o)}</span>)}
-      <span className="block mt-1 text-[11px]" style={{ color: 'var(--z-muted)' }}>
-        La lista está incompleta y no cambia la decisión de vuelo.{scope}
+      <span className="block mt-1.5 text-[11px]" style={{ color: 'var(--z-muted)' }}>
+        {contextualTip}{scope}
       </span>
     </Note>
   );
@@ -447,8 +624,7 @@ function Searching({ text }: { text?: string }) {
     <div className="text-center py-6 px-2">
       <p className="text-[14px] font-semibold animate-pulse" style={{ color: 'var(--z-text)' }}>Buscando el clima de este lugar</p>
       <p className="text-[12px] mt-1" style={{ color: 'var(--z-muted)' }}>
-        Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto responda una de las fuentes
-        (Open-Meteo, MET Norway o el METAR más cercano).
+        Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto respondan las estaciones cercanas.
       </p>
     </div>
   );

@@ -1,64 +1,169 @@
 "use client";
-// WeatherCards — Redesign Premium v4.0
-// i18n-ready
+// WeatherCards — Animated Apple Weather style cards for Temperature & Rain.
 
-import { Thermometer, Droplets } from "lucide-react";
+import { Thermometer, Droplets, Snowflake, Sun } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface WeatherCardsProps {
   temperature: number;
   feelsLike: number | null;
-  precipMm: number | null;   // rain in the current hour
-  clouds: number | null;     // % of sky covered
+  precipMm: number | null;
+  clouds: number | null;
   className?: string;
 }
 
 export default function WeatherCards({ temperature, feelsLike, precipMm, clouds }: WeatherCardsProps) {
   const { t } = useTranslation();
-  // Any rain is a NO-GO in the decision engine, so any amount shows blue.
-  const rainColor = precipMm === null ? 'var(--color-system-orange)' : precipMm > 0 ? '#3b82f6' : 'var(--color-system-green)';
+  const isHot = temperature >= 28;
+  const isWarm = temperature >= 18 && temperature < 28;
+  const isCold = temperature < 12;
+  const tempAccent = isHot ? '#ff5722' : isWarm ? '#ff9500' : isCold ? '#38bdf8' : '#007aff';
+  const tempLabel = isHot ? 'Calor intenso' : isWarm ? 'Cálido / templado' : isCold ? 'Frío' : 'Fresco';
+  const tempTip = temperature > 33
+    ? 'Vigila temperatura de baterías'
+    : temperature < 8
+      ? 'Precalienta baterías antes de volar'
+      : 'Rango térmico cómodo para el dron';
+  const tempBarPct = Math.max(5, Math.min(100, ((temperature + 5) / 45) * 100));
+
+  const raining = precipMm !== null && precipMm > 0;
+  const heavyRain = precipMm !== null && precipMm >= 2;
+  const rainColor = precipMm === null ? 'var(--color-system-orange)' : raining ? '#3b82f6' : 'var(--color-system-green)';
+  const rainLabel = precipMm === null ? 'Sin dato' : heavyRain ? 'Lluvia fuerte' : raining ? 'Llovizna / lluvia' : 'Sin lluvia';
 
   return (
-    <div className="grid grid-cols-2 gap-2 w-full">
-      {/* Temperature Card */}
-      <div className="z-card border border-[var(--z-border)] rounded-xl px-3 py-2 flex items-center justify-between theme-transition shadow-sm">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5 mb-0.5">
-            <Thermometer className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
-            <span className="text-[9px] font-medium text-[var(--z-muted)] tracking-widest uppercase">
-              {t('weather_temp')}
-            </span>
-          </div>
-          <span className="text-[8px] font-medium text-[var(--z-muted)] tracking-wider uppercase opacity-80">
-            SENS: {feelsLike === null ? '—' : `${Math.round(feelsLike)}°`}
+    <div className="grid grid-cols-2 gap-3 w-full">
+      {/* Animated Temperature Card */}
+      <div
+        className="rounded-[22px] p-4 flex flex-col justify-between gap-3 relative overflow-hidden min-h-[178px] theme-transition"
+        style={{
+          background: isHot
+            ? 'linear-gradient(155deg, rgba(255,149,0,0.22) 0%, var(--z-card) 72%)'
+            : isWarm
+              ? 'linear-gradient(155deg, rgba(255,204,0,0.16) 0%, var(--z-card) 72%)'
+              : 'linear-gradient(155deg, rgba(56,189,248,0.18) 0%, var(--z-card) 72%)',
+          border: '1px solid var(--z-border)',
+          boxShadow: 'var(--z-shadow)',
+        }}
+      >
+        {/* Ambient animated sun / snowflake visual */}
+        <div className="pointer-events-none absolute -top-4 -right-4 w-24 h-24 flex items-center justify-center">
+          <div
+            className="w-20 h-20 rounded-full blur-2xl z-anim-sun"
+            style={{ background: `${tempAccent}45` }}
+          />
+          {isCold ? (
+            <Snowflake className="w-10 h-10 absolute z-anim-sun" style={{ color: tempAccent, opacity: 0.75 }} />
+          ) : (
+            <Sun className="w-11 h-11 absolute z-anim-sun" style={{ color: tempAccent, opacity: 0.8 }} />
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 relative z-10">
+          <Thermometer className="w-3.5 h-3.5" style={{ color: tempAccent }} />
+          <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+            {t('weather_temp')}
           </span>
         </div>
-        <div className="flex items-baseline gap-0.5">
-          <span className="text-xl font-light tracking-tight" style={{ color: 'var(--z-text)' }}>
-            {temperature.toFixed(1)}
-          </span>
-          <span className="text-[9px] text-[var(--z-muted)] font-medium">°C</span>
+
+        <div className="relative z-10">
+          <div className="flex items-baseline gap-0.5">
+            <span className="text-[38px] font-bold tracking-tight leading-none tabular-nums" style={{ color: 'var(--z-text)' }}>
+              {temperature.toFixed(0)}°
+            </span>
+            <span className="text-[13px] font-medium" style={{ color: 'var(--z-muted)' }}>C</span>
+          </div>
+          <p className="text-[12px] font-semibold mt-1" style={{ color: tempAccent }}>{tempLabel}</p>
+        </div>
+
+        <div className="flex flex-col gap-1.5 relative z-10">
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${tempBarPct}%`,
+                background: 'linear-gradient(90deg, #38bdf8 0%, #34c759 45%, #ff9500 75%, #ff3b30 100%)',
+              }}
+            />
+          </div>
+          <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
+            Sensación {feelsLike === null ? '—' : `${Math.round(feelsLike)}°`} · {tempTip}
+          </p>
         </div>
       </div>
 
-      {/* Rain Card */}
-      <div className="z-card border border-[var(--z-border)] rounded-xl px-3 py-2 flex items-center justify-between theme-transition shadow-sm">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5 mb-0.5">
-            <Droplets className="w-3 h-3" style={{ color: 'var(--color-system-blue)' }} />
-            <span className="text-[9px] font-medium text-[var(--z-muted)] tracking-widest uppercase">
-              Lluvia
-            </span>
-          </div>
-          <span className="text-[8px] font-medium text-[var(--z-muted)] tracking-wider uppercase opacity-80">
-            Nubes: {clouds === null ? '—' : `${Math.round(clouds)}%`}
+      {/* Animated Rain Card */}
+      <div
+        className="rounded-[22px] p-4 flex flex-col justify-between gap-3 relative overflow-hidden min-h-[178px] theme-transition"
+        style={{
+          background: raining
+            ? 'linear-gradient(155deg, rgba(59,130,246,0.24) 0%, var(--z-card) 74%)'
+            : 'linear-gradient(155deg, rgba(52,199,89,0.14) 0%, var(--z-card) 74%)',
+          border: '1px solid var(--z-border)',
+          boxShadow: 'var(--z-shadow)',
+        }}
+      >
+        {/* Ambient animated rain drops or dry sky visual */}
+        <div className="pointer-events-none absolute top-2 right-3 w-16 h-16 overflow-hidden">
+          {raining ? (
+            <svg viewBox="0 0 64 64" className="w-full h-full">
+              <path d="M16 26a10 10 0 0 1 19-4 8 8 0 0 1 13 6H16z" fill="#60a5fa" opacity="0.55" />
+              {[18, 28, 38, 46].map((x, idx) => (
+                <line
+                  key={x}
+                  x1={x}
+                  y1={28}
+                  x2={x - 3}
+                  y2={39}
+                  stroke="#3b82f6"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  className="z-anim-rain"
+                  style={{ animationDelay: `${idx * 0.24}s` }}
+                />
+              ))}
+            </svg>
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <div className="w-12 h-12 rounded-full blur-xl" style={{ background: 'rgba(52,199,89,0.32)' }} />
+              <Droplets className="w-8 h-8 absolute" style={{ color: 'var(--color-system-green)', opacity: 0.45 }} />
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 relative z-10">
+          <Droplets className="w-3.5 h-3.5" style={{ color: rainColor }} />
+          <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+            Lluvia
           </span>
         </div>
-        <div className="flex items-baseline gap-0.5">
-          <span className="text-xl font-light tracking-tight" style={{ color: rainColor }}>
-            {precipMm === null ? '—' : precipMm.toFixed(1)}
-          </span>
-          <span className="text-[9px] text-[var(--z-muted)] font-medium">{precipMm === null ? '' : 'mm/h'}</span>
+
+        <div className="relative z-10">
+          <div className="flex items-baseline gap-1">
+            <span className="text-[36px] font-bold tracking-tight leading-none tabular-nums" style={{ color: rainColor }}>
+              {precipMm === null ? '—' : precipMm.toFixed(1)}
+            </span>
+            {precipMm !== null && (
+              <span className="text-[12px] font-semibold" style={{ color: 'var(--z-muted)' }}>mm/h</span>
+            )}
+          </div>
+          <p className="text-[12px] font-semibold mt-1" style={{ color: rainColor }}>{rainLabel}</p>
+        </div>
+
+        <div className="flex flex-col gap-1.5 relative z-10">
+          <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--z-muted)' }}>
+            <span>Cobertura de nubes</span>
+            <span className="font-data font-semibold">{clouds === null ? '—' : `${Math.round(clouds)}%`}</span>
+          </div>
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${clouds != null ? Math.max(4, Math.min(100, clouds)) : 0}%`,
+                background: raining ? '#3b82f6' : '#94a3b8',
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

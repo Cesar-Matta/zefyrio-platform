@@ -1,4 +1,5 @@
 "use client";
+// KpTimelineScrubber — Interactive Apple-style Kp forecast bar chart + scrubber.
 
 import { useState } from "react";
 import { formatKpBlock, KP_KIND_LABEL } from '@/lib/kpFormat';
@@ -9,67 +10,114 @@ interface KpTimelineScrubberProps {
   kpForecast: KpForecastHour[];
 }
 
+function kpColor(kp: number): string {
+  if (kp >= 5) return 'var(--color-system-red)';
+  if (kp >= 4) return 'var(--color-system-orange)';
+  return 'var(--color-system-green)';
+}
+
+function kpLabel(kp: number): string {
+  if (kp >= 5) return 'Tormenta';
+  if (kp >= 4) return 'Activo';
+  return 'Normal';
+}
+
 export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   if (!kpForecast || kpForecast.length === 0) return null;
 
-  const currentData = kpForecast[selectedIndex];
+  const safeIdx = Math.min(selectedIndex, kpForecast.length - 1);
+  const currentData = kpForecast[safeIdx];
   const kp = currentData.kp;
-
-  // Determine colors based on severity
-  let textColor = 'text-green-500';
-  let statusText = 'Normal';
-  
-  if (kp >= 5) {
-    textColor = 'text-red-500';
-    statusText = 'Tormenta';
-  } else if (kp >= 4) {
-    textColor = 'text-yellow-500';
-    statusText = 'Activo';
-  }
-
-  // 3-hour block in local time, plus whether NOAA measured, estimated or forecast it
+  const color = kpColor(kp);
+  const statusText = kpLabel(kp);
   const blockStr = formatKpBlock(currentData.time);
   const kindStr = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
+  const maxKp = Math.max(...kpForecast.map((k) => k.kp));
+  const minKp = Math.min(...kpForecast.map((k) => k.kp));
 
   return (
-    <div className="z-card w-full border border-[var(--z-border)] rounded-xl p-3 flex flex-col gap-2 shadow-sm theme-transition">
-      
-      {/* Top Row: Label, Scrubber, Value */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1 shrink-0">
-          <Activity size={12} className="text-[var(--z-muted)]" />
-          <h2 className="text-[10px] font-medium text-[var(--z-text)] tracking-widest uppercase">KP</h2>
+    <div
+      className="rounded-[24px] p-4 flex flex-col gap-3.5 shadow-sm theme-transition"
+      style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Activity className="w-4 h-4" style={{ color }} />
+          <div>
+            <h3 className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Pronóstico de Kp</h3>
+            <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+              {blockStr}{kindStr ? ` · ${kindStr}` : ''}
+            </p>
+          </div>
         </div>
-
-        <input 
-          type="range" 
-          min="0" 
-          max={kpForecast.length - 1} 
-          step="1" 
-          value={selectedIndex}
-          onChange={(e) => setSelectedIndex(parseInt(e.target.value))}
-          className="flex-1 accent-[var(--color-system-blue)] h-1.5 bg-[var(--z-border)] rounded-lg appearance-none cursor-pointer"
-        />
-
-        <div className="flex flex-col items-end shrink-0 min-w-[35px]">
-          <span className={`text-xl font-light tracking-tight leading-none tabular-nums ${textColor}`}>
+        <div className="flex items-center gap-2">
+          <span
+            className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+            style={{ background: `${color}1e`, color }}
+          >
+            {statusText}
+          </span>
+          <span className="text-[26px] font-bold leading-none tabular-nums font-data" style={{ color }}>
             {kp.toFixed(1)}
           </span>
         </div>
       </div>
 
-      {/* Bottom Row: Time and Status */}
-      <div className="flex justify-between items-center px-1">
-        <span className="text-[9px] font-medium text-[var(--z-muted)] uppercase tracking-wide">
-          {blockStr}{kindStr ? ` · ${kindStr}` : ''}
-        </span>
-        <span className={`text-[9px] font-medium uppercase tracking-wider ${textColor}`}>
-          {statusText}
-        </span>
-      </div>
+      {/* Interactive bar chart across all forecast blocks */}
+      <div className="rounded-2xl p-3 flex flex-col gap-2" style={{ background: 'var(--z-surface)' }}>
+        <div className="relative h-28 flex items-end gap-1 pt-2">
+          {/* Threshold line at Kp 4.5 (50% height on 0–9 scale) */}
+          <div
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed"
+            style={{ bottom: '50%', borderColor: 'rgba(255,149,0,0.45)' }}
+          />
+          {kpForecast.map((item, idx) => {
+            const pct = Math.max(8, Math.min(100, Math.round((item.kp / 9) * 100)));
+            const active = idx === safeIdx;
+            const c = kpColor(item.kp);
+            return (
+              <button
+                key={`${item.time}-${idx}`}
+                type="button"
+                onClick={() => setSelectedIndex(idx)}
+                className="flex-1 h-full flex items-end justify-center group"
+                title={`Kp ${item.kp.toFixed(1)} · ${formatKpBlock(item.time)}`}
+                aria-label={`Kp ${item.kp.toFixed(1)}`}
+              >
+                <div
+                  className="w-full max-w-[18px] rounded-t-md transition-all"
+                  style={{
+                    height: `${pct}%`,
+                    background: c,
+                    opacity: active ? 1 : 0.45,
+                    boxShadow: active ? `0 0 10px ${c}66` : 'none',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
 
+        {/* Scrubber */}
+        <input
+          type="range"
+          min="0"
+          max={kpForecast.length - 1}
+          step="1"
+          value={safeIdx}
+          onChange={(e) => setSelectedIndex(parseInt(e.target.value, 10))}
+          className="w-full accent-[var(--color-system-blue)] h-1.5 bg-[var(--z-border)] rounded-lg appearance-none cursor-pointer"
+        />
+
+        <div className="flex justify-between text-[10px] font-data" style={{ color: 'var(--z-muted)' }}>
+          <span>Mín. {minKp.toFixed(1)}</span>
+          <span>Línea alerta: Kp 4.5</span>
+          <span>Máx. {maxKp.toFixed(1)}</span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,27 +1,24 @@
 "use client";
-// ForecastCards — Hourly outlook (wind / UV / humidity / visibility) for drones.
-// Single component, four metric modes. Each card pulls from /api/forecast and
-// renders a sparkline + drone-tuned colour coding.
+// ForecastCards — Interactive hourly outlook cards for drones.
+// Tapping any of the 6 cards opens a full-screen Apple-style hourly breakdown.
 
 import { useEffect, useMemo, useState } from "react";
-import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, type LucideIcon } from "lucide-react";
+import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ForecastResponse, HourlyForecast } from "@/app/api/forecast/route";
 import { kt } from '@/lib/units';
+import Sheet from '@/components/ui/Sheet';
 
 export type ForecastMetric = "wind" | "precipitation" | "visibility" | "uv" | "humidity" | "temperature";
 
 interface MetricConfig {
   label: string;
+  subtitle: string;
   unit: string;
   Icon: LucideIcon;
   accent: string;
-  // Pull metric value out of an hourly sample.
   pick: (h: HourlyForecast) => number | null;
-  // Map a value to a drone-safety tier ("ok" | "warn" | "crit").
   tier: (v: number) => "ok" | "warn" | "crit";
-  // Free-form copy describing the current value for drones.
   tip: (v: number) => string;
-  // Optional formatter for the big current value (e.g. 1 decimal vs integer).
   format?: (v: number) => string;
 }
 
@@ -31,122 +28,116 @@ const TIER_COLOR: Record<"ok" | "warn" | "crit", string> = {
   crit: "var(--color-system-red)",
 };
 
+const TIER_LABEL: Record<"ok" | "warn" | "crit", string> = {
+  ok: "Óptimo",
+  warn: "Precaución",
+  crit: "Alto riesgo",
+};
+
 const METRIC: Record<ForecastMetric, MetricConfig> = {
   wind: {
     label: "Viento por horas",
+    subtitle: "Velocidad prevista en superficie (nudos)",
     unit: "kt",
     Icon: Wind,
     accent: "var(--color-system-blue)",
     pick: (h) => h.windSpeed,
     tier: (v) => (v >= 25 ? "crit" : v >= 15 ? "warn" : "ok"),
     tip: (v) =>
-      v >= 25
-        ? "Vientos críticos — no despegar"
-        : v >= 15
-        ? "Viento marginal — pilotos expertos"
-        : "Viento nominal para drones",
+      v >= 25 ? "Vientos críticos — no despegar"
+      : v >= 15 ? "Viento marginal — extrema precaución"
+      : "Viento estable para drones",
     format: (v) => String(kt(v)),
   },
   precipitation: {
     label: "Lluvia por hora",
+    subtitle: "Precipitación acumulada por hora (mm)",
     unit: "mm",
     Icon: CloudRain,
-    accent: "var(--color-system-blue)",
+    accent: "#3b82f6",
     pick: (h) => h.precipitation,
     tier: (v) => (v > 2 ? "crit" : v > 0 ? "warn" : "ok"),
     tip: (v) =>
-      v > 2
-        ? "Lluvia fuerte — vuelo prohibido"
-        : v > 0
-        ? "Llovizna — riesgo eléctrico"
-        : "Despejado — seguro para volar",
+      v > 2 ? "Lluvia fuerte — vuelo prohibido"
+      : v > 0 ? "Llovizna — riesgo eléctrico"
+      : "Seco — sin lluvia prevista",
     format: (v) => v.toFixed(1),
   },
   temperature: {
     label: "Temperatura",
+    subtitle: "Evolución térmica horaria (°C)",
     unit: "°C",
     Icon: Thermometer,
-    accent: "#f97316", // Orange
+    accent: "#f97316",
     pick: (h) => h.temperature,
     tier: (v) => (v > 35 || v < 0 ? "crit" : v > 30 || v < 5 ? "warn" : "ok"),
-    // Each message matches its tier, so "óptimo" never sits next to a warning.
     tip: (v) =>
-      v > 35
-        ? "Riesgo sobrecalentamiento batería"
-        : v < 0
-        ? "Batería pierde voltaje rápido"
-        : v > 30
-        ? "Calor — vigila la temperatura de la batería"
-        : v < 5
-        ? "Frío — precalienta la batería"
-        : "Rango térmico óptimo",
+      v > 35 ? "Riesgo de sobrecalentamiento de batería"
+      : v < 0 ? "Batería pierde voltaje rápido"
+      : v > 30 ? "Calor — vigila la temperatura de batería"
+      : v < 5 ? "Frío — precalienta la batería"
+      : "Rango térmico óptimo",
     format: (v) => v.toFixed(0),
   },
   uv: {
     label: "Índice UV",
+    subtitle: "Radiación solar por hora",
     unit: "",
     Icon: Sun,
-    accent: "#f97316",
+    accent: "#f59e0b",
     pick: (h) => h.uvIndex,
     tier: (v) => (v >= 8 ? "crit" : v >= 6 ? "warn" : "ok"),
     tip: (v) =>
-      v >= 11
-        ? "Extremo — proteger sensores y piel"
-        : v >= 8
-        ? "Muy alto — usar polarizadores"
-        : v >= 6
-        ? "Alto — exposición moderada"
-        : v >= 3
-        ? "Moderado"
-        : "Bajo",
+      v >= 11 ? "Extremo — usa filtro ND y protección"
+      : v >= 8 ? "Muy alto — usa filtros ND/polarizador"
+      : v >= 6 ? "Alto — brillo intenso en pantalla"
+      : v >= 3 ? "Moderado"
+      : "Bajo",
     format: (v) => v.toFixed(1),
   },
   humidity: {
     label: "Humedad",
+    subtitle: "Humedad relativa del aire (%)",
     unit: "%",
     Icon: Droplets,
-    accent: "#22d3ee",
+    accent: "#06b6d4",
     pick: (h) => h.humidity,
     tier: (v) => (v >= 95 ? "crit" : v >= 85 ? "warn" : "ok"),
     tip: (v) =>
-      v >= 95
-        ? "Riesgo de niebla y condensación en lentes"
-        : v >= 85
-        ? "Humedad alta — vigilar condensación"
-        : "Humedad confortable",
+      v >= 95 ? "Riesgo de niebla y condensación en lente"
+      : v >= 85 ? "Humedad alta — revisa lente y sensores"
+      : "Humedad confortable",
     format: (v) => v.toFixed(0),
   },
   visibility: {
     label: "Visibilidad",
+    subtitle: "Alcance visual horizontal (km)",
     unit: "km",
     Icon: Eye,
-    accent: "#a78bfa",
-    // Open-Meteo gives metres → convert to km
+    accent: "#8b5cf6",
     pick: (h) => (h.visibility === null ? null : h.visibility / 1000),
     tier: (v) => (v < 3 ? "crit" : v < 5 ? "warn" : "ok"),
     tip: (v) =>
-      v < 1
-        ? "VLOS imposible — no operar"
-        : v < 3
-        ? "VLOS comprometido — mantener bajo y cerca"
-        : v < 5
-        ? "Visibilidad reducida — vigilar referencias"
-        : "Visibilidad óptima",
+      v < 1 ? "VLOS imposible — no operar"
+      : v < 3 ? "VLOS comprometido — mantener bajo y cerca"
+      : v < 5 ? "Visibilidad reducida — vigila referencias"
+      : "Visibilidad óptima",
     format: (v) => v.toFixed(1),
   },
 };
 
-// ─── Sparkline ───────────────────────────────────────────────────────────────
 function Sparkline({
   values,
   accent,
   tiers,
   height = 36,
+  gradKey,
 }: {
   values: number[];
   accent: string;
   tiers: Array<"ok" | "warn" | "crit">;
   height?: number;
+  gradKey: string;
 }) {
   if (values.length < 2) return null;
   const W = 240;
@@ -157,7 +148,7 @@ function Sparkline({
 
   const points = values.map((v, i) => {
     const x = (i / (values.length - 1)) * W;
-    const y = H - ((v - min) / range) * (H - 6) - 3;
+    const y = H - ((v - min) / range) * (H - 8) - 4;
     return { x, y, tier: tiers[i] };
   });
 
@@ -167,46 +158,45 @@ function Sparkline({
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none" style={{ height }}>
       <defs>
-        <linearGradient id={`sparkline-grad-${accent.replace("#", "")}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={accent} stopOpacity="0.4" />
+        <linearGradient id={`spark-${gradKey}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={accent} stopOpacity="0.38" />
           <stop offset="100%" stopColor={accent} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <polygon points={areaPoints} fill={`url(#sparkline-grad-${accent.replace("#", "")})`} />
+      <polygon points={areaPoints} fill={`url(#spark-${gradKey})`} />
       <polyline
         points={polyPoints}
         fill="none"
         stroke={accent}
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {points.map((p, i) => {
-        // Only highlight critical/warn dots to keep noise low.
         if (p.tier === "ok") return null;
-        return <circle key={i} cx={p.x} cy={p.y} r={1.8} fill={TIER_COLOR[p.tier]} />;
+        return <circle key={i} cx={p.x} cy={p.y} r={2.2} fill={TIER_COLOR[p.tier]} />;
       })}
     </svg>
   );
 }
 
-// ─── Single Card ─────────────────────────────────────────────────────────────
 function ForecastCard({
   metric,
   hourly,
   loading,
-  provider,
+  hasForecast,
+  onSelect,
 }: {
   metric: ForecastMetric;
   hourly: HourlyForecast[];
   loading: boolean;
-  provider: string | null;
+  hasForecast: boolean;
+  onSelect: () => void;
 }) {
   const cfg = METRIC[metric];
   const { Icon } = cfg;
 
   const { values, tiers, current, currentTier, peak, peakHour } = useMemo(() => {
-    // Only hours that actually have a value; a gap is skipped, never drawn as 0.
     const known = hourly
       .map((h) => ({ v: cfg.pick(h), hour: h.hour }))
       .filter((p): p is { v: number; hour: string } => p.v !== null);
@@ -231,81 +221,185 @@ function ForecastCard({
 
   if (loading) {
     return (
-      <div className="rounded-2xl p-4 border animate-pulse" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
+      <div className="rounded-[22px] p-4 border animate-pulse" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
         <div className="flex items-center gap-2 mb-3">
-          <Icon className="w-3 h-3" style={{ color: cfg.accent }} />
-          <span className="text-[9px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>
-            {cfg.label}
-          </span>
+          <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent }} />
+          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{cfg.label}</span>
         </div>
-        <div className="h-12 rounded-lg" style={{ background: "var(--z-surface)" }} />
+        <div className="h-14 rounded-xl" style={{ background: "var(--z-surface)" }} />
       </div>
     );
   }
 
   if (!values.length) {
     return (
-      <div className="rounded-2xl p-4 border" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
+      <div className="rounded-[22px] p-4 border" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
         <div className="flex items-center gap-2 mb-2">
-          <Icon className="w-3 h-3" style={{ color: cfg.accent }} />
-          <span className="text-[9px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>
-            {cfg.label}
-          </span>
+          <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent }} />
+          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{cfg.label}</span>
         </div>
-        <p className="text-[10px]" style={{ color: "var(--z-muted)" }}>
-          {provider && hourly.length > 0
-            ? 'El pronóstico no da este dato por hora. Revísalo en el sitio.'
-            : "Buscando el pronóstico… se vuelve a intentar al recargar."}
+        <p className="text-[11px]" style={{ color: "var(--z-muted)" }}>
+          {hasForecast ? 'Este pronóstico no incluye este dato por hora.' : 'Buscando el pronóstico…'}
         </p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-2xl p-4 border flex flex-col gap-3 relative overflow-hidden" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
-      {/* Header */}
-      <div className="flex items-center gap-2">
-        <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent, filter: `drop-shadow(0 0 4px ${cfg.accent}80)` }} />
-        <span className="text-[9px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>
+    <button
+      type="button"
+      onClick={onSelect}
+      className="rounded-[22px] p-3.5 border flex flex-col gap-2.5 text-left relative overflow-hidden transition active:scale-[0.97]"
+      style={{ background: "var(--z-card)", borderColor: "var(--z-border)", boxShadow: "var(--z-shadow)" }}
+    >
+      <div className="flex items-center gap-1.5 w-full">
+        <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.accent }} />
+        <span className="text-[10px] font-bold tracking-tight truncate" style={{ color: "var(--z-muted)" }}>
           {cfg.label}
         </span>
+        <ChevronRight className="w-3.5 h-3.5 ml-auto shrink-0" style={{ color: "var(--z-muted)", opacity: 0.7 }} />
+      </div>
+
+      <div className="flex items-baseline justify-between gap-1 w-full">
+        <div className="flex items-baseline gap-1">
+          <span className="text-[26px] font-bold font-data leading-none tracking-tight" style={{ color: TIER_COLOR[currentTier] }}>
+            {current === null ? "—" : fmt(current)}
+          </span>
+          {cfg.unit && current !== null && (
+            <span className="text-[11px] font-semibold" style={{ color: "var(--z-muted)" }}>{cfg.unit}</span>
+          )}
+        </div>
         <span
-          className="ml-auto text-[8px] font-bold tracking-tight px-1.5 py-0.5 rounded-full"
-          style={{ background: `${TIER_COLOR[currentTier]}1a`, color: TIER_COLOR[currentTier], border: `1px solid ${TIER_COLOR[currentTier]}40` }}
+          className="text-[9px] font-bold px-2 py-0.5 rounded-full"
+          style={{ background: `${TIER_COLOR[currentTier]}1c`, color: TIER_COLOR[currentTier] }}
         >
-          {current === null ? "—" : currentTier === "ok" ? "BIEN" : currentTier === "warn" ? "ATENCIÓN" : "PELIGRO"}
+          {current === null ? "—" : currentTier === "ok" ? "BIEN" : currentTier === "warn" ? "ATENCIÓN" : "RIESGO"}
         </span>
       </div>
 
-      {/* Current value */}
-      <div className="flex items-baseline gap-1">
-        <span className="text-2xl font-black font-data leading-none" style={{ color: TIER_COLOR[currentTier] }}>
-          {current === null ? "—" : fmt(current)}
-        </span>
-        {cfg.unit && current !== null && (
-          <span className="text-[10px] font-bold" style={{ color: "var(--z-muted)" }}>{cfg.unit}</span>
-        )}
+      <div className="w-full">
+        <Sparkline values={values} accent={cfg.accent} tiers={tiers} gradKey={`card-${metric}`} />
       </div>
 
-      {/* Sparkline */}
-      <div className="flex-1">
-        <Sparkline values={values} accent={cfg.accent} tiers={tiers} />
+      <div className="flex items-center justify-between gap-1 text-[10px] w-full" style={{ color: "var(--z-muted)" }}>
+        <span className="truncate">Pico {peak === null ? "—" : `${fmt(peak)}${cfg.unit ? ` ${cfg.unit}` : ''}`} · {peakHour}</span>
       </div>
+    </button>
+  );
+}
 
-      {/* Footer — peak + tip */}
-      <div className="flex items-center justify-between text-[8px] tracking-tight" style={{ color: "var(--z-muted)" }}>
-        <span>Pico {peak === null ? "—" : `${fmt(peak)} ${cfg.unit}`} · {peakHour}</span>
-        <span className="font-bold" style={{ color: TIER_COLOR[currentTier] }}>
-          {current === null ? "Esta hora no trae el dato" : cfg.tip(current)}
-        </span>
-      </div>
+// ─── Full-screen Hourly Breakdown Modal ─────────────────────────────────────
+function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: HourlyForecast[] }) {
+  const cfg = METRIC[metric];
+  const fmt = cfg.format ?? ((v: number) => v.toFixed(1));
+  const samples = hourly
+    .slice(0, 24)
+    .map((h) => ({ hour: h.hour, val: cfg.pick(h) }))
+    .filter((x): x is { hour: string; val: number } => x.val !== null);
+
+  if (!samples.length) {
+    return (
+      <p className="text-[13px] text-center py-8" style={{ color: "var(--z-muted)" }}>
+        No hay datos horarios disponibles para esta métrica ahora.
+      </p>
+    );
+  }
+
+  const vals = samples.map((s) => s.val);
+  const tiers = vals.map(cfg.tier);
+  const current = samples[0].val;
+  const currentTier = cfg.tier(current);
+  const maxVal = Math.max(...vals);
+  const minVal = Math.min(...vals);
+  const peakSample = samples.reduce((best, s) => (s.val > best.val ? s : best), samples[0]);
+  const barCeiling = Math.max(maxVal, 1);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Apple Hero Card */}
+      <section
+        className="rounded-[24px] p-5 flex flex-col gap-3"
+        style={{
+          background: `linear-gradient(155deg, ${TIER_COLOR[currentTier]}18 0%, var(--z-card) 75%)`,
+          border: `1px solid ${TIER_COLOR[currentTier]}45`,
+        }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--z-muted)" }}>Ahora</p>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-[46px] font-bold tabular-nums leading-none tracking-tight" style={{ color: TIER_COLOR[currentTier] }}>
+                {fmt(current)}
+              </span>
+              {cfg.unit && <span className="text-[16px] font-semibold" style={{ color: "var(--z-muted)" }}>{cfg.unit}</span>}
+            </div>
+          </div>
+          <span
+            className="px-3 py-1 rounded-full text-[12px] font-semibold"
+            style={{ background: `${TIER_COLOR[currentTier]}20`, color: TIER_COLOR[currentTier] }}
+          >
+            {TIER_LABEL[currentTier]}
+          </span>
+        </div>
+        <p className="text-[13px]" style={{ color: "var(--z-text)" }}>{cfg.tip(current)}</p>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Mínimo</span>
+            <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-text)" }}>{fmt(minVal)} {cfg.unit}</span>
+          </div>
+          <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Máximo</span>
+            <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-text)" }}>{fmt(maxVal)} {cfg.unit}</span>
+          </div>
+          <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Hora pico</span>
+            <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-cyan)" }}>{peakSample.hour}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Trend chart */}
+      <section className="rounded-[22px] p-4 flex flex-col gap-2" style={{ background: "var(--z-card)", border: "1px solid var(--z-border)" }}>
+        <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--z-muted)" }}>
+          Tendencia próximas {samples.length} horas
+        </p>
+        <Sparkline values={vals} accent={cfg.accent} tiers={tiers} height={74} gradKey={`sheet-${metric}`} />
+        <div className="flex justify-between text-[10px] font-data" style={{ color: "var(--z-muted)" }}>
+          <span>{samples[0].hour}</span>
+          <span>{samples[Math.floor(samples.length / 2)]?.hour}</span>
+          <span>{samples[samples.length - 1]?.hour}</span>
+        </div>
+      </section>
+
+      {/* Hour-by-hour rows */}
+      <section className="rounded-[22px] overflow-hidden" style={{ background: "var(--z-card)", border: "1px solid var(--z-border)" }}>
+        <div className="px-4 py-3 border-b" style={{ borderColor: "var(--z-border)" }}>
+          <p className="text-[12px] font-semibold" style={{ color: "var(--z-text)" }}>Detalle hora por hora</p>
+        </div>
+        <div className="divide-y" style={{ borderColor: "var(--z-border)" }}>
+          {samples.map((s, idx) => {
+            const tier = cfg.tier(s.val);
+            const pct = Math.max(6, Math.min(100, Math.round((Math.max(0, s.val) / barCeiling) * 100)));
+            return (
+              <div key={`${s.hour}-${idx}`} className="flex items-center gap-3 px-4 py-2.5" style={{ borderColor: "var(--z-border)" }}>
+                <span className="w-12 text-[12px] font-semibold font-data shrink-0" style={{ color: idx === 0 ? "var(--z-cyan)" : "var(--z-text)" }}>
+                  {idx === 0 ? "Ahora" : s.hour}
+                </span>
+                <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--z-surface)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: TIER_COLOR[tier] }} />
+                </div>
+                <span className="w-16 text-right text-[13px] font-bold font-data shrink-0" style={{ color: TIER_COLOR[tier] }}>
+                  {fmt(s.val)}{cfg.unit ? ` ${cfg.unit}` : ''}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
 
-// ─── Grid wrapper ────────────────────────────────────────────────────────────
-// Last good forecast on this device: shown (with its age) when the server
-// can't get a new one, so the cards never go blank on a bad connection.
 const FC_KEY = "zefyrio:lastForecast:v1";
 const FC_MAX_MIN = 6 * 60;
 type SavedForecast = { lat: number; lon: number; at: number; data: ForecastResponse };
@@ -315,9 +409,8 @@ function loadSavedForecast(lat: number, lon: number): { data: ForecastResponse; 
     const s = JSON.parse(localStorage.getItem(FC_KEY) ?? "null") as SavedForecast | null;
     if (!s?.data?.hourly?.length) return null;
     const ageMin = Math.round((Date.now() - s.at) / 60000);
-    // ~15 km and up to 6 hours.
     if (ageMin > FC_MAX_MIN || Math.abs(s.lat - lat) > 0.14 || Math.abs(s.lon - lon) > 0.14) return null;
-    const skip = Math.floor(ageMin / 60); // hours already past
+    const skip = Math.floor(ageMin / 60);
     return { data: { ...s.data, hourly: s.data.hourly.slice(skip) }, ageMin };
   } catch {
     return null;
@@ -328,9 +421,9 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
   const [data, setData] = useState<ForecastResponse | null>(null);
   const [savedAgeMin, setSavedAgeMin] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeMetric, setActiveMetric] = useState<ForecastMetric | null>(null);
 
   useEffect(() => {
-    // 0 is a valid latitude/longitude, so only reject non-numbers.
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const ctrl = new AbortController();
     const showSaved = () => {
@@ -346,9 +439,7 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
           setSavedAgeMin(null);
           try {
             localStorage.setItem(FC_KEY, JSON.stringify({ lat, lon, at: Date.now(), data: d } satisfies SavedForecast));
-          } catch {
-            // storage blocked
-          }
+          } catch {}
         } else {
           showSaved();
         }
@@ -361,22 +452,37 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
   }, [lat, lon]);
 
   const hourly = data?.hourly ?? [];
-
-  const provider = data?.provider ?? (data?.source === "live" ? "Open-Meteo" : null);
+  const hasForecast = hourly.length > 0;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-3">
         {(["wind", "precipitation", "visibility", "uv", "humidity", "temperature"] as ForecastMetric[]).map((m) => (
-          <ForecastCard key={m} metric={m} hourly={hourly} loading={loading} provider={provider} />
+          <ForecastCard
+            key={m}
+            metric={m}
+            hourly={hourly}
+            loading={loading}
+            hasForecast={hasForecast}
+            onSelect={() => setActiveMetric(m)}
+          />
         ))}
       </div>
-      {!loading && (savedAgeMin !== null || provider === "MET Norway") && (
-        <p className="text-[9px] text-center" style={{ color: savedAgeMin !== null ? "var(--color-system-orange)" : "var(--z-muted)" }}>
-          {savedAgeMin !== null && `Guardado hace ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)`}
-          {provider === "MET Norway" && " · horas aproximadas a la zona horaria"}
+      {!loading && savedAgeMin !== null && (
+        <p className="text-[10px] text-center" style={{ color: "var(--color-system-orange)" }}>
+          Guardado hace {savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)
         </p>
       )}
+
+      <Sheet
+        open={activeMetric !== null}
+        onClose={() => setActiveMetric(null)}
+        fullScreen
+        title={activeMetric ? METRIC[activeMetric].label : ''}
+        subtitle={activeMetric ? METRIC[activeMetric].subtitle : undefined}
+      >
+        {activeMetric && <HourlyDetailView metric={activeMetric} hourly={hourly} />}
+      </Sheet>
     </div>
   );
 }

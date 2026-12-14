@@ -47,7 +47,7 @@ export default function FlightsMapView({
     const text = buildPilotShareText(profile?.full_name || 'Piloto', totals);
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Mi mapa de vuelos · Zefyrio', text });
+        await navigator.share({ title: 'Resumen de vuelos con dron · Zefyrio', text });
         return;
       }
       await navigator.clipboard.writeText(text);

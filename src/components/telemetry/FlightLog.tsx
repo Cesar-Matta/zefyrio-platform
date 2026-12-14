@@ -1,14 +1,11 @@
 "use client";
-// FlightLog — the drone pilot's flight log.
-// Start a flight with the timer or enter one afterwards, pick the drone from
-// "Mis drones", and the weather of that moment is attached when it fits.
-// Saves to Supabase via /api/sessions; this device keeps a copy and anything
-// that couldn't be uploaded yet.
+// FlightLog — Drone pilot mission log with guided Pre-flight -> Flight -> Post-flight
+// checklist gates, stopwatch milestones, PDF mission reports, and offline sync.
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon,
-  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText,
+  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText, CheckSquare, CheckCircle2,
 } from "lucide-react";
 import DroneIcon from "@/components/ui/DroneIcon";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -19,15 +16,17 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { kt } from '@/lib/units';
 import Sheet from '@/components/ui/Sheet';
-import FlightForm from '@/components/log/FlightForm';
+import { Group, CheckRow, Button } from '@/components/ui/Form';
+import FlightForm, { type ActiveMissionTimer } from '@/components/log/FlightForm';
 import DroneManager from '@/components/profile/DroneManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { droneLabel } from '@/lib/api/pilot';
 import { hasRealTime, flightSeconds, formatHours } from '@/lib/flightTotals';
 import { printLog } from '@/lib/logPrint';
+import { printMissionReport } from '@/lib/missionReportPrint';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, countChecked, type ChecklistItem } from '@/lib/mission';
 import { OPERATION_TYPES, CREW_ROLES, labelOf, fromFt } from '@/lib/flightForm';
 
-// Saved wind is in km/h (what the sources give); the log shows knots.
 const ktStr = (v: string | number | null | undefined): string => {
   const n = typeof v === 'number' ? v : parseFloat(v ?? '');
   return Number.isFinite(n) ? String(kt(n)) : '';
@@ -48,18 +47,29 @@ const STATUS_LABEL: Record<string, { text: string; color: string }> = {
 };
 
 const TIMER_KEY = 'zefyrio_active_flight';
+const MISSION_TIMER_KEY = 'zefyrio_active_mission_v1';
 
-function readTimer(): number | null {
+function readMissionTimer(): ActiveMissionTimer | null {
   if (typeof window === 'undefined') return null;
   try {
-    const v = Number(localStorage.getItem(TIMER_KEY));
-    return Number.isFinite(v) && v > 0 ? v : null;
+    const raw = localStorage.getItem(MISSION_TIMER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ActiveMissionTimer;
+      if (Number.isFinite(parsed?.arrivedAt) && parsed.arrivedAt > 0) return parsed;
+    }
+    const legacy = Number(localStorage.getItem(TIMER_KEY));
+    if (Number.isFinite(legacy) && legacy > 0) {
+      return { arrivedAt: legacy, checklistStartedAt: null, flightStartedAt: legacy };
+    }
+    return null;
   } catch { return null; }
 }
-function writeTimer(v: number | null) {
+
+function writeMissionTimer(v: ActiveMissionTimer | null) {
   try {
-    if (v) localStorage.setItem(TIMER_KEY, String(v));
-    else localStorage.removeItem(TIMER_KEY);
+    localStorage.removeItem(TIMER_KEY);
+    if (v) localStorage.setItem(MISSION_TIMER_KEY, JSON.stringify(v));
+    else localStorage.removeItem(MISSION_TIMER_KEY);
   } catch {}
 }
 
@@ -78,7 +88,6 @@ function formatDate(iso: string) {
 }
 
 const yesNo = (v: boolean | null | undefined) => (v == null ? '' : v ? 'sí' : 'no');
-/** "Dron y zonas revisados", or null for a flight saved before these checks existed. */
 function checksLabel(s: FlightSessionRow): string | null {
   if (s.preflight_done == null && s.airspace_checked == null) return null;
   const done = [s.preflight_done && 'dron', s.airspace_checked && 'zonas y avisos'].filter(Boolean);
@@ -90,20 +99,29 @@ const csvCell = (v: unknown) => {
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+function allMap(items: ChecklistItem[], value: boolean): Record<string, boolean> {
+  return Object.fromEntries(items.map((it) => [it.id, value]));
+}
+
 export default function FlightLog({ focusId, onFocusDone }: { focusId?: string | null; onFocusDone?: () => void }) {
   const { t } = useTranslation();
-  const { drones, profile } = usePilotData();
+  const { drones, profile, documents } = usePilotData();
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
-  // Opened from the flights map: that flight starts open (this list mounts fresh then).
   const [expanded, setExpanded] = useState<string | null>(focusId ?? null);
   const [syncState, setSyncState] = useState<SyncState | 'checking'>('checking');
-  const [timerStart, setTimerStart] = useState<number | null>(readTimer);
+  const [missionTimer, setMissionTimer] = useState<ActiveMissionTimer | null>(readMissionTimer);
   const [now, setNow] = useState(() => Date.now());
-  const [form, setForm] = useState<{ editing: FlightSessionRow | null; timer: number | null } | null>(null);
+  const [form, setForm] = useState<{ editing: FlightSessionRow | null; timer: ActiveMissionTimer | null } | null>(null);
   const [dronesOpen, setDronesOpen] = useState(false);
+
+  // Guided Pre-flight & Post-flight checklist gates (#33)
+  const [preGate, setPreGate] = useState<{ arrivedAt: number; checklistStartedAt: number; checks: Record<string, boolean> } | null>(null);
+  const [postGate, setPostGate] = useState<{ timer: ActiveMissionTimer; checks: Record<string, boolean> } | null>(null);
+
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isLive = syncState === 'live';
+  const licenseDoc = documents.find((d) => d.kind === 'license');
 
   const refresh = useCallback(() => {
     fetchSessions().then(({ rows, state }) => {
@@ -125,14 +143,12 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     };
   }, [refresh]);
 
-  // Tick the timer once a second while a flight is running.
   useEffect(() => {
-    if (!timerStart) return;
+    if (!missionTimer) return;
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [timerStart]);
+  }, [missionTimer]);
 
-  // Opened from the flights map: scroll to that flight.
   useEffect(() => {
     if (!focusId) return;
     const el = itemRefs.current[focusId];
@@ -140,35 +156,81 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     onFocusDone?.();
   }, [focusId, onFocusDone, sessions.length]);
 
-  const startTimer = () => {
-    const v = Date.now();
-    writeTimer(v);
-    setTimerStart(v);
-    setNow(v);
-  };
-  const cancelTimer = () => {
-    if (!window.confirm('¿Descartar el vuelo en curso? No se guarda nada.')) return;
-    writeTimer(null);
-    setTimerStart(null);
+  // Step 1: Opening "Iniciar misión" presents Pre-flight Checklist first
+  const openPreFlightGate = () => {
+    const ts = Date.now();
+    setPreGate({ arrivedAt: ts, checklistStartedAt: ts, checks: {} });
   };
 
-  const onSaved = (row: FlightSessionRow) => {
+  // Step 2: Once Pre-flight Checklist is complete, launch flight stopwatch
+  const launchFlightFromPreGate = () => {
+    if (!preGate) return;
+    const ts = Date.now();
+    const next: ActiveMissionTimer = {
+      arrivedAt: preGate.arrivedAt,
+      checklistStartedAt: preGate.checklistStartedAt,
+      flightStartedAt: ts,
+      preflightChecks: preGate.checks,
+    };
+    writeMissionTimer(next);
+    setMissionTimer(next);
+    setNow(ts);
+    setPreGate(null);
+  };
+
+  // Step 3: Finishing flight opens Post-flight Checklist before saving
+  const openPostFlightGate = () => {
+    if (!missionTimer) return;
+    setPostGate({ timer: missionTimer, checks: {} });
+  };
+
+  const finishPostGateToForm = () => {
+    if (!postGate) return;
+    const enrichedTimer: ActiveMissionTimer = {
+      ...postGate.timer,
+      postflightChecks: postGate.checks,
+    };
+    setPostGate(null);
+    setForm({ editing: null, timer: enrichedTimer });
+  };
+
+  const cancelTimer = () => {
+    if (!window.confirm('¿Descartar la misión en curso? No se guarda nada.')) return;
+    writeMissionTimer(null);
+    setMissionTimer(null);
+  };
+
+  const droneName = (s: FlightSessionRow) => {
+    const d = s.drone_id ? drones.find((x) => x.id === s.drone_id) : null;
+    return d ? droneLabel(d) : s.drone_label ?? null;
+  };
+
+  const openMissionPdf = (row: FlightSessionRow) => {
+    const droneObj = row.drone_id ? drones.find((x) => x.id === row.drone_id) ?? null : null;
+    void printMissionReport({
+      session: row,
+      pilotName: profile?.full_name ?? null,
+      licenseNumber: licenseDoc?.number ?? null,
+      licenseAuthority: licenseDoc?.authority ?? null,
+      drone: droneObj,
+      droneLabel: droneName(row),
+      unit,
+    });
+  };
+
+  const onSaved = (row: FlightSessionRow, openReport = false) => {
     setSessions((prev) => [row, ...prev.filter((r) => r.id !== row.id)]
       .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)));
-    if (form?.timer) { writeTimer(null); setTimerStart(null); }
+    if (form?.timer) { writeMissionTimer(null); setMissionTimer(null); }
     setForm(null);
     setExpanded(row.id);
+    if (openReport) openMissionPdf(row);
   };
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('¿Borrar este vuelo de la bitácora?')) return;
     setSessions((prev) => prev.filter((s) => s.id !== id));
     await deleteSession(id);
-  };
-
-  const droneName = (s: FlightSessionRow) => {
-    const d = s.drone_id ? drones.find((x) => x.id === s.drone_id) : null;
-    return d ? droneLabel(d) : s.drone_label ?? null;
   };
 
   const exportLog = () => {
@@ -187,7 +249,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
       s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation,
       s.conditions.airspace?.short, s.incidents, s.notes,
     ].map(csvCell).join(','));
-    const csv = '﻿' + [header.join(','), ...rows].join('\n');
+    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -197,17 +259,28 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     URL.revokeObjectURL(url);
   };
 
-  const elapsed = timerStart ? Math.max(0, Math.round((now - timerStart) / 1000)) : 0;
+  const flightStartMs = missionTimer ? (missionTimer.flightStartedAt ?? missionTimer.arrivedAt) : 0;
+  const elapsedFlight = missionTimer ? Math.max(0, Math.round((now - flightStartMs) / 1000)) : 0;
+  const fmtHmMs = (ms: number) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+
+  const preGateDone = preGate ? countChecked(preGate.checks, PREFLIGHT_ITEMS) : 0;
+  const preGateReady = preGateDone === PREFLIGHT_ITEMS.length;
+  const postGateDone = postGate ? countChecked(postGate.checks, POSTFLIGHT_ITEMS) : 0;
+  const postGateReady = postGateDone === POSTFLIGHT_ITEMS.length;
 
   return (
-    <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-8 duration-500 pb-10">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
-          <span className="text-[15px] font-semibold" style={{ color: 'var(--z-text)' }}>{t('log_title')}</span>
+    <div className="flex flex-col gap-4 animate-in fade-in duration-300 pb-6">
+      {/* Clean two-row mobile header — zero overlap (#32) */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+            <span className="text-[16px] font-bold tracking-tight truncate" style={{ color: 'var(--z-text)' }}>
+              {t('log_title')}
+            </span>
+          </div>
           <span
-            className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0"
             style={{
               background: isLive ? 'rgba(52,199,89,0.12)' : 'rgba(255,149,0,0.12)',
               color: isLive ? 'var(--color-system-green)' : 'var(--color-system-orange)',
@@ -218,73 +291,108 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             {SYNC_LABEL[syncState].text}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-          <button onClick={() => setDronesOpen(true)} className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
-            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}>
-            <DroneIcon className="w-3.5 h-3.5" /> Mis drones
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setDronesOpen(true)}
+            className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98]"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
+          >
+            <DroneIcon className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Mis drones</span>
           </button>
           <button
+            type="button"
             onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit })}
             disabled={sessions.length === 0}
-            className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium disabled:opacity-45"
+            className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: sessions.length > 0 ? 'var(--z-cyan)' : 'var(--z-muted)' }}
             aria-label="Exportar bitácora en PDF"
-            title={sessions.length === 0 ? 'Registra al menos un vuelo para exportar' : 'Exportar bitácora en PDF'}
           >
-            <FileText className="w-3.5 h-3.5" /> Exportar PDF
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Exportar PDF</span>
           </button>
-          {sessions.length > 0 && (
-            <button onClick={exportLog} className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium"
-              style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
-              aria-label="Exportar a Excel (CSV)">
-              <Download className="w-3.5 h-3.5" /> CSV
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={exportLog}
+            disabled={sessions.length === 0}
+            className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
+            aria-label="Exportar a Excel (CSV)"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">CSV</span>
+          </button>
         </div>
       </div>
 
-      {/* Timer / new flight */}
-      <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
-        {timerStart ? (
+      {/* Mission stopwatch / guided start */}
+      <div className="rounded-[22px] p-4 flex flex-col gap-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
+        {missionTimer ? (
           <>
             <div className="flex items-center gap-3">
-              <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ background: 'var(--color-system-red)' }} />
-              <div className="flex-1">
-                <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Vuelo en curso desde {new Date(timerStart).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</p>
-                <p className="text-[32px] font-semibold tabular-nums leading-tight" style={{ color: 'var(--z-text)' }}>{clock(elapsed)}</p>
+              <span className="w-3 h-3 rounded-full animate-pulse shrink-0" style={{ background: 'var(--color-system-red)' }} />
+              <div className="flex-1 min-w-0">
+                <p className="text-[12px] font-medium" style={{ color: 'var(--color-system-green)' }}>
+                  Pre-vuelo verificado · Despegue {fmtHmMs(flightStartMs)}
+                </p>
+                <p className="text-[34px] font-bold tabular-nums leading-tight" style={{ color: 'var(--z-text)' }}>
+                  {clock(elapsedFlight)}
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+                  Llegada al sitio: {fmtHmMs(missionTimer.arrivedAt)}
+                  {missionTimer.checklistStartedAt ? ` · Checklist: ${fmtHmMs(missionTimer.checklistStartedAt)}` : ''}
+                </p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={cancelTimer} className="px-4 h-11 rounded-xl text-[15px]" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>Descartar</button>
-              <button onClick={() => setForm({ editing: null, timer: timerStart })}
-                className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[15px] font-semibold text-white"
-                style={{ background: 'var(--color-system-red)' }}>
-                <Square className="w-4 h-4" fill="currentColor" /> Terminar vuelo
+              <button type="button" onClick={cancelTimer} className="px-4 h-11 rounded-xl text-[13px] font-medium" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
+                Descartar
+              </button>
+              <button
+                type="button"
+                onClick={openPostFlightGate}
+                className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold text-white"
+                style={{ background: 'var(--color-system-red)' }}
+              >
+                <Square className="w-4 h-4" fill="currentColor" /> Terminar y hacer post-vuelo
               </button>
             </div>
           </>
         ) : (
-          <div className="flex gap-2">
-            <button onClick={startTimer}
-              className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[15px] font-semibold text-white"
-              style={{ background: 'var(--color-system-green)' }}>
-              <Play className="w-4 h-4" fill="currentColor" /> Iniciar vuelo
-            </button>
-            <button onClick={() => setForm({ editing: null, timer: null })}
-              className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[15px] font-semibold"
-              style={{ background: 'var(--z-surface)', color: 'var(--z-text)' }}>
-              <Plus className="w-4 h-4" /> Registrar vuelo
-            </button>
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={openPreFlightGate}
+                className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold text-white transition active:scale-[0.98]"
+                style={{ background: 'var(--color-system-green)' }}
+              >
+                <Play className="w-4 h-4" fill="currentColor" /> Iniciar misión
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ editing: null, timer: null })}
+                className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold transition active:scale-[0.98]"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                <Plus className="w-4 h-4" /> Registrar vuelo
+              </button>
+            </div>
+            <p className="text-[11px] text-center" style={{ color: 'var(--z-muted)' }}>
+              «Iniciar misión» guía tu checklist pre-vuelo, cronometra el vuelo y cierra con post-vuelo y Reporte PDF.
+            </p>
           </div>
         )}
       </div>
 
       {/* Empty state */}
       {sessions.length === 0 && (
-        <div className="rounded-2xl p-8 flex flex-col items-center gap-3 text-center" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+        <div className="rounded-[22px] p-8 flex flex-col items-center gap-3 text-center" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <BookOpen className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[14px]" style={{ color: 'var(--z-muted)' }}>
-            Todavía no hay vuelos. Pulsa Iniciar vuelo al despegar, o Registrar vuelo para anotar uno que ya hiciste.
+            Todavía no hay vuelos. Pulsa Iniciar misión para pasar tu checklist pre-vuelo y despegar, o Registrar vuelo para cargar uno anterior.
           </p>
         </div>
       )}
@@ -295,17 +403,18 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
         const real = hasRealTime(s);
         const st = s.status ? STATUS_LABEL[s.status] : null;
         const drone = droneName(s);
+        const hasWx = s.conditions?.wind != null || s.conditions?.gusts != null || s.conditions?.temp != null || s.conditions?.kp != null || s.conditions?.visibility != null || s.conditions?.precipMm != null;
         return (
           <div
             key={s.id}
             ref={(el) => { itemRefs.current[s.id] = el; }}
-            className="rounded-2xl overflow-hidden"
+            className="rounded-[22px] overflow-hidden"
             style={{ background: 'var(--z-card)', border: `1px solid ${isExpanded ? 'var(--z-cyan)' : 'var(--z-border)'}` }}
           >
-            <button className="w-full p-4 flex items-center gap-3 text-left" onClick={() => setExpanded(isExpanded ? null : s.id)}>
+            <button type="button" className="w-full p-4 flex items-center gap-3 text-left" onClick={() => setExpanded(isExpanded ? null : s.id)}>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: st?.color ?? 'var(--z-muted)' }} />
               <div className="flex-1 min-w-0">
-                <p className="text-[15px] font-medium truncate" style={{ color: 'var(--z-text)' }}>
+                <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>
                   {s.place_name || (real ? 'Vuelo' : 'Registro rápido')}
                 </p>
                 <p className="text-[12px] truncate" style={{ color: 'var(--z-muted)' }}>
@@ -338,20 +447,26 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 <Details items={[
                   ['Piloto', [s.pilot_name, labelOf(CREW_ROLES, s.crew_role)].filter(Boolean).join(' · ')],
                   ['Observador', s.observer_name ?? null],
-                  ['Cliente o trabajo', s.client_job ?? null],
+                  ['Empresa / cliente', s.conditions?.mission?.company || s.client_job || null],
+                  ['Ordenado por', s.conditions?.mission?.orderedBy ?? null],
+                  ['Contrato', s.conditions?.mission?.contractNumber ?? null],
                   ['Dron', drone],
                   ['Operación', labelOf(OPERATION_TYPES, s.operation_type)],
                   ['Altura máxima', s.max_altitude_ft != null ? `${fromFt(s.max_altitude_ft, unit)} ${unit}` : null],
                   ['Baterías', s.batteries_used != null ? String(s.batteries_used) : null],
                   ['Batería al aterrizar', s.battery_end_pct != null ? `${s.battery_end_pct} %` : null],
-                  ['Antes de volar', checksLabel(s)],
+                  ['Capturas', s.conditions?.mission?.photosCount != null || s.conditions?.mission?.videosCount != null
+                    ? `${s.conditions.mission.photosCount ?? 0} fotos · ${s.conditions.mission.videosCount ?? 0} videos` : null],
+                  ['Checklists', s.conditions?.mission?.preflightChecks || s.conditions?.mission?.postflightChecks
+                    ? `Pre ${countChecked(s.conditions.mission.preflightChecks, PREFLIGHT_ITEMS)}/${PREFLIGHT_ITEMS.length} · Post ${countChecked(s.conditions.mission.postflightChecks, POSTFLIGHT_ITEMS)}/${POSTFLIGHT_ITEMS.length}`
+                    : checksLabel(s)],
                   ['Permiso', [s.permit_authority, s.permit_number].filter(Boolean).join(' · ')],
                   ['Fin', s.ended_at ? formatDate(s.ended_at) : null],
                 ]} />
 
                 {s.weather_attached === false ? (
                   <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Vuelo registrado después: no se guardó el clima.</p>
-                ) : Object.keys(s.conditions ?? {}).length > 0 && (
+                ) : hasWx && (
                   <>
                     {st && <p className="text-[12px] font-medium" style={{ color: st.color }}>Estado al guardar: {st.text}</p>}
                     <div className="grid grid-cols-3 gap-2">
@@ -400,17 +515,21 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 )}
                 {s.notes && <p className="text-[13px]" style={{ color: 'var(--z-text)' }}>{s.notes}</p>}
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="flex items-center gap-1 text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
                     <MapPin className="w-3 h-3" />
                     {s.latitude != null && s.longitude != null ? `${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}` : 'Sin posición'}
                   </span>
-                  <div className="flex gap-2">
-                    <button onClick={() => setForm({ editing: s, timer: null })} className="flex items-center gap-1 px-3 h-8 rounded-lg text-[13px]"
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => openMissionPdf(s)} className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-semibold text-white"
+                      style={{ background: 'var(--z-cyan)' }}>
+                      <FileText className="w-3.5 h-3.5" /> Reporte PDF
+                    </button>
+                    <button type="button" onClick={() => setForm({ editing: s, timer: null })} className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px]"
                       style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}>
                       <Pencil className="w-3.5 h-3.5" /> Editar
                     </button>
-                    <button onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg" style={{ background: 'rgba(255,59,48,0.1)' }} aria-label="Borrar vuelo">
+                    <button type="button" onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg" style={{ background: 'rgba(255,59,48,0.1)' }} aria-label="Borrar vuelo">
                       <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--color-system-red)' }} />
                     </button>
                   </div>
@@ -421,16 +540,139 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
         );
       })}
 
+      {/* Step 1 Gate: Pre-flight Checklist before takeoff (#33) */}
+      <Sheet
+        open={!!preGate}
+        onClose={() => setPreGate(null)}
+        fullScreen
+        title="Checklist Pre-vuelo"
+        subtitle={`Paso 1 de 3 · Completa los ${PREFLIGHT_ITEMS.length} puntos antes de despegar`}
+      >
+        {preGate && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-[20px] p-3.5 flex items-center justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+              <div>
+                <p className="text-[13px] font-bold" style={{ color: preGateReady ? 'var(--color-system-green)' : 'var(--z-text)' }}>
+                  {preGateReady ? 'Todo listo para despegar' : `Progreso: ${preGateDone} de ${PREFLIGHT_ITEMS.length}`}
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+                  Llegada registrada: {fmtHmMs(preGate.arrivedAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreGate((p) => p ? { ...p, checks: allMap(PREFLIGHT_ITEMS, !preGateReady) } : null)}
+                className="flex items-center gap-1 px-3 h-8 rounded-full text-[12px] font-semibold"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)', border: '1px solid var(--z-border)' }}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                {preGateReady ? 'Desmarcar' : 'Marcar todo'}
+              </button>
+            </div>
+
+            <Group title="Verificación previa al despegue">
+              {PREFLIGHT_ITEMS.map((it) => (
+                <CheckRow
+                  key={it.id}
+                  label={it.label}
+                  hint={it.hint}
+                  checked={preGate.checks[it.id] === true}
+                  onChange={(v) => setPreGate((p) => p ? { ...p, checks: { ...p.checks, [it.id]: v } } : null)}
+                />
+              ))}
+            </Group>
+
+            <div className="flex gap-2">
+              <Button tone="plain" onClick={() => setPreGate(null)}>Cancelar</Button>
+              <div className="flex-1">
+                <button
+                  type="button"
+                  disabled={!preGateReady}
+                  onClick={launchFlightFromPreGate}
+                  className="w-full h-11 rounded-xl text-[14px] font-semibold text-white flex items-center justify-center gap-1.5 transition disabled:opacity-45"
+                  style={{ background: preGateReady ? 'var(--color-system-green)' : 'var(--z-muted)' }}
+                >
+                  <Play className="w-4 h-4" fill="currentColor" />
+                  {preGateReady ? 'Despegar · Iniciar vuelo' : `Faltan ${PREFLIGHT_ITEMS.length - preGateDone} puntos`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Step 3 Gate: Post-flight Checklist before closing and saving (#33) */}
+      <Sheet
+        open={!!postGate}
+        onClose={() => setPostGate(null)}
+        fullScreen
+        title="Checklist Post-vuelo"
+        subtitle={`Paso 3 de 3 · Confirma los ${POSTFLIGHT_ITEMS.length} puntos antes de guardar el vuelo`}
+      >
+        {postGate && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-[20px] p-3.5 flex items-center justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+              <div>
+                <p className="text-[13px] font-bold" style={{ color: postGateReady ? 'var(--color-system-green)' : 'var(--z-text)' }}>
+                  {postGateReady ? 'Cierre verificado' : `Progreso: ${postGateDone} de ${POSTFLIGHT_ITEMS.length}`}
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+                  Revisa aeronave, baterías y respaldo antes de guardar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPostGate((p) => p ? { ...p, checks: allMap(POSTFLIGHT_ITEMS, !postGateReady) } : null)}
+                className="flex items-center gap-1 px-3 h-8 rounded-full text-[12px] font-semibold"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)', border: '1px solid var(--z-border)' }}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                {postGateReady ? 'Desmarcar' : 'Marcar todo'}
+              </button>
+            </div>
+
+            <Group title="Verificación posterior al aterrizaje">
+              {POSTFLIGHT_ITEMS.map((it) => (
+                <CheckRow
+                  key={it.id}
+                  label={it.label}
+                  hint={it.hint}
+                  checked={postGate.checks[it.id] === true}
+                  onChange={(v) => setPostGate((p) => p ? { ...p, checks: { ...p.checks, [it.id]: v } } : null)}
+                />
+              ))}
+            </Group>
+
+            <div className="flex gap-2">
+              <Button tone="plain" onClick={() => setPostGate(null)}>Volver al vuelo</Button>
+              <div className="flex-1">
+                <button
+                  type="button"
+                  disabled={!postGateReady}
+                  onClick={finishPostGateToForm}
+                  className="w-full h-11 rounded-xl text-[14px] font-semibold text-white flex items-center justify-center gap-1.5 transition disabled:opacity-45"
+                  style={{ background: postGateReady ? 'var(--z-cyan)' : 'var(--z-muted)' }}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {postGateReady ? 'Continuar y guardar misión' : `Faltan ${POSTFLIGHT_ITEMS.length - postGateDone} puntos`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
       <Sheet
         open={!!form}
         onClose={() => setForm(null)}
-        title={form?.editing ? 'Editar vuelo' : 'Registrar vuelo'}
-        subtitle={form?.timer ? 'Revisa los datos y guarda' : undefined}
+        fullScreen
+        title={form?.editing ? 'Editar misión / vuelo' : 'Registrar misión'}
+        subtitle={form?.timer ? 'Pre-vuelo y post-vuelo listos · genera tu Reporte PDF' : 'Datos del vuelo, checklist y evidencias'}
       >
-        {form && <FlightForm editing={form.editing} timerStart={form.timer} onSaved={onSaved} onCancel={() => setForm(null)} />}
+        {form && <FlightForm editing={form.editing} missionTimer={form.timer} onSaved={onSaved} onCancel={() => setForm(null)} />}
       </Sheet>
 
-      <Sheet open={dronesOpen} onClose={() => setDronesOpen(false)} title="Mis drones" subtitle="Los mismos de tu perfil">
+      <Sheet open={dronesOpen} onClose={() => setDronesOpen(false)} fullScreen title="Mis drones" subtitle="Los mismos de tu perfil">
         <DroneManager />
       </Sheet>
     </div>

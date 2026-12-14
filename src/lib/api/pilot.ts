@@ -238,7 +238,7 @@ export async function deleteDocument(doc: PilotDocument): Promise<Result<boolean
 const MAX_BYTES = 10 * 1024 * 1024;
 const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
-export async function uploadFile(folder: 'profile' | 'drones' | 'documents', file: File): Promise<{ path: string | null; error?: string }> {
+export async function uploadFile(folder: 'profile' | 'drones' | 'documents' | 'missions', file: File): Promise<{ path: string | null; error?: string }> {
   const uid = await currentUserId();
   if (!uid) return { path: null, error: 'Inicia sesión para subir archivos.' };
   if (file.size > MAX_BYTES) return { path: null, error: 'El archivo pesa más de 10 MB.' };

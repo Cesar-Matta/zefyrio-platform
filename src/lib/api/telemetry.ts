@@ -270,24 +270,36 @@ export async function fetchLiveTelemetry(
     if (wind80 !== null) verticalProfile.push({ alt: '250ft', speed: Math.round(wind80), state: windState(wind80, 15, 20) });
     verticalProfile.push({ alt: 'SFC', speed: Math.round(sfcWind), state: sfcWind > 15 ? 'warn' : 'calm' });
 
-    // Reverse Geocoding
-    let locationName = "Ubicación Desconocida";
+    // Reverse Geocoding — prefer real city/town names and reject macro-region labels
+    // like BigDataCloud's "Estados Unidos contiguos" / "Contiguous United States".
+    const isMacroRegion = (s?: string | null) =>
+      !s || !s.trim() || /estados unidos contiguos|contiguous united states|central america|américa central|north america|américa del norte|south america|américa del sur|latin america/i.test(s);
+
+    let locationName = "Mi ubicación";
     try {
       const geoReq = await fetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=es`, {}, 3000);
       if (geoReq.ok) {
         const geoData = await geoReq.json();
-        locationName = geoData.locality || geoData.city || geoData.principalSubdivision || "Ubicación Actual";
+        const picked = [geoData.city, geoData.locality, geoData.principalSubdivision, geoData.countryName]
+          .find((v: unknown) => typeof v === 'string' && !isMacroRegion(v));
+        if (picked) {
+          locationName = picked;
+        } else {
+          throw new Error("BigDataCloud returned generic macro-region");
+        }
       } else {
         throw new Error("BigDataCloud returned non-OK");
       }
     } catch (e) {
       console.warn("Geocoding fallback to Nominatim", e);
       try {
-        const nomReq = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`, {}, 3000);
+        const nomReq = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=es`, {}, 3000);
         if (nomReq.ok) {
           const nomData = await nomReq.json();
           const addr = nomData.address || {};
-          locationName = addr.city || addr.town || addr.village || addr.municipality || addr.state || "Ubicación Actual";
+          const picked = [addr.city, addr.town, addr.village, addr.municipality, addr.county, addr.state, addr.country]
+            .find((v: unknown) => typeof v === 'string' && !isMacroRegion(v));
+          locationName = picked || "Mi ubicación";
         }
       } catch (e2) {
         console.warn("Nominatim fallback failed", e2);

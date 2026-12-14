@@ -9,7 +9,7 @@ import { signedUrls, uploadFile } from '@/lib/api/pilot';
 export default function PhotoStrip({ paths, onChange, folder, max = 6, label = 'Agregar foto', allowPdf = false, disabled }: {
   paths: string[];
   onChange: (paths: string[]) => void;
-  folder: 'profile' | 'drones' | 'documents';
+  folder: 'profile' | 'drones' | 'documents' | 'missions';
   max?: number;
   label?: string;
   allowPdf?: boolean;

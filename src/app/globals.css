@@ -172,3 +172,51 @@ html, body, * {
   width: 0;
   height: 0;
 }
+
+/* ── Apple Weather style ambient animations ── */
+@keyframes z-sun-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+@keyframes z-rain-fall {
+  0% { transform: translateY(-6px); opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { transform: translateY(16px); opacity: 0; }
+}
+@keyframes z-cloud-drift {
+  0%, 100% { transform: translateX(-4px); }
+  50% { transform: translateX(6px); }
+}
+@keyframes z-mist-drift {
+  0%, 100% { transform: translateX(-3px); opacity: 0.45; }
+  50% { transform: translateX(4px); opacity: 0.8; }
+}
+.z-anim-sun { animation: z-sun-pulse 3.6s ease-in-out infinite; }
+.z-anim-rain { animation: z-rain-fall 1.15s linear infinite; }
+.z-anim-cloud { animation: z-cloud-drift 5.5s ease-in-out infinite; }
+.z-anim-cloud-slow { animation: z-cloud-drift 7.5s ease-in-out infinite reverse; }
+.z-anim-mist { animation: z-mist-drift 4.2s ease-in-out infinite; }
+
+/* ── Clean report printing (works reliably on iOS Safari, Android Chrome & Desktop) ── */
+#zefyrio-print-root {
+  display: none;
+}
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+  body > *:not(#zefyrio-print-root) {
+    display: none !important;
+  }
+  #zefyrio-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+}

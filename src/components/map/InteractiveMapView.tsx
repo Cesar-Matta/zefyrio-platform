@@ -158,9 +158,8 @@ const GROUP_META: Record<string, { label: string; icon: LayerIcon; accent: strin
   base:     { label: 'MAPA Y CLIMA',          icon: Layers,     accent: '#94A3B8' },
 };
 
-function MapEventsHandler({ onMoveEnd, onDoubleClick }: {
+function MapEventsHandler({ onMoveEnd }: {
   onMoveEnd: (lat: number, lon: number, zoom: number, bbox: string) => void;
-  onDoubleClick?: (lat: number, lon: number) => void;
 }) {
   const map = useMapEvents({
     moveend: () => {
@@ -169,9 +168,6 @@ function MapEventsHandler({ onMoveEnd, onDoubleClick }: {
       const bounds = map.getBounds();
       const bbox = `${bounds.getSouth()},${bounds.getWest()},${bounds.getNorth()},${bounds.getEast()}`;
       onMoveEnd(center.lat, center.lng, zoom, bbox);
-    },
-    dblclick: (e) => {
-      if (onDoubleClick) onDoubleClick(e.latlng.lat, e.latlng.lng);
     },
   });
   return null;
@@ -235,12 +231,11 @@ const createAircraftIcon = (trueTrack: number, category: string) => {
 interface InteractiveMapViewProps {
   initialLat: number;
   initialLon: number;
-  onSyncLocation?: (lat: number, lon: number) => void;
   /** The pilot's usual drone, for the range circles. */
   drone?: Drone | null;
 }
 
-export default function InteractiveMapView({ initialLat, initialLon, onSyncLocation, drone = null }: InteractiveMapViewProps) {
+export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
   const [layers, setLayers] = useState<Record<string, boolean>>(LAYER_INITIAL);
   const [showControls, setShowControls] = useState(false);
@@ -513,8 +508,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   return (
     <div className="w-full h-full relative z-0">
       <div
-        className="absolute right-3 z-[1100] flex flex-col items-end"
-        style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className="absolute right-3 z-[1050] flex flex-col items-end"
+        style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))' }}
         ref={menuRef}
       >
         <button
@@ -575,8 +570,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
         )}
       </div>
 
-      <MapContainer center={[initialLat, initialLon]} zoom={9} style={{ height: '100%', width: '100%', background: isDark ? '#020617' : '#f0f2f5' }} zoomControl={false} attributionControl={false} maxZoom={18} doubleClickZoom={!onSyncLocation}>
-        <MapEventsHandler onMoveEnd={handleMapMove} onDoubleClick={onSyncLocation} />
+      <MapContainer center={[initialLat, initialLon]} zoom={9} style={{ height: '100%', width: '100%', background: isDark ? '#020617' : '#f0f2f5' }} zoomControl={false} attributionControl={false} maxZoom={18} doubleClickZoom>
+        <MapEventsHandler onMoveEnd={handleMapMove} />
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
@@ -788,7 +783,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       </MapContainer>
 
       {layers.goes && (
-        <div className="absolute bottom-24 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute bottom-4 left-3 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <Cloud className="w-3 h-3" style={{ color: '#38BDF8' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -798,7 +793,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       )}
 
       {showPoints && (
-        <div className="absolute bottom-48 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute bottom-24 left-3 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <AlertTriangle className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -812,7 +807,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
 
       {(layers.openaipChart || (layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS'))) && (
         <div
-          className="absolute bottom-[74px] right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
+          className="absolute bottom-2.5 right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
           style={{ color: 'var(--z-text)', textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
         >
           {layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (
@@ -829,7 +824,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       )}
 
       {showZones && (
-        <div className="absolute top-16 left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute top-[7.5rem] left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <ShieldAlert className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -844,7 +839,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       )}
 
       {rangeNote && (
-        <div className="absolute bottom-56 left-4 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute bottom-36 left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <Target className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>{rangeNote}</span>
@@ -852,7 +847,7 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
       )}
 
       {layers.rain && rainError && (
-        <div className="absolute bottom-32 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+        <div className="absolute bottom-14 left-3 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <CloudRain className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>

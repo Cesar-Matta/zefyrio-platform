@@ -1,16 +1,23 @@
 "use client";
-// UserMenu — avatar button + dropdown with weather alerts, theme and sign out.
-// This is the app's settings place: the bottom bar only holds the four tabs.
+// UserMenu — unified Apple-style command menu & pilot profile launcher.
+// Replaces the old floating bottom bar so nothing covers the map or cards.
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Settings, LogOut, Moon, Sun } from 'lucide-react';
+import {
+  User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
+  FileBadge, Search, Wind, Menu,
+} from 'lucide-react';
+import DroneIcon from '@/components/ui/DroneIcon';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
+import { useStore } from '@/store/useStore';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
 import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileSheet';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
+
+export type TabId = 'vuelo' | 'clima' | 'mapa' | 'bitacora';
 
 interface SupabaseUser {
   email?: string | null;
@@ -22,9 +29,24 @@ interface SupabaseUser {
   };
 }
 
+interface UserMenuProps {
+  activeTab: TabId;
+  onSelectTab: (tab: TabId) => void;
+  onOpenSearch?: () => void;
+  showWindy?: boolean;
+  onToggleWindy?: () => void;
+}
+
 const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
 
-export default function UserMenu() {
+const NAV_ITEMS: Array<{ id: TabId; label: string; sub: string; icon: typeof CloudSun | typeof DroneIcon }> = [
+  { id: 'vuelo',    label: 'Vuelo',    sub: 'Resumen hoy',    icon: DroneIcon },
+  { id: 'clima',    label: 'Clima',    sub: 'Horas y 8 días', icon: CloudSun },
+  { id: 'mapa',     label: 'Mapa',     sub: 'Zonas y radar',  icon: MapIcon },
+  { id: 'bitacora', label: 'Bitácora', sub: 'Vuelos y PDF',   icon: BookOpen },
+];
+
+export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWindy, onToggleWindy }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(
     isDevBypass ? { email: 'dev@zefyrio.local', user_metadata: { full_name: 'Dev Mode' } } : null
@@ -33,12 +55,12 @@ export default function UserMenu() {
   const router = useRouter();
   const supabase = createClient();
   const { isDark, toggleTheme } = useTheme();
+  const nearbyZones = useStore((s) => s.nearbyZones);
   const { profile } = usePilotData();
   const [profileView, setProfileView] = useState<ProfileView | null>(null);
   const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
   const photoPath = profile?.photo_path ?? null;
 
-  // The pilot's own photo (private file, short-lived link).
   useEffect(() => {
     if (!photoPath) return;
     let alive = true;
@@ -51,16 +73,18 @@ export default function UserMenu() {
     supabase.auth.getUser().then(({ data }) => setUser(data.user as SupabaseUser | null));
   }, [supabase]);
 
-  // Close on outside click
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('mousedown', onClick);
-    return () => window.removeEventListener('mousedown', onClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onClick);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const handleSignOut = async () => {
@@ -79,73 +103,160 @@ export default function UserMenu() {
 
   return (
     <div ref={wrapperRef} className="relative">
-      {/* Avatar button */}
+      {/* Permanent Profile + Menu Pill */}
       <button
-        onClick={() => setOpen(!open)}
-        className="w-[38px] h-[38px] rounded-full overflow-hidden flex items-center justify-center transition shrink-0 cursor-pointer hover:brightness-105 shadow-sm"
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="h-[38px] pl-2.5 pr-1 rounded-full flex items-center gap-1.5 transition active:scale-95 shrink-0 cursor-pointer shadow-sm"
         style={{
-          background: avatarUrl ? 'transparent' : 'linear-gradient(180deg, #E5E5EA 0%, #D1D1D6 100%)',
-          border: '0.5px solid rgba(0,0,0,0.15)',
+          background: open ? 'var(--z-cyan)' : 'var(--z-card)',
+          border: '0.5px solid var(--z-border)',
+          color: open ? '#ffffff' : 'var(--z-text)',
         }}
-        aria-label="Menú de usuario"
+        aria-label="Menú principal y perfil"
+        aria-expanded={open}
       >
-        {avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center translate-y-[4px]">
-            <User className="w-7 h-7" style={{ color: '#ffffff' }} fill="#ffffff" strokeWidth={1} />
-          </div>
-        )}
+        <Menu className="w-4 h-4" />
+        <span
+          className="w-[30px] h-[30px] rounded-full overflow-hidden flex items-center justify-center shrink-0"
+          style={{
+            background: avatarUrl ? 'transparent' : 'linear-gradient(180deg, #E5E5EA 0%, #D1D1D6 100%)',
+            border: '0.5px solid rgba(0,0,0,0.15)',
+          }}
+        >
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+          ) : (
+            <User className="w-5 h-5 translate-y-[2px]" style={{ color: '#ffffff' }} fill="#ffffff" strokeWidth={1} />
+          )}
+        </span>
       </button>
 
-      {/* Dropdown */}
+      {/* Complete Apple-style Menu Panel */}
       {open && (
         <div
-          className="absolute right-0 top-12 w-64 rounded-2xl overflow-hidden shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-200"
+          className="absolute right-0 top-12 w-[min(88vw,310px)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-[24px] shadow-2xl z-[1250] animate-in fade-in slide-in-from-top-2 duration-200"
           style={{
             background: 'var(--z-surface)',
             border: '1px solid var(--z-border)',
-            boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
           }}
         >
-          {/* User info */}
+          {/* Pilot header */}
+          <button
+            type="button"
+            onClick={() => { setOpen(false); setProfileView('home'); }}
+            className="w-full p-3.5 flex items-center gap-3 border-b text-left hover:bg-white/5 transition"
+            style={{ borderColor: 'var(--z-border)' }}
+          >
+            <div
+              className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center shrink-0"
+              style={{ background: avatarUrl ? 'transparent' : 'var(--z-card)', border: '1px solid var(--z-border)' }}
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+              ) : (
+                <User className="w-5 h-5" style={{ color: 'var(--z-muted)' }} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{displayName}</p>
+              <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{user?.email || 'Perfil de piloto'}</p>
+            </div>
+          </button>
+
+          {/* Main App Navigation (replaces bottom floating bar) */}
           <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <p className="text-xs font-bold truncate" style={{ color: 'var(--z-text)' }}>
-              {displayName}
+            <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
+              Secciones
             </p>
-            <p className="text-[10px] truncate" style={{ color: 'var(--z-text)' }}>
-              {user?.email || '—'}
-            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                const showBadge = item.id === 'mapa' && nearbyZones !== null && nearbyZones > 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => { onSelectTab(item.id); setOpen(false); }}
+                    className="relative rounded-2xl p-2.5 flex items-center gap-2.5 text-left transition active:scale-[0.97]"
+                    style={{
+                      background: active ? 'var(--z-cyan)' : 'var(--z-card)',
+                      border: `1px solid ${active ? 'var(--z-cyan)' : 'var(--z-border)'}`,
+                      color: active ? '#ffffff' : 'var(--z-text)',
+                    }}
+                  >
+                    <div
+                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: active ? 'rgba(255,255,255,0.2)' : 'var(--z-surface)' }}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold leading-tight truncate">{item.label}</p>
+                      <p className="text-[10px] truncate" style={{ opacity: active ? 0.85 : 0.65 }}>{item.sub}</p>
+                    </div>
+                    {showBadge && (
+                      <span
+                        className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center text-white"
+                        style={{ background: 'var(--color-system-orange)' }}
+                      >
+                        {nearbyZones > 99 ? '99+' : nearbyZones}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
+          {/* Quick map & search shortcuts */}
+          {(onOpenSearch || (activeTab === 'mapa' && onToggleWindy)) && (
+            <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+              {onOpenSearch && (
+                <MenuItem
+                  icon={Search}
+                  label="Buscar aeropuerto o ciudad"
+                  onClick={() => { setOpen(false); onOpenSearch(); }}
+                />
+              )}
+              {activeTab === 'mapa' && onToggleWindy && (
+                <MenuItem
+                  icon={Wind}
+                  label={showWindy ? 'Volver al mapa aeronáutico' : 'Abrir capa de viento animado'}
+                  onClick={() => { setOpen(false); onToggleWindy(); }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Pilot & Settings */}
+          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
+              Piloto y equipo
+            </p>
             <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); setProfileView('home'); }} />
-            <MenuItem icon={Settings} label="Configuración" onClick={() => { setOpen(false); setProfileView('config'); }} />
+            <MenuItem icon={DroneIcon} label="Mis drones" onClick={() => { setOpen(false); setProfileView('drones'); }} />
+            <MenuItem icon={FileBadge} label="Licencias y documentos" onClick={() => { setOpen(false); setProfileView('docs'); }} />
+            <MenuItem icon={Settings} label="Configuración y límites" onClick={() => { setOpen(false); setProfileView('config'); }} />
           </div>
 
           {/* Weather alerts */}
-          <div className="p-3 flex flex-col gap-1.5">
-            <p className="text-[10px] font-semibold" style={{ color: 'var(--z-muted)' }}>Alertas</p>
+          <div className="p-3.5 flex flex-col gap-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Alertas</p>
             <PushNotificationManager />
           </div>
 
-          {/* Theme toggle */}
-          <div className="border-t" style={{ borderColor: 'var(--z-border)' }}>
-            <button
+          {/* Theme + Sign out */}
+          <div className="py-1.5">
+            <MenuItem
+              icon={isDark ? Sun : Moon}
+              label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
               onClick={toggleTheme}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5"
-              style={{ color: 'var(--z-text)' }}
-            >
-              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              <span className="flex-1 text-left">
-                {isDark ? 'Modo claro' : 'Modo oscuro'}
-              </span>
-            </button>
-          </div>
-
-          {/* Sign out */}
-          <div className="py-1 border-t" style={{ borderColor: 'var(--z-border)' }}>
+            />
             <MenuItem icon={LogOut} label="Cerrar sesión" onClick={handleSignOut} danger />
           </div>
         </div>
@@ -158,20 +269,18 @@ export default function UserMenu() {
   );
 }
 
-function MenuItem({ icon: Icon, label, onClick, disabled, danger }: {
-  icon: typeof User; label: string; onClick: () => void; disabled?: boolean; danger?: boolean;
+function MenuItem({ icon: Icon, label, onClick, danger }: {
+  icon: typeof User | typeof DroneIcon; label: string; onClick: () => void; danger?: boolean;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      disabled={disabled}
-      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5 disabled:opacity-60 disabled:cursor-not-allowed"
+      className="w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] font-medium transition hover:bg-white/5"
       style={{ color: danger ? 'var(--color-system-red)' : 'var(--z-text)' }}
     >
-      <Icon className="w-3.5 h-3.5" />
+      <Icon className="w-4 h-4 shrink-0" style={{ opacity: danger ? 1 : 0.8 }} />
       <span className="flex-1 text-left">{label}</span>
-      {disabled && <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>Pronto</span>}
     </button>
   );
 }
-

@@ -67,32 +67,37 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, fu
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full flex flex-col overflow-hidden shadow-2xl animate-in slide-in-from-bottom duration-300 ${
-          fullScreen ? 'h-full rounded-none' : 'max-h-[88%] rounded-t-[28px]'
+        className={`w-full flex flex-col overflow-hidden shadow-2xl ${
+          fullScreen
+            ? 'h-full rounded-none animate-in fade-in slide-in-from-top-3 duration-200'
+            : 'max-h-[88%] rounded-t-[28px] animate-in slide-in-from-bottom duration-300'
         }`}
         style={{
           background: 'var(--z-surface)',
           borderTop: fullScreen ? undefined : `1px solid ${accent ?? 'var(--z-border)'}`,
           paddingTop: fullScreen ? 'env(safe-area-inset-top)' : undefined,
-          transform: dragY ? `translateY(${dragY}px)` : undefined,
+          transform: !fullScreen && dragY ? `translateY(${dragY}px)` : undefined,
           transition: dragging ? 'none' : 'transform 0.2s ease',
         }}
       >
-        {/* Top bar: drag it down to close */}
+        {/* Top bar */}
         <div
-          className="shrink-0 touch-none select-none cursor-grab"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
+          className={`shrink-0 ${fullScreen ? 'border-b' : 'touch-none select-none cursor-grab'}`}
+          style={fullScreen ? { borderColor: 'var(--z-border)', background: 'var(--z-glass-bg)', backdropFilter: 'var(--z-glass-blur)' } : undefined}
+          onPointerDown={fullScreen ? undefined : onPointerDown}
+          onPointerMove={fullScreen ? undefined : onPointerMove}
+          onPointerUp={fullScreen ? undefined : onPointerUp}
+          onPointerCancel={fullScreen ? undefined : onPointerUp}
         >
-          <div className="flex justify-center pt-2 pb-1">
-            <div className="w-10 h-1.5 rounded-full" style={{ background: 'var(--z-muted)', opacity: 0.5 }} />
-          </div>
-          <div className="flex items-center gap-3 px-5 pb-3 pt-1">
+          {!fullScreen && (
+            <div className="flex justify-center pt-2 pb-1">
+              <div className="w-10 h-1.5 rounded-full" style={{ background: 'var(--z-muted)', opacity: 0.5 }} />
+            </div>
+          )}
+          <div className={`flex items-center gap-3 px-4 ${fullScreen ? 'py-3.5' : 'px-5 pb-3 pt-1'}`}>
             {icon && <div className="shrink-0">{icon}</div>}
             <div className="flex-1 min-w-0">
-              <h2 className="text-[17px] font-semibold leading-tight truncate" style={{ color: accent ?? 'var(--z-text)' }}>
+              <h2 className={`${fullScreen ? 'text-[19px] font-bold tracking-tight' : 'text-[17px] font-semibold'} leading-tight truncate`} style={{ color: accent ?? 'var(--z-text)' }}>
                 {title}
               </h2>
               {subtitle && (
@@ -100,10 +105,11 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, fu
               )}
             </div>
             <button
+              type="button"
               onClick={onClose}
               onPointerDown={(e) => e.stopPropagation()}
-              className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition"
-              style={{ background: 'var(--z-card)' }}
+              className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95"
+              style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
               aria-label="Cerrar"
             >
               <X className="w-4 h-4" style={{ color: 'var(--z-text)' }} />
@@ -111,7 +117,7 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, fu
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 flex flex-col gap-4">
+        <div className={`flex-1 overflow-y-auto overscroll-contain px-4 ${fullScreen ? 'pt-4 pb-8' : 'pb-8'} flex flex-col gap-4`}>
           {children}
         </div>
       </div>
