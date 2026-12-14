@@ -8,6 +8,9 @@ import { User, Settings, LogOut, Moon, Sun } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
+import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileSheet';
+import { usePilotData } from '@/components/profile/usePilotData';
+import { signedUrls } from '@/lib/api/pilot';
 
 interface SupabaseUser {
   email?: string | null;
@@ -30,6 +33,18 @@ export default function UserMenu() {
   const router = useRouter();
   const supabase = createClient();
   const { isDark, toggleTheme } = useTheme();
+  const { profile } = usePilotData();
+  const [profileView, setProfileView] = useState<ProfileView | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
+  const photoPath = profile?.photo_path ?? null;
+
+  // The pilot's own photo (private file, short-lived link).
+  useEffect(() => {
+    if (!photoPath) return;
+    let alive = true;
+    signedUrls([photoPath]).then((u) => { if (alive && u[photoPath]) setPhotoUrl({ path: photoPath, url: u[photoPath] }); });
+    return () => { alive = false; };
+  }, [photoPath]);
 
   useEffect(() => {
     if (isDevBypass) return;
@@ -58,9 +73,9 @@ export default function UserMenu() {
     router.refresh();
   };
 
-  const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
-  const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
-  const initials = displayName.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
+  const ownPhoto = photoPath && photoUrl?.path === photoPath ? photoUrl.url : null;
+  const avatarUrl = ownPhoto || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -104,10 +119,9 @@ export default function UserMenu() {
             </p>
           </div>
 
-          {/* Not built yet: kept visible, marked "Pronto" */}
           <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <MenuItem icon={User} label="Mi perfil" onClick={() => setOpen(false)} disabled />
-            <MenuItem icon={Settings} label="Configuración" onClick={() => setOpen(false)} disabled />
+            <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); setProfileView('home'); }} />
+            <MenuItem icon={Settings} label="Configuración" onClick={() => { setOpen(false); setProfileView('config'); }} />
           </div>
 
           {/* Weather alerts */}
@@ -135,6 +149,10 @@ export default function UserMenu() {
             <MenuItem icon={LogOut} label="Cerrar sesión" onClick={handleSignOut} danger />
           </div>
         </div>
+      )}
+
+      {profileView && (
+        <ProfileSheet key={profileView} open onClose={() => setProfileView(null)} startView={profileView} />
       )}
     </div>
   );
