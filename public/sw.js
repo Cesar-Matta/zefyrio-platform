@@ -7,7 +7,7 @@
 
 // IMPORTANT: bump CACHE_VERSION to purge old caches that may be serving
 // a stale (possibly broken) page.tsx to returning mobile users.
-const CACHE_VERSION = 'zefyrio-v3';
+const CACHE_VERSION = 'zefyrio-v4';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -146,8 +146,8 @@ self.addEventListener('push', (event) => {
     const data = event.data.json();
     const options = {
       body: data.body || 'Condiciones meteorológicas han cambiado.',
-      icon: '/globe.svg',
-      badge: '/globe.svg',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       vibrate: [200, 100, 200],
       tag: data.tag || 'weather-alert',
       data: {

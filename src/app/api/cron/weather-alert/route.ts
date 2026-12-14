@@ -1,15 +1,19 @@
 // ═══════════════════════════════════════════════════════════════════
 // ZEFYRIO — Weather Alert Cron
-// Called by Vercel Cron every 15 minutes (vercel.json)
-// Checks conditions for each push_subscription with known coordinates.
-// Sends a Web Push if GO/CAUTION/NO-GO status changed since last check.
+// Called by Vercel Cron once a day (vercel.json). The Hobby plan only allows
+// daily jobs, so this is a morning summary, not a live alert.
+// For each push subscription with a saved place, it works out GO/CAUTION/NO-GO
+// with the app's own limits and sends a push only when the status changed.
+// A place whose weather can't be read gets no push: nothing is invented.
 //
-// Security: Vercel sets Authorization: Bearer <CRON_SECRET> automatically.
-// Add CRON_SECRET to Vercel env vars.
+// Security: Vercel sends Authorization: Bearer <CRON_SECRET>. Without
+// CRON_SECRET configured the job refuses to run, so nobody else can trigger
+// pushes to every subscriber.
 // ═══════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { kt } from '@/lib/units';
+import { fetchCurrentKp } from '@/lib/api/kp';
+import { alertWeatherUrl, evaluateForAlert, parseAlertWeather, type AlertEval, type FlightStatus } from '@/lib/weather/alertEval';
 
 const VAPID_PUBLIC_KEY  = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY  || '';
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY             || '';
@@ -24,48 +28,32 @@ function getAdminClient() {
   return createClient(url, key);
 }
 
-type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
-
-interface WeatherEval {
-  status: FlightStatus;
-  wind: number;
-  gusts: number;
-  rain: number;
+async function evalPlace(lat: number, lon: number, kp: number | null): Promise<AlertEval | null> {
+  try {
+    const res = await fetch(alertWeatherUrl(lat, lon), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const w = parseAlertWeather(await res.json());
+    return w ? evaluateForAlert({ ...w, kp }) : null;
+  } catch {
+    return null;
+  }
 }
 
-// Lightweight Open-Meteo fetch — only the fields we need for GO/NO-GO
-async function evalWeather(lat: number, lon: number): Promise<WeatherEval> {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=wind_speed_10m,wind_gusts_10m,precipitation_probability&wind_speed_unit=kmh&timezone=auto`;
-  const res = await fetch(url, { next: { revalidate: 0 } });
-  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
-  const json = await res.json();
-  const c = json.current;
-  const wind  = c.wind_speed_10m   ?? 0;
-  const gusts = c.wind_gusts_10m   ?? 0;
-  const rain  = c.precipitation_probability ?? 0;
+const STATUS_ES: Record<FlightStatus, string> = { 'GO': 'se puede volar', 'CAUTION': 'precaución', 'NO-GO': 'no volar' };
 
-  let status: FlightStatus = 'GO';
-  if (wind > 40 || gusts > 55 || rain > 70) status = 'NO-GO';
-  else if (wind > 25 || gusts > 35 || rain > 40) status = 'CAUTION';
-
-  return { status, wind, gusts, rain };
-}
-
-function buildPayload(status: FlightStatus, prev: FlightStatus | null, eval_: WeatherEval) {
+function buildPayload(status: FlightStatus, prev: FlightStatus | null, e: AlertEval) {
   const emoji = status === 'NO-GO' ? '🔴' : status === 'CAUTION' ? '🟡' : '🟢';
-  const title = `${emoji} Zefyrio — ${status}`;
-  const change = prev ? `${prev} → ${status}` : status;
-  const body = `Estado cambió a ${change}. Viento: ${kt(eval_.wind)} kt, Ráfagas: ${kt(eval_.gusts)} kt, Lluvia: ${eval_.rain}%`;
+  const title = `${emoji} Zefyrio: ${status} (${STATUS_ES[status]})`;
+  const change = prev ? `Cambió de ${prev} a ${status}. ` : '';
+  const body = `${change}${e.reason} Abre Zefyrio para ver el detalle.`;
   return { title, body, tag: 'weather-status', url: '/' };
 }
 
 export async function GET(req: NextRequest) {
   // Vercel automatically adds Authorization: Bearer <CRON_SECRET>
-  if (CRON_SECRET) {
-    const auth = req.headers.get('authorization');
-    if (auth !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  const auth = req.headers.get('authorization');
+  if (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
@@ -101,9 +89,12 @@ export async function GET(req: NextRequest) {
   let skipped = 0;
   const errors: string[] = [];
 
+  const { kp } = await fetchCurrentKp();
+
   for (const sub of subscriptions) {
     try {
-      const eval_ = await evalWeather(sub.last_lat, sub.last_lon);
+      const eval_ = await evalPlace(sub.last_lat, sub.last_lon, kp);
+      if (!eval_) { skipped++; continue; }
       const prev = sub.last_status as FlightStatus | null;
 
       // Only notify on status change (or if no previous status recorded)

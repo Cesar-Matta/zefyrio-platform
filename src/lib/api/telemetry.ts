@@ -1,6 +1,7 @@
 import { PilotProfile, TelemetryData, KpForecastHour } from "@/store/useStore";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sources";
+import { DRONE_LIMITS } from '@/lib/limits';
 import { kt } from "@/lib/units";
 import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
 import { feelsLike, sunTimes, windAtHeight } from "@/lib/weather/derive";
@@ -17,12 +18,6 @@ function degToCompass(num: number): string {
 // Drone safety thresholds — tuned for sub-25 kg multirotors. Kept in km/h
 // (what the sources give); shown to the pilot in knots: 30 ≈ 16 kt,
 // 22 ≈ 12 kt, 25 ≈ 13.5 kt.
-const DRONE_LIMITS = {
-  gustsKmh: 30,        // Surface gust ceiling — abort takeoff above this
-  gustsCautionKmh: 22, // Marginal gusts
-  wind120mKmh: 25,     // Wind at 400 ft (typical hover ceiling)
-  kpStorm: 4.5,        // Geomagnetic Kp — fly-away risk above
-};
 
 /**
  * Real weather for a place, from the first source that answers:
@@ -193,7 +188,7 @@ export async function fetchLiveTelemetry(profile: PilotProfile, lat: number, lon
     } else if (gusts !== null && gusts > DRONE_LIMITS.gustsCautionKmh) {
         status = 'CAUTION';
         message = `Ráfagas marginales (${kt(gusts)} kt). Pilotos novatos aterricen.`;
-    } else if (visM !== null && visM < 3000) {
+    } else if (visM !== null && visM < DRONE_LIMITS.visCautionM) {
         status = 'CAUTION';
         message = "Visibilidad reducida. Mantener línea visual directa y no superar 120 m AGL.";
     } else if (missing.length > 0) {

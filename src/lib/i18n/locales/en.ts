@@ -102,12 +102,14 @@ const en = {
 
   // Push Notifications
   push_enable: 'Enable Weather Alerts',
-  push_enable_sub: 'Tap to allow push notifications',
+  push_enable_sub: 'Every morning we tell you if the flight status in your area changed',
   push_active: 'Alerts Active',
-  push_active_sub: 'Tap to disable',
-  push_unsupported: 'Push notifications not supported on this browser.',
+  push_active_sub: 'Daily alert for your area. Tap to disable',
+  push_unsupported: 'This browser does not allow alerts. On iPhone, add Zefyrio to the Home Screen.',
+  push_need_location: 'We need your location to alert you. Allow it and try again.',
+  push_error: 'Alerts could not be turned on. Please try again.',
   push_denied: 'Notifications blocked. Enable in browser settings.',
-  push_not_configured: 'Push alerts not configured (VAPID keys required).',
+  push_not_configured: 'Alerts are not available yet.',
 
   // MetarBoard
   metar_tactical_radar: 'Tactical Radar',

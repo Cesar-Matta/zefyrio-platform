@@ -3,6 +3,7 @@
 
 import type { TelemetryData } from '@/store/useStore';
 import { kt } from '@/lib/units';
+import { DRONE_LIMITS } from '@/lib/limits';
 
 export type FactorTier = 'good' | 'warn' | 'bad' | 'info';
 
@@ -13,17 +14,17 @@ export interface Factor {
   tier: FactorTier;     // good = green, warn = amber, bad = red, info = neutral
 }
 
-// Drone-tuned thresholds — keep in sync with src/lib/api/telemetry.ts DRONE_LIMITS
+// Drone thresholds: the same limits the decision engine uses (src/lib/limits.ts).
 const T = {
-  gustsBad:  30,
-  gustsWarn: 22,
-  wind400Bad:  25,
-  wind400Warn: 15,
-  visKmGood: 3,
+  gustsBad:  DRONE_LIMITS.gustsKmh,
+  gustsWarn: DRONE_LIMITS.gustsCautionKmh,
+  wind400Bad:  DRONE_LIMITS.wind120mKmh,
+  wind400Warn: DRONE_LIMITS.wind120mCautionKmh,
+  visKmGood: DRONE_LIMITS.visCautionM / 1000,
   cloudBaseFtGood: 400,
   gpsAccuracyGoodM: 15,
-  kpBad: 4.5,
-  kpWarn: 3,
+  kpBad: DRONE_LIMITS.kpStorm,
+  kpWarn: DRONE_LIMITS.kpWarn,
 };
 
 // Shown only when no source, saved reading or calculation gives the value;
