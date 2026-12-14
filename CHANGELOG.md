@@ -135,7 +135,7 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 
 ### Necesita una cuenta o clave nueva
 
-- **Clave nueva de OpenAIP** para el espacio aéreo. La clave actual es rechazada. César la deja en espera por ahora. Mientras tanto, Honduras usa el AIP oficial de respaldo.
+- **Clave de OpenAIP** para el espacio aéreo. Revisado el 14 de diciembre: OpenAIP responde "403 prohibido", y la respuesta viene de su protección de Cloudflare, así que puede ser la clave o un bloqueo de su lado. Hay que revisarlo en la cuenta de openaip.net y, si hace falta, cambiar la clave en Vercel. Mientras tanto, Honduras usa el AIP oficial de respaldo (la app en vivo lo confirma: fuente AHAC) y el resto del mundo sale "sin verificar".
 - **Clave de la FAA** para los NOTAM. Hace falta abrir una cuenta en la FAA.
 
 ### Espacio aéreo oficial de otros países
