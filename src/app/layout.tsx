@@ -42,7 +42,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "Zefyrio",
-  description: "Clima, espacio aéreo y tráfico cercano para decidir si puedes volar tu dron.",
+  description: "Centro de operaciones para pilotos de drones: clima, espacio aéreo oficial, tráfico, bitácora, checklists y reportes de misión.",
   manifest: "/manifest.json",
   icons: {
     apple: "/icons/apple-touch-icon.png",

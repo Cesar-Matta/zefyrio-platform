@@ -601,12 +601,12 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           />
         )}
 
-        {/* Global infrared and visible cloud layers (both hemispheres via RealEarth) */}
+        {/* Global color-enhanced infrared and visible cloud layers (both hemispheres) */}
         {layers.cloudsIr && irTile && (
           <TileLayer
             key={irTile.url}
             url={irTile.url}
-            opacity={0.65}
+            opacity={0.74}
             zIndex={3}
             maxNativeZoom={7}
             maxZoom={18}
@@ -782,7 +782,19 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         )}
       </MapContainer>
 
-      {layers.goes && (
+      {layers.cloudsIr && (
+        <div className="absolute bottom-4 left-3 z-[1000] flex items-center gap-2 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>IR</span>
+          <span
+            className="w-16 h-2 rounded-full inline-block"
+            style={{ background: 'linear-gradient(90deg, #3b82f6 0%, #22c55e 33%, #facc15 58%, #f97316 78%, #ef4444 100%)' }}
+          />
+          <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>Tormenta</span>
+        </div>
+      )}
+
+      {layers.goes && !layers.cloudsIr && (
         <div className="absolute bottom-4 left-3 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <Cloud className="w-3 h-3" style={{ color: '#38BDF8' }} />

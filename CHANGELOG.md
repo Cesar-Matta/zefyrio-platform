@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Nubes infrarrojas a colores y nuevo lema «Centro de Operaciones para Pilotos de Drones»
+
+- **Nubes infrarrojas a colores (ambos hemisferios):** cambiada la capa infrarroja de escala de grises (`globalir`) a infrarrojo realzado a colores (`globalir-ott`), que resalta en **azul, verde, amarillo, naranja y rojo** los topes nubosos fríos y núcleos de tormenta las 24 h (día y noche) en todo el planeta, con leyenda discreta `IR · Tormenta` en la esquina inferior izquierda cuando la capa está activa.
+- **Nuevo posicionamiento de marca:** actualizado el lema de inicio en `login`, metadatos y `manifest.json` de «Meteorología para Drones» a **«Centro de Operaciones para Pilotos de Drones»**.
+- **Auditoría (2 rondas limpias):** `tsc --noEmit`, `eslint src --quiet`, `next build` y verificación visual de mosaicos IR a colores en ambos hemisferios.
+
 ### 14 de diciembre de 2026 · Publicado · Botón de «Contacto y soporte» y hoja de ruta comercial
 
 - **Contacto y soporte en el menú principal:** añadido acceso directo **«Contacto y soporte»** con correo oficial `support@nodyt.com`, botón de copiado rápido y accesos de correo para soporte de pilotos y consultas de empresas/flotas RPAS.

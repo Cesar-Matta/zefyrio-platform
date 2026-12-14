@@ -1,7 +1,7 @@
 {
   "name": "Zefyrio",
   "short_name": "Zefyrio",
-  "description": "Clima, espacio aéreo y tráfico cercano para decidir si puedes volar tu dron.",
+  "description": "Centro de operaciones para pilotos de drones: clima, espacio aéreo oficial, tráfico, bitácora, checklists y reportes de misión.",
   "lang": "es",
   "start_url": "/",
   "scope": "/",

@@ -1,13 +1,13 @@
 // Satellite cloud layers via RealEarth (SSEC / Univ. Wisconsin–Madison).
 // Keyless Web-Mercator XYZ tiles covering BOTH Northern and Southern hemispheres:
 //   - geocolor: GOES-19 Full Disk GeoColor (Americas N & S)
-//   - ir:       Global Infrared (worldwide N & S)
+//   - ir:       Global Infrared Enhanced Tops (color-coded storm tops, worldwide N & S)
 //   - vis:      Global Visible with transparent night (worldwide N & S)
 import { NextRequest, NextResponse } from "next/server";
 
 const PRODUCTS: Record<string, { id: string; attribution: string }> = {
   geocolor: { id: "G19-ABI-FD-geo-color", attribution: "GOES-19 GeoColor · NOAA/NESDIS · SSEC RealEarth" },
-  ir:       { id: "globalir",             attribution: "Global IR · SSEC RealEarth" },
+  ir:       { id: "globalir-ott",         attribution: "Global IR Enhanced · SSEC RealEarth" },
   vis:      { id: "globalvis-tsp",        attribution: "Global Visible · SSEC RealEarth" },
 };
 const TILE_HOST = "https://realearth.ssec.wisc.edu/api/image";
