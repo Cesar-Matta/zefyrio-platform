@@ -12,6 +12,7 @@ import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
 import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAllAipFeatures } from '@/lib/aipBackup';
 import { aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
+import { fetchOpenAipCountry } from '@/lib/openaipCountry';
 
 // Haversine distance in nautical miles
 function getDistanceNm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -181,10 +182,7 @@ export async function GET(req: NextRequest) {
   }
 
   // ── 2) Fallback: nearby restricted airspaces (OpenAIP / official AIP / local)
-  const degOffset = (radius / 60) * 1.5;
-  const bbox = `${lon - degOffset},${lat - degOffset},${lon + degOffset},${lat + degOffset}`;
   let features: AirspaceFeature[] = [];
-  const apiKey = process.env.OPENAIP_API_KEY;
 
   async function loadLocalFeatures(): Promise<AirspaceFeature[]> {
     try {
@@ -198,29 +196,19 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // OpenAIP only counts when it has zones for the pilot's country: an empty
+    // country (e.g. Honduras) means "no data", never "clear".
     let usedLive = false;
-    if (apiKey) {
-      try {
-        const response = await fetch(`https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`, {
-          headers: { 'x-openaip-api-key': apiKey, 'x-openaip-client-id': apiKey, 'Accept': 'application/json' },
-          next: { revalidate: 3600 },
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok) {
-          console.warn(`[NOTAMs] OpenAIP API error: ${response.statusText}. Falling back to official AIP / local data.`);
-        } else {
-          const data = await response.json();
-          interface OpenAipAirspace { geometry: GeoPolygon | null; [k: string]: unknown }
-          features = ((data.items as OpenAipAirspace[]) || []).map((item) => ({
-            type: "Feature" as const,
-            properties: item as AirspaceFeature['properties'],
-            geometry: item.geometry,
-          }));
-          usedLive = true;
-        }
-      } catch (err) {
-        console.warn('[NOTAMs] OpenAIP unreachable. Falling back to official AIP / local data.', err);
-      }
+    const live = await fetchOpenAipCountry(country);
+    if (live.status === 'ok') {
+      features = live.items.map((item) => ({
+        type: "Feature" as const,
+        properties: item as AirspaceFeature['properties'],
+        geometry: item.geometry as GeoPolygon | null,
+      }));
+      usedLive = true;
+    } else if (live.status.startsWith('http_') || live.status === 'error') {
+      console.warn(`[NOTAMs] OpenAIP ${live.status} for country ${country}. Falling back to official AIP / local data.`);
     }
 
     // Backup when OpenAIP is not available.

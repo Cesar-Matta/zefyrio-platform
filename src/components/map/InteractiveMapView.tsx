@@ -1,5 +1,6 @@
 "use client";
 import { formatAirac } from '@/lib/airac';
+import { countryCodeAt } from '@/lib/countryCode';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Tooltip, GeoJSON, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -335,13 +336,17 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const parts = mapState.bbox.split(',');
     if (parts.length !== 4) return;
     const [south, west, north, east] = parts;
-    fetch(`/api/airspaces?south=${south}&west=${west}&north=${north}&east=${east}`)
+    let cancelled = false;
+    // OpenAIP is queried by country (the map centre's), not by area.
+    countryCodeAt(mapState.lat, mapState.lon)
+      .then(cc => fetch(`/api/airspaces?south=${south}&west=${west}&north=${north}&east=${east}${cc ? `&country=${cc}` : ''}`))
       .then(r => r.json())
       .then(d => {
-        if (d.features) setAirspaces(d.features);
+        if (!cancelled && d.features) setAirspaces(d.features);
       })
       .catch(() => {});
-  }, [mapState.bbox]);
+    return () => { cancelled = true; };
+  }, [mapState.bbox, mapState.lat, mapState.lon]);
 
   // Base map URLs
   const googleVectorUrl = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";

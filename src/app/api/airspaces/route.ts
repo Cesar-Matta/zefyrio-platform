@@ -1,4 +1,6 @@
 // Airspaces API — Live OpenAIP connection for global map rendering.
+// OpenAIP is asked for the zones of the map's country (see openaipCountry.ts:
+// searches by area are blocked) and only those touching the visible area are kept.
 // When OpenAIP fails: FAA (USA) or the local Colombia file, plus the zones of
 // the official AIPs we have loaded (each one keeps its authority and AIRAC date).
 import { NextRequest, NextResponse } from "next/server";
@@ -6,6 +8,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
+import { fetchOpenAipCountry } from '@/lib/openaipCountry';
 import { loadAllAipFeatures } from '@/lib/aipBackup';
 
 
@@ -14,12 +17,6 @@ interface FaaFeature {
   properties: { CLASS?: string; NAME?: string; IDENT?: string; TYPE_CODE?: string; LOWER_VAL?: number; UPPER_VAL?: number };
   geometry: unknown;
 }
-/** Fields read from an OpenAIP airspace item. */
-interface OpenAipItem {
-  _id?: string; name?: string; type?: number; icaoClass?: number; activity?: number;
-  upperLimit?: unknown; lowerLimit?: unknown; geometry?: unknown;
-}
-
 async function getLocalFallback(south: string, west: string, north: string, east: string) {
   try {
     const filePath = path.join(process.cwd(), 'public', 'data', 'co_asp.geojson');
@@ -47,17 +44,21 @@ async function getLocalFallback(south: string, west: string, north: string, east
   }
 }
 
-/** Official AIP zones that touch the visible map area. */
-async function getAipInBox(south: string, west: string, north: string, east: string) {
+/** True when a polygon has a corner inside the visible area (plus a margin). */
+function touchesBox(geometry: unknown, south: string, west: string, north: string, east: string): boolean {
+  const g = geometry as { type?: string; coordinates?: unknown } | null;
+  if (!g || g.type !== 'Polygon') return false;
   const s = parseFloat(south); const w = parseFloat(west);
   const n = parseFloat(north); const e = parseFloat(east);
   const PAD = 0.5;
+  const ring = ((g.coordinates as number[][][])?.[0]) ?? [];
+  return ring.some(([lon, lat]) => lat >= s - PAD && lat <= n + PAD && lon >= w - PAD && lon <= e + PAD);
+}
+
+/** Official AIP zones that touch the visible map area. */
+async function getAipInBox(south: string, west: string, north: string, east: string) {
   const all = await loadAllAipFeatures();
-  return all.filter((f) => {
-    if (!f.geometry || f.geometry.type !== 'Polygon') return false;
-    const ring = (f.geometry.coordinates[0] as number[][]) ?? [];
-    return ring.some(([lon, lat]) => lat >= s - PAD && lat <= n + PAD && lon >= w - PAD && lon <= e + PAD);
-  }).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
+  return all.filter((f) => touchesBox(f.geometry, south, west, north, east)).map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
 }
 
 async function getFAAAirspaces(south: string, west: string, north: string, east: string) {
@@ -148,8 +149,8 @@ export async function GET(req: NextRequest) {
   const north = searchParams.get("north") ?? "15";
   const east  = searchParams.get("east")  ?? "-65";
 
-  const bbox = `${west},${south},${east},${north}`;
-  const apiKey = process.env.OPENAIP_API_KEY;
+  // ISO code of the map centre's country, sent by the map.
+  const country = searchParams.get("country");
 
   // `openaip` tells us (and anyone checking the response) why a fallback was used.
   const tryFallback = async (openaip: string) => {
@@ -162,33 +163,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip });
   };
 
-  if (!apiKey) {
-    console.warn("OPENAIP_API_KEY is not defined. Using FAA/Local fallback.");
-    return await tryFallback("no_key");
-  }
-
   try {
-    // OpenAIP v2 reads the key from `x-openaip-api-key`; the old
-    // `x-openaip-client-id` header is kept for older accounts.
-    const url = `https://api.core.openaip.net/api/airspaces?bbox=${bbox}&limit=1000`;
-    const response = await fetch(url, {
-      headers: {
-        'x-openaip-api-key': apiKey,
-        'x-openaip-client-id': apiKey,
-        'Accept': 'application/json'
-      },
-      next: { revalidate: 3600 },
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!response.ok) {
-      console.warn(`OpenAIP API error: ${response.status} ${response.statusText}. Using FAA/Local fallback.`);
-      return await tryFallback(`http_${response.status}`);
+    const live = await fetchOpenAipCountry(country);
+    if (live.status !== 'ok') {
+      if (live.status.startsWith('http_') || live.status === 'error') {
+        console.warn(`OpenAIP ${live.status} for country ${country}. Using FAA/Local fallback.`);
+      }
+      return await tryFallback(live.status);
     }
 
-    const data = await response.json();
-    const features = ((data.items as OpenAipItem[] | undefined) || [])
-      .filter((item) => item?.geometry)
+    const features = live.items
+      .filter((item) => touchesBox(item.geometry, south, west, north, east))
       .map((item) => ({
         type: "Feature",
         properties: normalizeAirspaceProps({

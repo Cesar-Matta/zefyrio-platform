@@ -9,6 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · OpenAIP vuelve a funcionar
+
+- **La causa:** la cuenta y la clave de OpenAIP estaban bien. La protección de OpenAIP (Cloudflare) bloquea toda búsqueda "por zona del mapa", con clave o sin ella. La búsqueda "por país" sí responde.
+- **El arreglo:** la app pide a OpenAIP las zonas del país del piloto (o del centro del mapa) y elige en su servidor las que están cerca.
+- Si OpenAIP no tiene zonas de ese país (Honduras, por ejemplo), se usa el AIP oficial como antes. Una lista vacía nunca se lee como "zona libre".
+- Los países con más de 500 zonas (EE. UU. tiene 7.730) siguen con su respaldo, para no descargar demasiado.
+- Comprobado en el PC: Bogotá sale en vivo de OpenAIP (zona SKR40 a 6,1 NM), Tegucigalpa con el AIP oficial (MHR4) y Florida con la FAA. El mapa pide el país y recibe 48 zonas de OpenAIP. Revisión de tipos, lint y compilación sin errores. La revisión de código muerto (knip) no arranca en este PC; se revisó a mano.
+- Límite conocido: cerca de una frontera solo se ven las zonas del país donde estás.
+
 ### 13 de diciembre de 2026 · Publicado
 
 - Los avisos SIGMET usan los internacionales y se filtran según dónde estás.
@@ -135,7 +144,6 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 
 ### Necesita una cuenta o clave nueva
 
-- **Clave de OpenAIP** para el espacio aéreo. Revisado el 14 de diciembre: OpenAIP responde "403 prohibido", y la respuesta viene de su protección de Cloudflare, así que puede ser la clave o un bloqueo de su lado. Hay que revisarlo en la cuenta de openaip.net y, si hace falta, cambiar la clave en Vercel. Mientras tanto, Honduras usa el AIP oficial de respaldo (la app en vivo lo confirma: fuente AHAC) y el resto del mundo sale "sin verificar".
 - **Clave de la FAA** para los NOTAM. Hace falta abrir una cuenta en la FAA.
 
 ### Espacio aéreo oficial de otros países

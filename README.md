@@ -14,7 +14,6 @@ Regla de la app: **nunca inventa un dato**. Si una fuente no responde, lo dice, 
 
 ### Necesita una cuenta o clave
 
-- **OpenAIP** (`OPENAIP_API_KEY`): OpenAIP responde "403 prohibido" a la clave actual. La respuesta viene de su protección de Cloudflare, así que puede ser la clave o un bloqueo de su lado: hay que revisarlo en la cuenta de openaip.net y, si hace falta, sacar una clave nueva y cambiarla en Vercel. Mientras tanto, Honduras usa el AIP oficial de respaldo y el resto del mundo sale "sin verificar" (nunca GO).
 - **FAA, para los NOTAM** (`FAA_NOTAM_CLIENT_ID` y `FAA_NOTAM_CLIENT_SECRET`): hace falta abrir una cuenta en la FAA.
 
 ### Espacio aéreo oficial de otros países
@@ -109,7 +108,7 @@ Los límites están en un solo lugar: `src/lib/limits.ts`. Los usan el panel, la
 | Clima y pronóstico | Open-Meteo | MET Norway, luego el METAR más cercano, luego la última lectura guardada |
 | METAR / SIGMET | aviationweather.gov | — |
 | Kp | NOAA SWPC | GFZ Potsdam |
-| Espacio aéreo | OpenAIP | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 20 mar 2025) |
+| Espacio aéreo | OpenAIP, pedido por país (la búsqueda por zona la bloquea su Cloudflare) | AIP oficial del país (hoy: Honduras, AHAC, AIRAC 20 mar 2025). También cuando OpenAIP no tiene zonas del país o tiene más de 500 |
 | Tráfico ADS-B | adsb.fi y ADSB.lol | Airplanes.live, AviationStack y OpenSky (según claves) |
 | País de la ubicación | BigDataCloud | OpenStreetMap |
 
