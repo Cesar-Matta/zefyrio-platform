@@ -17,6 +17,9 @@ import Sheet from '@/components/ui/Sheet';
 import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
 import { useNearbyMetar, useAirspaceSummary, type MetarStation } from './useNearby';
 import { aipLabel } from '@/lib/airac';
+import { AIRSPACE_SEVERITY } from '@/lib/airspace';
+import { airspaceVerdict, worseStatus, type AirspaceVerdict, type AirspaceInput } from '@/lib/airspaceDecision';
+import type { FlightStatus } from '@/store/useStore';
 import StatusFactorsModal from '@/components/telemetry/StatusFactorsModal';
 import TacticalTopBar from '@/components/telemetry/TacticalTopBar';
 import VerticalWindProfile from '@/components/telemetry/VerticalWindProfile';
@@ -87,7 +90,17 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
     // When OpenAIP is down the server answers from the country's official
     // AIP; say so, with the edition date, so the pilot knows what "Libre" rests on.
     const src = as.backup ? ` · ${aipLabel(as.backup)}` : '';
-    if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
+    // A zone the pilot is inside comes first, even if a worse one is farther away.
+    const insideZone = as.zones
+      .filter((z) => z.distanceNm === 0 && AIRSPACE_SEVERITY[z.type])
+      .sort((a, b) => AIRSPACE_SEVERITY[a.type].priority - AIRSPACE_SEVERITY[b.type].priority)[0];
+    if (insideZone) {
+      const sev = AIRSPACE_SEVERITY[insideZone.type];
+      airValue = sev.label;
+      airDetail = `Estás dentro de ${insideZone.name}${src}`;
+      airTone = AIRSPACE_TONE[sev.tone] ?? 'warn';
+    }
+    else if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
     else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = `Sin zonas a 15 NM${src}`; airTone = 'good'; }
     else {
       airValue = as.worst.label;
@@ -95,6 +108,14 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
   }
+
+  // ── Takeoff decision: the weather status, capped by the airspace ──
+  const airInput: AirspaceInput = lat === null || lon === null ? { kind: 'no-location' }
+    : airspace.error ? { kind: 'error' }
+    : as ? { kind: 'ready', verified: as.verified, zones: as.zones }
+    : { kind: 'loading' };
+  const verdict = airspaceVerdict(airInput);
+  const finalStatus: FlightStatus = worseStatus(data.status, verdict.level);
 
   // ── Conditions ──
   const visKm = data.visibility === null ? null : parseFloat(data.visibility);
@@ -106,7 +127,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
   return (
     <div className="flex flex-col gap-3 animate-in fade-in duration-300">
-      <StatusCard data={data} t={t} onOpen={() => setSheet('status')} />
+      <StatusCard data={data} status={finalStatus} verdict={verdict} t={t} onOpen={() => setSheet('status')} />
 
       <div className="grid grid-cols-2 gap-3">
         <SummaryCard
@@ -154,7 +175,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       {!sample && (
         <StatusFactorsModal
           open={sheet === 'status'} onClose={close}
-          status={data.status} aiMessage={data.aiMessage} profileLabel={profileLabel} data={data}
+          status={finalStatus} aiMessage={statusMessage(data, verdict)} profileLabel={profileLabel} data={data}
+          airspace={verdict}
         />
       )}
 
@@ -218,8 +240,19 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 }
 
 // ─── Status card ────────────────────────────────────────────────────────────
-function StatusCard({ data, t, onOpen }: {
+/** The airspace sentence goes first when the airspace limits the flight at least as much as the weather. */
+function statusMessage(data: TelemetryData, verdict: AirspaceVerdict): string {
+  if (verdict.level === 'GO' || !verdict.message) return data.aiMessage;
+  const rank = { GO: 0, CAUTION: 1, 'NO-GO': 2 } as const;
+  return rank[verdict.level] >= rank[data.status]
+    ? `${verdict.message} ${data.aiMessage}`
+    : `${data.aiMessage} ${verdict.message}`;
+}
+
+function StatusCard({ data, status, verdict, t, onOpen }: {
   data: TelemetryData;
+  status: FlightStatus;
+  verdict: AirspaceVerdict;
   t: ReturnType<typeof useTranslation>['t'];
   onOpen: () => void;
 }) {
@@ -240,8 +273,10 @@ function StatusCard({ data, t, onOpen }: {
     GO:        { Icon: ShieldCheck, tone: 'good' as Tone, key: 'status_go' as const },
     CAUTION:   { Icon: ShieldAlert, tone: 'warn' as Tone, key: 'status_caution' as const },
     'NO-GO':   { Icon: ShieldX,     tone: 'bad' as Tone,  key: 'status_nogo' as const },
-  }[data.status];
+  }[status];
   const color = TONE_COLOR[cfg.tone];
+  // While the airspace is still being checked, the weather alone can't authorize.
+  const heading = verdict.pending && data.status === 'GO' ? 'REVISANDO EL ESPACIO AÉREO' : t(cfg.key);
   return (
     <button
       onClick={onOpen}
@@ -252,11 +287,11 @@ function StatusCard({ data, t, onOpen }: {
         <cfg.Icon className="w-7 h-7 shrink-0" style={{ color }} strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>Condiciones de vuelo</p>
-          <h2 className="text-[20px] font-semibold leading-tight" style={{ color }}>{t(cfg.key)}</h2>
+          <h2 className="text-[20px] font-semibold leading-tight" style={{ color }}>{heading}</h2>
         </div>
         <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
       </div>
-      <p className="text-[13px] leading-snug mt-2 line-clamp-2" style={{ color: 'var(--z-text)' }}>{data.aiMessage}</p>
+      <p className="text-[13px] leading-snug mt-2 line-clamp-3" style={{ color: 'var(--z-text)' }}>{statusMessage(data, verdict)}</p>
       {data.weatherAgeMin != null && (
         <p className="text-[11px] mt-1.5" style={{ color: 'var(--color-system-orange)' }}>
           Sin conexión con las fuentes: es la última lectura guardada, de hace {ageText(data.weatherAgeMin)}.

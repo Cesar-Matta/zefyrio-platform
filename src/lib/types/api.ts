@@ -55,6 +55,10 @@ export interface NotamItem {
     airspaceType?: number;
     typeLabel?: string;
     distanceNm?: number | null;
+    /** Zone name for airspace items (NOTAMs leave it out). */
+    zoneName?: string;
+    /** true when the zone starts at the ground (a drone can be inside it), false when it starts higher, null if unknown. */
+    floorAtGround?: boolean | null;
     notamEvent: NotamEvent;
     geometry?: GeoPolygon | null;
     startDate?: string;

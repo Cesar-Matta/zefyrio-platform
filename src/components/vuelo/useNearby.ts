@@ -7,6 +7,7 @@ import { notamsUrl } from '@/lib/countryCode';
 import type { AipBackupInfo } from '@/lib/airac';
 import { useEffect, useState } from 'react';
 import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM, type AirspaceTone } from '@/lib/airspace';
+import type { ZoneHit } from '@/lib/airspaceDecision';
 
 export interface MetarStation {
   icaoId: string;
@@ -76,10 +77,15 @@ export interface AirspaceSummary {
   verified: boolean;
   /** Official AIP used as backup (when OpenAIP did not answer), with its date. */
   backup: AipBackupInfo | null;
+  /** Every zone in the radius, for the GO / NO-GO decision. */
+  zones: ZoneHit[];
 }
 
 interface AirspaceItem {
-  properties: { airspaceType: number; typeLabel?: string; distanceNm: number | null };
+  properties: {
+    airspaceType?: number; typeLabel?: string; distanceNm: number | null;
+    zoneName?: string; notamNumber?: string; floorAtGround?: boolean | null;
+  };
 }
 
 /** Restricted or controlled airspace within the drone radius. */
@@ -101,8 +107,18 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
         });
         let worst: AirspaceSummary['worst'] = null;
         let worstPri = Infinity;
+        const zones: ZoneHit[] = [];
         for (const z of items) {
-          const sev = AIRSPACE_SEVERITY[z.properties.airspaceType];
+          const p = z.properties;
+          if (typeof p.airspaceType === 'number') { // NOTAMs have no zone type
+            zones.push({
+              type: p.airspaceType,
+              name: p.zoneName || p.notamNumber || 'Zona sin nombre',
+              distanceNm: p.distanceNm ?? null,
+              floorAtGround: p.floorAtGround ?? null,
+            });
+          }
+          const sev = AIRSPACE_SEVERITY[p.airspaceType ?? -1];
           const pri = sev?.priority ?? 99;
           if (pri < worstPri) {
             worstPri = pri;
@@ -113,7 +129,7 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
             };
           }
         }
-        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false, backup: d.backup ?? null }, error: false });
+        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false, backup: d.backup ?? null, zones }, error: false });
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });

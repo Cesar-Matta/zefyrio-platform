@@ -11,6 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AirspaceFeature, GeoPolygon, NotamItem } from '@/lib/types/api';
 import { AIP_COUNTRIES, aipSourceFor, distanceToZoneNm, formatAirac, loadAllAipFeatures } from '@/lib/aipBackup';
+import { aipFloorAtGround, openAipFloorAtGround } from '@/lib/airspaceDecision';
 
 // Haversine distance in nautical miles
 function getDistanceNm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -277,6 +278,8 @@ export async function GET(req: NextRequest) {
             airspaceType,
             typeLabel,
             distanceNm,
+            zoneName: f.properties.name || aip.id,
+            floorAtGround: aipFloorAtGround(aip.lower),
             notamEvent: {
               id: aip.id,
               type: "AIP",
@@ -297,6 +300,8 @@ export async function GET(req: NextRequest) {
           airspaceType,
           typeLabel,
           distanceNm,
+          zoneName: f.properties.name || 'Zona sin nombre',
+          floorAtGround: openAipFloorAtGround(f.properties.lowerLimit),
           notamEvent: {
             id: f.properties._id || String(f.id ?? ''),
             type: "TFR",

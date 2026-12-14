@@ -87,6 +87,17 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - El mapa también muestra las zonas del AIP con su fuente y fecha cuando OpenAIP falla.
 - Para actualizar Honduras con una edición nueva: copiar el texto de ENR 5.1 en `scripts/aip/sources/hn-enr-5.1.txt` y correr `node scripts/aip/build-aip.mjs hn`.
 
+### 14 de diciembre de 2026 · Aviso de despegue según el espacio aéreo · Publicado
+
+- **Arreglo de seguridad:** antes el aviso de arriba solo miraba el clima y podía decir "DESPEGUE AUTORIZADO" con el piloto dentro de una zona restringida. Ahora el aviso toma lo peor entre el clima y el espacio aéreo.
+- **Dentro de una zona prohibida, restringida o TFR:** dice "VUELO CANCELADO" y nombra la zona, por ejemplo "Estás dentro de la zona restringida MHR4 TONCONTIN. No se puede volar aquí sin permiso de la autoridad."
+- **A menos de 0.5 NM del borde** de una de esas zonas: "PRECAUCIÓN", porque el error del GPS y el viento pueden meter al dron.
+- **Dentro de una zona peligrosa:** "PRECAUCIÓN". El AIP la define como zona donde puede haber actividad peligrosa para el vuelo, pero no prohíbe entrar. Si la zona empieza alto (por ejemplo, desde 10000 ft sobre el nivel del mar), no cambia el aviso, porque un dron no llega ahí.
+- **Dentro de un CTR:** "PRECAUCIÓN", porque hace falta permiso del control de tránsito aéreo. El TMA solo cuenta si empieza desde el suelo.
+- **Espacio aéreo sin verificar** (sin ubicación, servicio caído o país sin fuente): nunca dice "DESPEGUE AUTORIZADO"; como máximo "PRECAUCIÓN". Mientras se revisa, dice "REVISANDO EL ESPACIO AÉREO".
+- La tarjeta de espacio aéreo muestra primero la zona en la que estás, aunque haya otra más grave a varias millas.
+- En el detalle del aviso, el espacio aéreo aparece como el primer factor.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -115,6 +126,7 @@ El revisor de seguridad de Supabase no marca errores, solo estos avisos. Quedan 
 - **Ver la app publicada en un teléfono real.** Desde aquí solo se puede revisar en un navegador.
 - **Guardar un vuelo y el perfil en la nube con una cuenta real.** Desde aquí no se entra con cuentas; se revisó la base de datos por dentro y el demo.
 
+- **Estado guardado en la bitácora:** al registrar un vuelo se guarda el estado del clima de ese momento; todavía no incluye el espacio aéreo.
 - **Aeródromos sin METAR:** no se pudo comprobar desde aquí con la fuente de aviationweather.gov.
 
 ### Propuestas para decidir

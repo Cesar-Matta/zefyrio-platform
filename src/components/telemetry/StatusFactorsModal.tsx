@@ -6,6 +6,7 @@ import { CheckCircle, AlertTriangle, XOctagon, Minus, ShieldCheck, ShieldAlert, 
 import Sheet from '@/components/ui/Sheet';
 import type { FlightStatus, TelemetryData } from '@/store/useStore';
 import { computeFactors, type FactorTier } from '@/lib/api/factors';
+import type { AirspaceVerdict } from '@/lib/airspaceDecision';
 
 const STATUS_CONFIG: Record<FlightStatus, { label: string; color: string; icon: LucideIcon }> = {
   'GO':      { label: 'Se puede volar', color: 'var(--color-system-green)', icon: ShieldCheck },
@@ -27,12 +28,19 @@ interface StatusFactorsModalProps {
   aiMessage: string;
   profileLabel: string;
   data: TelemetryData;
+  /** Airspace check, shown as the first factor. */
+  airspace?: AirspaceVerdict;
 }
 
-export default function StatusFactorsModal({ open, onClose, status, aiMessage, profileLabel, data }: StatusFactorsModalProps) {
+const AIR_TIER: Record<AirspaceVerdict['level'], FactorTier> = { GO: 'good', CAUTION: 'warn', 'NO-GO': 'bad' };
+
+export default function StatusFactorsModal({ open, onClose, status, aiMessage, profileLabel, data, airspace }: StatusFactorsModalProps) {
   if (!open) return null;
   const cfg = STATUS_CONFIG[status];
   const factors = computeFactors(data);
+  if (airspace) {
+    factors.unshift({ label: 'Espacio aéreo', value: airspace.short, threshold: 'Fuera de zonas', tier: AIR_TIER[airspace.level] });
+  }
   const StatusIcon = cfg.icon;
 
   return (
