@@ -1,11 +1,13 @@
 "use client";
-// UserMenu — avatar button + dropdown with profile, theme toggle, sign out.
+// UserMenu — avatar button + dropdown with weather alerts, theme and sign out.
+// This is the app's settings place: the bottom bar only holds the four tabs.
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { User, Settings, LogOut, Moon, Sun } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
+import PushNotificationManager from '@/components/ui/PushNotificationManager';
 
 interface SupabaseUser {
   email?: string | null;
@@ -58,7 +60,6 @@ export default function UserMenu() {
 
   const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
   const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
-  const initials = displayName.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -85,7 +86,7 @@ export default function UserMenu() {
       {/* Dropdown */}
       {open && (
         <div
-          className="absolute right-0 top-12 w-56 rounded-2xl overflow-hidden shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-200"
+          className="absolute right-0 top-12 w-64 rounded-2xl overflow-hidden shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-200"
           style={{
             background: 'var(--z-surface)',
             border: '1px solid var(--z-border)',
@@ -102,10 +103,16 @@ export default function UserMenu() {
             </p>
           </div>
 
-          {/* Menu items */}
-          <div className="py-1">
-            <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); /* TODO: profile page */ }} disabled />
-            <MenuItem icon={Settings} label="Configuración" onClick={() => { setOpen(false); /* TODO */ }} disabled />
+          {/* Not built yet: kept visible, marked "Pronto" */}
+          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <MenuItem icon={User} label="Mi perfil" onClick={() => setOpen(false)} disabled />
+            <MenuItem icon={Settings} label="Configuración" onClick={() => setOpen(false)} disabled />
+          </div>
+
+          {/* Weather alerts */}
+          <div className="p-3 flex flex-col gap-1.5">
+            <p className="text-[10px] font-semibold" style={{ color: 'var(--z-muted)' }}>Alertas</p>
+            <PushNotificationManager />
           </div>
 
           {/* Theme toggle */}
@@ -139,12 +146,12 @@ function MenuItem({ icon: Icon, label, onClick, disabled, danger }: {
     <button
       onClick={onClick}
       disabled={disabled}
-      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5 disabled: disabled:cursor-not-allowed"
+      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white/5 disabled:opacity-60 disabled:cursor-not-allowed"
       style={{ color: danger ? 'var(--color-system-red)' : 'var(--z-text)' }}
     >
       <Icon className="w-3.5 h-3.5" />
       <span className="flex-1 text-left">{label}</span>
-      {disabled && <span className="text-[8px]">Pronto</span>}
+      {disabled && <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>Pronto</span>}
     </button>
   );
 }

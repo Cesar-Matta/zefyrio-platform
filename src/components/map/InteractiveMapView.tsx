@@ -34,6 +34,10 @@ interface AirspaceFeature {
 
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
+
+/** Colombian airport details shown in the airport popup. */
+type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; [key: string]: unknown };
+
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
   green: 'var(--color-system-green)',
@@ -70,6 +74,9 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'airports',   label: 'Aeropuertos y METAR', icon: RadioTower, color: 'var(--color-system-blue)', group: 'airports' },
   { id: 'satellite',  label: 'Satélite Visual',  icon: Eye,        color: '#94A3B8', group: 'base' },
   { id: 'goes',       label: 'Nubes GOES‑19',    icon: Cloud,      color: '#38BDF8', group: 'base' },
+  { id: 'rain',       label: 'Radar de lluvia',  icon: CloudRain,  color: '#3B82F6', group: 'base' },
+  { id: 'cloudsIr',   label: 'Nubes infrarrojas', icon: Cloud,     color: '#9333EA', group: 'base' },
+  { id: 'cloudsVis',  label: 'Nubes visibles',   icon: Sun,        color: '#FBBF24', group: 'base' },
 ];
 
 const LAYER_INITIAL: Record<string, boolean> = {
@@ -77,7 +84,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
   military: false, gliding: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false,
   classAD: false,
-  adsb: true, satellite: false, goes: false, airports: true,
+  adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
 };
 
 const GROUP_META: Record<string, { label: string; icon: LucideIcon; accent: string }> = {
@@ -192,15 +199,17 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
   const [notams, setNotams] = useState<Array<{ icaoId: string; id?: string; content?: string }>>([]);
+  // Latest RainViewer radar frame; 'error' when the service did not answer.
   const [rainPath, setRainPath] = useState<string | null>(null);
+  const [rainError, setRainError] = useState(false);
   const [airspaces, setAirspaces] = useState<AirspaceFeature[]>([]);
-  const [navaidsData, setNavaidsData] = useState<any>(null);
-  const [hangGlidingData, setHangGlidingData] = useState<any>(null);
-  const [obstaclesData, setObstaclesData] = useState<any>(null);
+  const [navaidsData, setNavaidsData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [hangGlidingData, setHangGlidingData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [obstaclesData, setObstaclesData] = useState<GeoJSON.FeatureCollection | null>(null);
   // GOES-19 GeoColor satellite layer (cloud cover, both hemispheres)
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
   // Colombia local airport info (from co_airports.geojson)
-  const [coAirports, setCoAirports] = useState<Record<string, any>>({});
+  const [coAirports, setCoAirports] = useState<Record<string, AirportProps>>({});
   const lastAeroFetch = React.useRef<{lat: number, lon: number}>({ lat: -999, lon: -999 });
   
   const [mapState, setMapState] = useState({
@@ -212,8 +221,8 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     // Load Colombia local airport info for enriched popups
     fetch('/data/co_airports.geojson')
       .then(r => r.json())
-      .then((d: { features: Array<{ properties: any, geometry: any }> }) => {
-        const map: Record<string, any> = {};
+      .then((d: { features: Array<{ properties: AirportProps & { icaoCode?: string }, geometry?: { coordinates?: number[] } }> }) => {
+        const map: Record<string, AirportProps> = {};
         d.features.forEach(f => {
           const icao = f.properties.icaoCode;
           if (icao && f.geometry?.coordinates) {
@@ -253,6 +262,27 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
     const interval = setInterval(load, 5 * 60 * 1000);
     return () => { alive = false; clearInterval(interval); };
   }, [layers.goes]);
+
+  // Rain radar (RainViewer): fetch the newest frame only while the layer is on.
+  // No invented fallback frame: if the service fails, the layer stays empty
+  // and a note says so.
+  useEffect(() => {
+    if (!layers.rain) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetchWithTimeout('https://api.rainviewer.com/public/weather-maps.json', {}, 6000);
+        const d = await r.json() as { radar?: { past?: Array<{ path: string }> } };
+        const past = d.radar?.past ?? [];
+        if (!alive) return;
+        if (past.length > 0) { setRainPath(past[past.length - 1].path); setRainError(false); }
+        else setRainError(true);
+      } catch { if (alive) setRainError(true); }
+    };
+    load();
+    const interval = setInterval(load, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(interval); };
+  }, [layers.rain]);
 
   useEffect(() => {
     if (!layers.adsb) return;
@@ -373,6 +403,33 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           />
         )}
 
+        {/* Rain radar (RainViewer) */}
+        {layers.rain && rainPath && (
+          <TileLayer
+            key={rainPath}
+            url={`https://tilecache.rainviewer.com${rainPath}/256/{z}/{x}/{y}/2/1_1.png`}
+            opacity={0.65}
+            zIndex={3}
+            maxNativeZoom={7}
+            maxZoom={18}
+          />
+        )}
+
+        {/* GOES-East infrared and visible cloud imagery (Iowa Environmental Mesonet),
+            the same layers the old Radar tab offered */}
+        {layers.cloudsIr && (
+          <TileLayer
+            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch13/{z}/{x}/{y}.png"
+            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
+          />
+        )}
+        {layers.cloudsVis && (
+          <TileLayer
+            url="https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes_east_fulldisk_ch02/{z}/{x}/{y}.png"
+            opacity={0.65} zIndex={3} maxNativeZoom={6} maxZoom={18}
+          />
+        )}
+
         {/* Navaids Layer */}
         {layers.navaids && navaidsData && (
           <GeoJSON 
@@ -472,11 +529,11 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
               ))}
             {/* Render local Colombia airports that don't have METAR data */}
             {Object.values(coAirports)
-              .filter(ap => ap.icaoCode && !metars.find(m => m.icaoId === ap.icaoCode.toUpperCase()))
+              .filter((ap): ap is AirportProps & { icaoCode: string } => !!ap.icaoCode && !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()))
               .map(ap => (
                 <SmartAirportMarker 
                   key={ap.icaoCode}
-                  metar={{ icaoId: ap.icaoCode, name: ap.name, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
+                  metar={{ icaoId: ap.icaoCode, name: ap.name ?? ap.icaoCode, lat: ap.lat, lon: ap.lon, rawOb: '', fltcat: 'unknown' }}
                   airportInfo={ap}
                 />
               ))}
@@ -543,6 +600,16 @@ export default function InteractiveMapView({ initialLat, initialLon, onSyncLocat
           <Cloud className="w-3 h-3" style={{ color: '#38BDF8' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             GOES‑19{goesTile?.iso ? ` · ${new Date(goesTile.iso).toUTCString().slice(17, 22)}Z` : ''}
+          </span>
+        </div>
+      )}
+
+      {layers.rain && rainError && (
+        <div className="absolute bottom-32 left-4 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <CloudRain className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
+          <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
+            El radar de lluvia no respondió
           </span>
         </div>
       )}

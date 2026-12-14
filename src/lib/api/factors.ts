@@ -2,76 +2,99 @@
 // goes into the GO/CAUTION/NO-GO decision. Mirrors UAV Forecast's table.
 
 import type { TelemetryData } from '@/store/useStore';
+import { kt } from '@/lib/units';
+import { DRONE_LIMITS } from '@/lib/limits';
 
 export type FactorTier = 'good' | 'warn' | 'bad' | 'info';
 
 export interface Factor {
   label: string;        // "Ráfagas"
-  value: string;        // "18 km/h"
+  value: string;        // "10 kt"
   threshold: string;    // "≤ 30" or "—" for informational
   tier: FactorTier;     // good = green, warn = amber, bad = red, info = neutral
 }
 
-// Drone-tuned thresholds — keep in sync with src/lib/api/telemetry.ts DRONE_LIMITS
+// Drone thresholds: the same limits the decision engine uses (src/lib/limits.ts).
 const T = {
-  gustsBad:  30,
-  gustsWarn: 22,
-  wind400Bad:  25,
-  wind400Warn: 15,
-  visKmGood: 3,
+  gustsBad:  DRONE_LIMITS.gustsKmh,
+  gustsWarn: DRONE_LIMITS.gustsCautionKmh,
+  wind400Bad:  DRONE_LIMITS.wind120mKmh,
+  wind400Warn: DRONE_LIMITS.wind120mCautionKmh,
+  visKmGood: DRONE_LIMITS.visCautionM / 1000,
   cloudBaseFtGood: 400,
-  satellitesGood: 9,
-  kpBad: 4.5,
-  kpWarn: 3,
+  gpsAccuracyGoodM: 15,
+  kpBad: DRONE_LIMITS.kpStorm,
+  kpWarn: DRONE_LIMITS.kpWarn,
 };
 
-export function computeFactors(data: TelemetryData): Factor[] {
-  const sfcWind = parseFloat(data.surfaceWind?.speedStr ?? '0') || 0;
-  const gusts   = parseFloat(data.maxGusts ?? '0') || 0;
-  const wind400 = data.verticalProfile?.find(l => l.alt === '400ft')?.speed ?? 0;
-  const visKm   = parseFloat(data.visibility ?? '0') || 0;
-  const rain    = data.rainChance ?? 0;
+// Shown only when no source, saved reading or calculation gives the value;
+// the panel's message then says what to check on site.
+const SIN = '—';
 
+// "METAR MHTG a 12 km, hace 20 min" -> "METAR MHTG"; "estimado con ..." -> "estimado".
+function short(label: string): string {
+  if (label.startsWith('METAR ')) return label.split(' a ')[0];
+  if (label.startsWith('estimado')) return 'estimado';
+  const m = label.match(/hace .+$/);
+  return m ? m[0] : label;
+}
+
+export function computeFactors(data: TelemetryData): Factor[] {
+  const num = (v: string | null | undefined): number | null => {
+    if (v === null || v === undefined) return null;
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const sfcWind = num(data.surfaceWind?.speedStr);
+  const gusts   = num(data.maxGusts);
+  const wind400 = data.verticalProfile?.find(l => l.alt === '400ft')?.speed ?? null;
+  const visKm   = num(data.visibility);
+  const rain    = data.precipMm;
+
+  // A value no source gave is never "good": it shows in amber. Values from
+  // another source, an older reading or a calculation carry a short note.
+  const notes = data.fieldNotes ?? {};
+  const withNote = (v: string, k: keyof typeof notes) => (notes[k] ? `${v} · ${short(notes[k]!)}` : v);
   return [
     {
       label: 'Ráfagas',
-      value: `${gusts.toFixed(0)} km/h`,
-      threshold: `≤ ${T.gustsBad}`,
-      tier: gusts > T.gustsBad ? 'bad' : gusts > T.gustsWarn ? 'warn' : 'good',
+      value: gusts === null ? SIN : withNote(`${kt(gusts)} kt`, 'gust'),
+      threshold: `≤ ${kt(T.gustsBad)} kt`,
+      tier: gusts === null ? 'warn' : gusts > T.gustsBad ? 'bad' : gusts > T.gustsWarn ? 'warn' : 'good',
     },
     {
       label: 'Viento sup.',
-      value: `${sfcWind.toFixed(0)} km/h`,
+      value: sfcWind === null ? SIN : `${kt(sfcWind)} kt`,
       threshold: '—',
       tier: 'info',
     },
     {
       label: 'Viento 400 ft',
-      value: `${wind400} km/h`,
-      threshold: `≤ ${T.wind400Bad}`,
-      tier: wind400 > T.wind400Bad ? 'bad' : wind400 > T.wind400Warn ? 'warn' : 'good',
+      value: wind400 === null ? SIN : withNote(`${kt(wind400)} kt`, 'wind120'),
+      threshold: `≤ ${kt(T.wind400Bad)} kt`,
+      tier: wind400 === null ? 'warn' : wind400 > T.wind400Bad ? 'bad' : wind400 > T.wind400Warn ? 'warn' : 'good',
     },
     {
       label: 'Lluvia',
-      value: rain > 0 ? `${rain}%` : '0%',
-      threshold: '0%',
-      tier: rain > 0 ? 'bad' : 'good',
+      value: rain === null ? (data.fieldNotes?.precip ? 'Lluvia reportada' : SIN) : withNote(`${rain.toFixed(1)} mm/h`, 'precip'),
+      threshold: '0 mm',
+      tier: rain === null ? 'warn' : rain > 0 ? 'bad' : 'good',
     },
     {
       label: 'Visibilidad',
-      value: `${visKm} km`,
+      value: visKm === null ? SIN : withNote(`${visKm} km`, 'vis'),
       threshold: `≥ ${T.visKmGood}`,
-      tier: visKm >= T.visKmGood ? 'good' : 'warn',
+      tier: visKm === null ? 'warn' : visKm >= T.visKmGood ? 'good' : 'warn',
     },
     {
-      label: 'Techo nubes',
-      value: data.cloudBase >= 10000 ? '> 10k ft' : `${data.cloudBase.toLocaleString()} ft`,
+      label: 'Techo (estimado)',
+      value: data.cloudBase === null ? SIN : data.cloudBase >= 10000 ? '> 10k ft' : `~${data.cloudBase.toLocaleString('es')} ft`,
       threshold: `≥ ${T.cloudBaseFtGood}`,
-      tier: data.cloudBase >= T.cloudBaseFtGood ? 'good' : 'warn',
+      tier: data.cloudBase === null ? 'warn' : data.cloudBase >= T.cloudBaseFtGood ? 'good' : 'warn',
     },
     {
       label: 'Nubosidad',
-      value: `${Math.round(data.clouds)}%`,
+      value: data.clouds === null ? SIN : `${Math.round(data.clouds)}%`,
       threshold: '—',
       tier: 'info',
     },
@@ -83,19 +106,19 @@ export function computeFactors(data: TelemetryData): Factor[] {
     },
     {
       label: 'Punto rocío',
-      value: `${data.dewPoint.toFixed(0)}°C`,
+      value: data.dewPoint === null ? SIN : `${data.dewPoint.toFixed(0)}°C`,
       threshold: '—',
       tier: 'info',
     },
     {
-      label: 'Satélites GPS',
-      value: `${data.satellites}`,
-      threshold: `≥ ${T.satellitesGood}`,
-      tier: data.satellites >= T.satellitesGood ? 'good' : 'warn',
+      label: 'Precisión GPS',
+      value: data.gpsAccuracyM === null ? 'Sin GPS' : `±${data.gpsAccuracyM} m`,
+      threshold: `≤ ${T.gpsAccuracyGoodM} m`,
+      tier: data.gpsAccuracyM === null ? 'info' : data.gpsAccuracyM <= T.gpsAccuracyGoodM ? 'good' : 'warn',
     },
     {
       label: 'Índice Kp',
-      value: data.kpIndex === null ? 'Sin dato' : data.kpIndex.toFixed(1),
+      value: data.kpIndex === null ? SIN : data.kpIndex.toFixed(1),
       threshold: `≤ ${T.kpBad}`,
       tier: data.kpIndex === null ? 'warn' : data.kpIndex > T.kpBad ? 'bad' : data.kpIndex > T.kpWarn ? 'warn' : 'good',
     },

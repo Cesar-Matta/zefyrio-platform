@@ -1,0 +1,16 @@
+// How dangerous each OpenAIP airspace type is for a drone, shared by the
+// airspace list and the airspace summary card. Keys are OpenAIP v2 type codes
+// (see /api/notams). Lower priority = more dangerous.
+export type AirspaceTone = 'red' | 'orange' | 'amber' | 'yellow';
+
+export const AIRSPACE_SEVERITY: Record<number, { tone: AirspaceTone; label: string; priority: number }> = {
+  3:  { tone: 'red',    label: 'PROHIBIDO',   priority: 1 }, // Prohibited
+  1:  { tone: 'red',    label: 'RESTRINGIDO', priority: 2 }, // Restricted
+  31: { tone: 'red',    label: 'TFR',         priority: 2 }, // Temporary flight restriction
+  2:  { tone: 'orange', label: 'PELIGRO',     priority: 3 }, // Danger
+  4:  { tone: 'amber',  label: 'CTR',         priority: 4 }, // Control Zone
+  7:  { tone: 'yellow', label: 'TMA',         priority: 6 }, // Terminal Maneuvering
+};
+
+/** Drone-relevant search radius around the pilot, in nautical miles. */
+export const DRONE_AIRSPACE_RADIUS_NM = 15;

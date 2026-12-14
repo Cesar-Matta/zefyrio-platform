@@ -3,7 +3,7 @@
 // Persists to Supabase via /api/sessions; localStorage acts as offline cache and
 // fallback when DEV_BYPASS is on or the network is down.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { useStore } from "@/store/useStore";
@@ -13,7 +13,25 @@ import {
   createSession,
   deleteSession,
   type FlightSessionRow,
+  type SyncState,
 } from "@/lib/api/sessions";
+import { createClient } from "@/lib/supabase/client";
+import { kt } from '@/lib/units';
+
+// Saved wind is in km/h (what the sources give); the log shows knots.
+const ktStr = (v: string | number | null | undefined): string => {
+  const n = typeof v === 'number' ? v : parseFloat(v ?? '');
+  return Number.isFinite(n) ? String(kt(n)) : '';
+};
+
+// What the sync badge says, and why, for each state.
+const SYNC_LABEL: Record<SyncState | 'checking', { text: string; title: string }> = {
+  checking:     { text: 'REVISANDO', title: 'Revisando la conexión con la nube' },
+  live:         { text: 'EN LA NUBE', title: 'Tus vuelos se guardan en tu cuenta' },
+  'signed-out': { text: 'SIN SESIÓN', title: 'No hay sesión iniciada: los vuelos quedan solo en este equipo' },
+  offline:      { text: 'SIN CONEXIÓN', title: 'Sin conexión: los vuelos quedan en este equipo y se suben al volver la conexión' },
+  error:        { text: 'NO SINCRONIZA', title: 'El servidor respondió con un error: los vuelos quedan en este equipo por ahora' },
+};
 
 const STATUS_COLORS: Record<string, string> = {
   GO: 'var(--color-system-green)',
@@ -41,14 +59,30 @@ export default function FlightLog() {
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
   const [sessionStart] = useState(() => Date.now());
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [isLive, setIsLive] = useState(false);
+  const [syncState, setSyncState] = useState<SyncState | 'checking'>('checking');
+  const isLive = syncState === 'live';
 
-  useEffect(() => {
-    fetchSessions().then(({ rows, live }) => {
+  const refresh = useCallback(() => {
+    fetchSessions().then(({ rows, state }) => {
       setSessions(rows);
-      setIsLive(live);
+      setSyncState(state);
     });
   }, []);
+
+  useEffect(() => {
+    refresh();
+    // Load again when the session appears or changes (the guest demo signs in
+    // a moment after the page opens) and when the connection comes back.
+    const supabase = createClient();
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') refresh();
+    });
+    window.addEventListener('online', refresh);
+    return () => {
+      sub.subscription.unsubscribe();
+      window.removeEventListener('online', refresh);
+    };
+  }, [refresh]);
 
   const handleSave = async () => {
     if (!telemetryData || telemetryData.isSample) return;
@@ -62,11 +96,11 @@ export default function FlightLog() {
       conditions: {
         temp: telemetryData.temperature,
         wind: telemetryData.surfaceWind?.speedStr,
-        gusts: telemetryData.maxGusts,
-        rain: telemetryData.rainChance,
-        clouds: telemetryData.clouds,
+        gusts: telemetryData.maxGusts ?? undefined,
+        precipMm: telemetryData.precipMm ?? undefined,
+        clouds: telemetryData.clouds ?? undefined,
         kp: telemetryData.kpIndex ?? undefined,
-        visibility: telemetryData.visibility,
+        visibility: telemetryData.visibility ?? undefined,
       },
     });
     setSessions(prev => [row, ...prev.filter(r => r.id !== row.id)]);
@@ -79,7 +113,7 @@ export default function FlightLog() {
 
   const exportLog = () => {
     const csv = [
-      'date,profile,status,duration_s,lat,lon,temp,wind,gusts,rain%,clouds%,kp',
+      'date,profile,status,duration_s,lat,lon,temp_c,wind_kt,gusts_kt,rain_mm,clouds_pct,kp',
       ...sessions.map(s =>
         [
           s.started_at,
@@ -89,9 +123,9 @@ export default function FlightLog() {
           s.latitude ?? '',
           s.longitude ?? '',
           s.conditions.temp ?? '',
-          s.conditions.wind ?? '',
-          s.conditions.gusts ?? '',
-          s.conditions.rain ?? '',
+          ktStr(s.conditions.wind),
+          ktStr(s.conditions.gusts),
+          s.conditions.precipMm ?? '',
           s.conditions.clouds ?? '',
           s.conditions.kp ?? '',
         ].join(','),
@@ -123,10 +157,10 @@ export default function FlightLog() {
               color: isLive ? 'var(--color-system-green)' : 'var(--color-system-orange)',
               border: `1px solid ${isLive ? 'rgba(0,255,102,0.3)' : 'rgba(255,184,0,0.3)'}`,
             }}
-            title={isLive ? 'Sincronizado con la nube' : 'Solo local (offline o sin sesión)'}
+            title={SYNC_LABEL[syncState].title}
           >
             {isLive ? <CloudIcon className="w-2.5 h-2.5" /> : <CloudOff className="w-2.5 h-2.5" />}
-            {isLive ? 'SYNC' : 'LOCAL'}
+            {SYNC_LABEL[syncState].text}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -190,7 +224,7 @@ export default function FlightLog() {
                   </span>
                   {session._pending && (
                     <span className="text-[7px] font-data px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(255,184,0,0.15)', color: 'var(--color-system-orange)' }}>
-                      PENDING
+                      SIN SUBIR
                     </span>
                   )}
                 </div>
@@ -212,9 +246,9 @@ export default function FlightLog() {
                 <div className="grid grid-cols-3 gap-2 mb-3">
                   {[
                     { label: 'TEMP', value: session.conditions.temp != null ? `${session.conditions.temp}°C` : '–' },
-                    { label: 'VIENTO', value: session.conditions.wind ? `${session.conditions.wind} nudos` : '–' },
-                    { label: 'RÁFAGAS', value: session.conditions.gusts ? `${session.conditions.gusts} nudos` : '–' },
-                    { label: 'LLUVIA', value: session.conditions.rain != null ? `${session.conditions.rain}%` : '–' },
+                    { label: 'VIENTO', value: ktStr(session.conditions.wind) ? `${ktStr(session.conditions.wind)} kt` : '–' },
+                    { label: 'RÁFAGAS', value: ktStr(session.conditions.gusts) ? `${ktStr(session.conditions.gusts)} kt` : '–' },
+                    { label: 'LLUVIA', value: session.conditions.precipMm != null ? `${session.conditions.precipMm} mm` : '–' },
                     { label: 'NUBES', value: session.conditions.clouds != null ? `${session.conditions.clouds}%` : '–' },
                     { label: 'Kp', value: session.conditions.kp != null ? session.conditions.kp.toFixed(1) : '–' },
                   ].map((item) => (

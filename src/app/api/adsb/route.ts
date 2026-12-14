@@ -17,6 +17,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeReadsb, type ReadsbAircraft, type NormalizedAircraft } from '@/lib/adsb/readsb';
 
 // ─── Cache config ──────────────────────────────────────────────────
+
+/** Fields this route reads from an AviationStack flight. */
+interface AviationStackLive {
+  latitude?: number | null; longitude?: number | null; is_ground?: boolean;
+  altitude?: number | null; speed_horizontal?: number | null; speed_vertical?: number | null; direction?: number | null;
+}
+interface AviationStackFlight {
+  live?: AviationStackLive | null;
+  aircraft?: { icao24?: string; registration?: string; iata?: string } | null;
+  flight?: { icao?: string; iata?: string } | null;
+  airline?: { country_name?: string } | null;
+}
+
 const CACHE_TTL_MS      = 15_000;
 const BACKOFF_TTL_MS    = 60_000;
 const MAX_CACHE_ENTRIES = 50;
@@ -202,15 +215,15 @@ async function fetchFromAviationStack(minLat: number, minLon: number, maxLat: nu
     if (response.status === 429) { aviationStackBackoffUntil = now + BACKOFF_TTL_MS; return { name, status: 'http_429', aircraft: null }; }
     if (!response.ok) { console.warn(`[ADS-B] AviationStack ${response.status}`); return { name, status: `http_${response.status}`, aircraft: null }; }
 
-    const raw = await response.json() as { data?: any[] };
+    const raw = await response.json() as { data?: AviationStackFlight[] };
     const flights = raw.data ?? [];
 
     const allAircraft: NormalizedAircraft[] = flights
-      .filter((f: any) => {
+      .filter((f): f is AviationStackFlight & { live: AviationStackLive & { latitude: number; longitude: number } } => {
         const live = f.live;
-        return live && live.latitude != null && live.longitude != null && !live.is_ground;
+        return !!live && typeof live.latitude === 'number' && typeof live.longitude === 'number' && !live.is_ground;
       })
-      .map((f: any) => ({
+      .map((f) => ({
         icao24: (f.aircraft?.icao24 ?? f.flight?.icao ?? '').toLowerCase(),
         callsign: f.flight?.icao ?? f.flight?.iata ?? '',
         originCountry: f.airline?.country_name ?? '',

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cloudsFromRaw, flightCategory } from '@/lib/weather/metar';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -37,7 +38,14 @@ export async function GET(request: Request) {
     // hours=2 can return two reports per station: keep only the newest one.
     const metarData = [...metarAll]
       .sort((a, b) => (b.obsTime ?? 0) - (a.obsTime ?? 0))
-      .filter((m, i, arr) => arr.findIndex(x => x.icaoId === m.icaoId) === i);
+      .filter((m, i, arr) => arr.findIndex(x => x.icaoId === m.icaoId) === i)
+      // Same names for every screen: flight category and cloud layers are
+      // filled from the report itself when AWC leaves them out.
+      .map((m: Record<string, unknown>) => {
+        const raw = typeof m.rawOb === 'string' ? m.rawOb : '';
+        const clouds = Array.isArray(m.clouds) && m.clouds.length ? m.clouds : (cloudsFromRaw(raw) ?? m.clouds);
+        return { ...m, clouds, fltcat: flightCategory({ ...m, clouds }) ?? undefined };
+      });
 
     const tafUrl = `https://aviationweather.gov/api/data/taf?bbox=${finalBbox}&format=json`;
     const tafReq = await fetch(tafUrl);

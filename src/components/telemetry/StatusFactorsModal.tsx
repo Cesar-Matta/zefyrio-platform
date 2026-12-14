@@ -2,16 +2,15 @@
 // StatusFactorsModal — opens when CopilotStatus is tapped.
 // Shows AI message + table of every factor (value, threshold, pass/fail).
 
-import { useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { X, CheckCircle, AlertTriangle, XOctagon, Minus, ShieldCheck, ShieldAlert, ShieldX, type LucideIcon } from 'lucide-react';
+import { CheckCircle, AlertTriangle, XOctagon, Minus, ShieldCheck, ShieldAlert, ShieldX, type LucideIcon } from 'lucide-react';
+import Sheet from '@/components/ui/Sheet';
 import type { FlightStatus, TelemetryData } from '@/store/useStore';
 import { computeFactors, type FactorTier } from '@/lib/api/factors';
 
 const STATUS_CONFIG: Record<FlightStatus, { label: string; color: string; icon: LucideIcon }> = {
-  'GO':      { label: 'GOOD TO FLY', color: 'var(--color-system-green)', icon: ShieldCheck },
-  'CAUTION': { label: 'CAUTION',     color: 'var(--color-system-orange)', icon: ShieldAlert },
-  'NO-GO':   { label: 'NO-GO',       color: 'var(--color-system-red)', icon: ShieldX },
+  'GO':      { label: 'Se puede volar', color: 'var(--color-system-green)', icon: ShieldCheck },
+  'CAUTION': { label: 'Precaución',     color: 'var(--color-system-orange)', icon: ShieldAlert },
+  'NO-GO':   { label: 'No volar',       color: 'var(--color-system-red)', icon: ShieldX },
 };
 
 const TIER_VISUAL: Record<FactorTier, { bg: string; color: string; icon: LucideIcon }> = {
@@ -31,70 +30,16 @@ interface StatusFactorsModalProps {
 }
 
 export default function StatusFactorsModal({ open, onClose, status, aiMessage, profileLabel, data }: StatusFactorsModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
-  const portalEl = typeof document !== 'undefined' ? document.getElementById('phone-modal-root') : null;
-  if (!portalEl) return null;
-
   const cfg = STATUS_CONFIG[status];
-  const StatusIcon = cfg.icon;
   const factors = computeFactors(data);
+  const StatusIcon = cfg.icon;
 
-  const content = (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="absolute inset-0 flex items-end justify-center animate-in fade-in duration-200 pointer-events-auto"
-      onClick={onClose}
-      style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
+  return (
+    <Sheet
+      open={open} onClose={onClose} title={cfg.label} subtitle={`Análisis · ${profileLabel}`} accent={cfg.color}
+      icon={<StatusIcon className="w-7 h-7" style={{ color: cfg.color }} strokeWidth={2.4} />}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-[85%] flex flex-col rounded-t-3xl overflow-hidden shadow-2xl animate-in slide-in-from-bottom duration-300"
-        style={{
-          background: 'var(--z-surface)',
-          border: `1px solid ${cfg.color}40`,
-          borderBottom: 'none',
-          boxShadow: `0 -10px 40px ${cfg.color}25`,
-        }}
-      >
-        {/* Drag handle */}
-        <div className="flex justify-center pt-2 pb-1">
-          <div className="w-10 h-1 rounded-full" style={{ background: 'var(--z-muted)' }} />
-        </div>
-
-        {/* Header — large status banner */}
-        <div className="px-4 pb-3 pt-2 flex items-center gap-3" style={{ background: `${cfg.color}15`, borderBottom: `1px solid ${cfg.color}30` }}>
-          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: `${cfg.color}25`, border: `1px solid ${cfg.color}` }}>
-            <StatusIcon className="w-6 h-6" style={{ color: cfg.color }} strokeWidth={2.5} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[9px] tracking-tight" style={{ color: 'var(--z-text)' }}>
-              Análisis · {profileLabel}
-            </p>
-            <h2 className="text-xl font-black font-heading leading-tight" style={{ color: cfg.color }}>
-              {cfg.label}
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 transition"
-            aria-label="Cerrar"
-          >
-            <X className="w-5 h-5" style={{ color: 'var(--z-text)' }} />
-          </button>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-
           {/* AI explanation */}
           <section>
             <h3 className="text-[10px] font-bold tracking-tight mb-2" style={{ color: 'var(--z-text)' }}>
@@ -153,12 +98,8 @@ export default function StatusFactorsModal({ open, onClose, status, aiMessage, p
             <LegendItem icon={Minus}         color="#94a3b8" label="Informativo" />
           </section>
 
-        </div>
-      </div>
-    </div>
+    </Sheet>
   );
-
-  return createPortal(content, portalEl);
 }
 
 function LegendItem({ icon: Icon, color, label }: { icon: LucideIcon; color: string; label: string }) {

@@ -16,7 +16,7 @@ const es = {
 
   // Status
   status_go: 'DESPEGUE AUTORIZADO',
-  status_nodata: 'SIN DATOS REALES',
+  status_nodata: 'BUSCANDO EL CLIMA',
   status_caution: 'PRECAUCIÓN',
   status_nogo: 'VUELO CANCELADO',
   status_analysis: 'Análisis',
@@ -61,12 +61,10 @@ const es = {
   wind_gusts: 'RÁFAGAS',
 
   // Navigation
-  nav_hud: 'PANEL',
-  nav_radar: 'RADAR',
-  nav_wind: 'VIENTO',
-  nav_forecast: 'PREV',
-  nav_map: 'MAPA',
-  nav_log: 'BITÁCORA',
+  nav_flight: 'Vuelo',
+  nav_weather: 'Clima',
+  nav_map: 'Mapa',
+  nav_log: 'Bitácora',
 
   // Map
   map_initializing: 'INICIALIZANDO RADAR...',
@@ -101,13 +99,15 @@ const es = {
   analytics_profile_usage: 'Uso por Perfil',
 
   // Push Notifications
-  push_enable: 'Activar Alertas Meteo',
-  push_enable_sub: 'Toca para permitir notificaciones',
-  push_active: 'Alertas Activas',
-  push_active_sub: 'Toca para desactivar',
-  push_unsupported: 'Notificaciones push no soportadas en este navegador.',
+  push_enable: 'Activar alertas del clima',
+  push_enable_sub: 'Cada mañana te avisamos si cambia el estado de vuelo en tu zona',
+  push_active: 'Alertas activas',
+  push_active_sub: 'Aviso diario para tu zona. Toca para desactivar',
+  push_unsupported: 'Este navegador no permite alertas. En iPhone, agrega Zefyrio a la pantalla de inicio.',
+  push_need_location: 'Para avisarte necesitamos tu ubicación. Permítela y vuelve a intentarlo.',
+  push_error: 'No se pudieron activar las alertas. Inténtalo de nuevo.',
   push_denied: 'Notificaciones bloqueadas. Actívalas en ajustes del navegador.',
-  push_not_configured: 'Alertas push no configuradas (se requieren claves VAPID).',
+  push_not_configured: 'Las alertas todavía no están disponibles.',
 
   // MetarBoard
   metar_tactical_radar: 'Radar Táctico',

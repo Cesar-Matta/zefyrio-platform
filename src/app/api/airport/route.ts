@@ -4,6 +4,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 
+/** Fields read from public/data/co_airports.geojson. */
+interface LocalAirport {
+  properties?: { icaoCode?: string; name?: string; elevation?: { value?: number }; country?: string };
+  geometry?: { coordinates?: number[] };
+}
+
 export async function GET(req: NextRequest) {
   const icao = req.nextUrl.searchParams.get('icao')?.toUpperCase().trim();
   if (!icao || !/^[A-Z0-9]{3,4}$/.test(icao)) {
@@ -34,8 +40,8 @@ export async function GET(req: NextRequest) {
       const geojsonPath = path.join(process.cwd(), 'public', 'data', 'co_airports.geojson');
       const fileData = fs.readFileSync(geojsonPath, 'utf8');
       const parsed = JSON.parse(fileData);
-      const feature = parsed.features.find((f: any) => f.properties?.icaoCode?.toUpperCase() === icao);
-      if (feature && feature.geometry?.coordinates) {
+      const feature = (parsed.features as LocalAirport[]).find((f) => f.properties?.icaoCode?.toUpperCase() === icao);
+      if (feature?.properties && feature.geometry?.coordinates) {
         airport = {
           icaoId: feature.properties.icaoCode,
           name: feature.properties.name,

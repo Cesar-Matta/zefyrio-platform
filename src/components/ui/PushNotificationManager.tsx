@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { Bell, BellOff, BellRing, Loader2, Info } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-type PushStatus = 'idle' | 'unsupported' | 'denied' | 'subscribed' | 'subscribing' | 'error';
+type PushStatus = 'idle' | 'unsupported' | 'denied' | 'subscribed' | 'subscribing' | 'error' | 'no-location';
 
 function urlB64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -62,29 +62,39 @@ export default function PushNotificationManager() {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { setStatus('denied'); return; }
 
+      // The daily alert is worked out for a place: without one it could never
+      // be sent, so don't save a subscription that would stay silent.
+      let lat: number;
+      let lon: number;
+      try {
+        const pos = await new Promise<GeolocationPosition>((res, rej) =>
+          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10000 })
+        );
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+      } catch {
+        setStatus('no-location');
+        return;
+      }
+
       const reg = await navigator.serviceWorker.ready;
       const subscription = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlB64ToUint8Array(vapidKey).buffer as ArrayBuffer,
       });
 
-      // Get current coordinates to enable cron evaluator
-      let lat: number | undefined;
-      let lon: number | undefined;
-      try {
-        const pos = await new Promise<GeolocationPosition>((res, rej) =>
-          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
-        );
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-      } catch { /* location optional */ }
-
-      // Send to server
-      await fetch('/api/push', {
+      const res = await fetch('/api/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...subscription.toJSON(), lat, lon }),
       });
+      if (!res.ok) {
+        // The server didn't keep it: undo it here too so the app doesn't
+        // claim alerts are on when no alert will ever come.
+        await subscription.unsubscribe().catch(() => {});
+        setStatus('error');
+        return;
+      }
 
       setStatus('subscribed');
     } catch (err) {
@@ -167,7 +177,10 @@ export default function PushNotificationManager() {
           {status === 'subscribed' ? t('push_active') : t('push_enable')}
         </span>
         <span className="text-[8px] font-data" style={{ color: 'var(--z-muted)' }}>
-          {status === 'subscribed' ? t('push_active_sub') : t('push_enable_sub')}
+          {status === 'subscribed' ? t('push_active_sub')
+            : status === 'no-location' ? t('push_need_location')
+            : status === 'error' ? t('push_error')
+            : t('push_enable_sub')}
         </span>
       </div>
       {status === 'subscribed' && (

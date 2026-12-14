@@ -42,8 +42,11 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "Zefyrio",
-  description: "Aero HUD Protocol — Aviation Weather & Drone Safety",
+  description: "Clima, espacio aéreo y tráfico cercano para decidir si puedes volar tu dron.",
   manifest: "/manifest.json",
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -58,7 +61,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="es"
       className={`${spaceGrotesk.variable} ${inter.variable} ${firaCode.variable} h-full antialiased`}
       suppressHydrationWarning
       data-theme="dark"

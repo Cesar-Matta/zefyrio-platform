@@ -7,16 +7,16 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface WeatherCardsProps {
   temperature: number;
-  feelsLike: number;
-  rainChance: number;
-  clouds: number;
+  feelsLike: number | null;
+  precipMm: number | null;   // rain in the current hour
+  clouds: number | null;     // % of sky covered
   className?: string;
 }
 
-export default function WeatherCards({ temperature, feelsLike, rainChance, clouds, className = "" }: WeatherCardsProps) {
+export default function WeatherCards({ temperature, feelsLike, precipMm, clouds }: WeatherCardsProps) {
   const { t } = useTranslation();
-  const tempColor = temperature > 35 ? '#ff5733' : temperature < 5 ? '#60a5fa' : 'var(--z-text)';
-  const rainColor = rainChance > 70 ? '#3b82f6' : rainChance > 40 ? '#60a5fa' : 'var(--color-system-green)';
+  // Any rain is a NO-GO in the decision engine, so any amount shows blue.
+  const rainColor = precipMm === null ? 'var(--color-system-orange)' : precipMm > 0 ? '#3b82f6' : 'var(--color-system-green)';
 
   return (
     <div className="grid grid-cols-2 gap-2 w-full">
@@ -30,7 +30,7 @@ export default function WeatherCards({ temperature, feelsLike, rainChance, cloud
             </span>
           </div>
           <span className="text-[8px] font-medium text-[var(--z-muted)] tracking-wider uppercase opacity-80">
-            SENS: {feelsLike}°
+            SENS: {feelsLike === null ? '—' : `${Math.round(feelsLike)}°`}
           </span>
         </div>
         <div className="flex items-baseline gap-0.5">
@@ -51,14 +51,14 @@ export default function WeatherCards({ temperature, feelsLike, rainChance, cloud
             </span>
           </div>
           <span className="text-[8px] font-medium text-[var(--z-muted)] tracking-wider uppercase opacity-80">
-            Nubes: {clouds}%
+            Nubes: {clouds === null ? '—' : `${Math.round(clouds)}%`}
           </span>
         </div>
         <div className="flex items-baseline gap-0.5">
           <span className="text-xl font-light tracking-tight" style={{ color: rainColor }}>
-            {rainChance}
+            {precipMm === null ? '—' : precipMm.toFixed(1)}
           </span>
-          <span className="text-[9px] text-[var(--z-muted)] font-medium">%</span>
+          <span className="text-[9px] text-[var(--z-muted)] font-medium">{precipMm === null ? '' : 'mm/h'}</span>
         </div>
       </div>
     </div>

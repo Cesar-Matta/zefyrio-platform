@@ -7,16 +7,17 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface FlightWindowProps {
   sun: {
-    sunrise: string;
-    sunset: string;
-    progressPercent: number;
+    sunrise: string | null;
+    sunset: string | null;
+    progressPercent: number | null;
   };
   className?: string;
 }
 
 export default function FlightWindow({ sun, className = "" }: FlightWindowProps) {
   const { t } = useTranslation();
-  const pct = Math.max(0, Math.min(100, sun.progressPercent));
+  const known = sun.progressPercent !== null && sun.sunrise !== null && sun.sunset !== null;
+  const pct = known ? Math.max(0, Math.min(100, sun.progressPercent as number)) : 0;
   const isDaytime = pct > 0 && pct < 100;
   const progressColor = pct > 80 ? '#f97316' : pct > 60 ? '#fbbf24' : pct > 20 ? '#facc15' : '#f97316';
 
@@ -34,6 +35,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
             {t('telem_flight_window')}
           </span>
         </div>
+        {known ? (
         <div className="flex items-center gap-1">
           <div
             className="w-1.5 h-1.5 rounded-full"
@@ -44,6 +46,9 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
             {isDaytime ? t('telem_daytime') : t('telem_nighttime')}
           </span>
         </div>
+        ) : (
+          <span className="text-[8px] font-data" style={{ color: 'var(--color-system-orange)' }}>—</span>
+        )}
       </div>
 
       {/* Timeline row */}
@@ -52,7 +57,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
         <div className="flex flex-col items-center flex-shrink-0">
           <Sunrise className="w-3.5 h-3.5 mb-0.5" style={{ color: '#fbbf24' }} />
           <span className="text-xs font-medium font-data" style={{ color: 'var(--z-text)' }}>
-            {sun.sunrise}
+            {sun.sunrise ?? '—'}
           </span>
         </div>
 
@@ -71,7 +76,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
             />
           </div>
           {/* Sun marker */}
-          <div
+          {known && <div
             className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center transition-all duration-[2000ms] ease-out"
             style={{
               left: `calc(${pct}% - 8px)`,
@@ -80,14 +85,14 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
             }}
           >
             <span className="text-[6px]">☀</span>
-          </div>
+          </div>}
         </div>
 
         {/* Sunset */}
         <div className="flex flex-col items-center flex-shrink-0">
           <Sunset className="w-3.5 h-3.5 mb-0.5" style={{ color: '#818cf8' }} />
           <span className="text-xs font-medium font-data" style={{ color: 'var(--z-text)' }}>
-            {sun.sunset}
+            {sun.sunset ?? '—'}
           </span>
         </div>
       </div>

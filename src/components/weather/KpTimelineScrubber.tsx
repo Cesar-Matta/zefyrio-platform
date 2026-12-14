@@ -19,16 +19,13 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
 
   // Determine colors based on severity
   let textColor = 'text-green-500';
-  let bgColor = 'bg-green-500';
   let statusText = 'Normal';
   
   if (kp >= 5) {
     textColor = 'text-red-500';
-    bgColor = 'bg-red-500';
     statusText = 'Tormenta';
   } else if (kp >= 4) {
     textColor = 'text-yellow-500';
-    bgColor = 'bg-yellow-500';
     statusText = 'Activo';
   }
 
