@@ -98,6 +98,13 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 - La tarjeta de espacio aéreo muestra primero la zona en la que estás, aunque haya otra más grave a varias millas.
 - En el detalle del aviso, el espacio aéreo aparece como el primer factor.
 
+### 14 de diciembre de 2026 · Seguridad de la base de datos · Publicado
+
+- Las dos funciones internas (`handle_new_user`, que crea el perfil al registrarse, y `rls_auto_enable`, que protege cada tabla nueva) ya no se pueden llamar desde afuera, ni con sesión ni sin ella. Siguen funcionando por dentro.
+- `handle_new_user` fija su ruta de búsqueda, para que nadie pueda colarle otra tabla con el mismo nombre.
+- Comprobado: un registro de prueba (deshecho al final) sigue creando el perfil y el dron por defecto. El revisor de Supabase ya no marca esas dos funciones.
+- Migración 0004 en `src/lib/supabase/migrations/`.
+
 ## Pendiente
 
 ### Necesita una cuenta o clave nueva
@@ -115,11 +122,10 @@ El cambio de la base de datos (migración 0003) se aplicó el 14 de diciembre an
 
 ### Avisos de seguridad de la base de datos (Supabase)
 
-El revisor de seguridad de Supabase no marca errores, solo estos avisos. Quedan para revisar con calma, sin cambiarlos por ahora:
+El revisor de seguridad de Supabase no marca errores, solo estos avisos:
 
-- Dos funciones internas (`handle_new_user` y `rls_auto_enable`) corren con permisos de administrador y cualquiera sin sesión las puede llamar.
-- La función `handle_new_user` no fija su ruta de búsqueda (`search_path`).
-- Está apagada la protección que rechaza contraseñas filtradas en internet.
+- Está apagada la protección que rechaza contraseñas filtradas en internet. Se enciende a mano en el panel de Supabase (Authentication → Sign In / Providers → Email); puede pedir el plan Pro.
+- Las tablas se pueden ver por GraphQL (sus nombres, no los datos de otros pilotos: cada fila sigue protegida). La app no usa GraphQL.
 
 ### Por revisar
 
