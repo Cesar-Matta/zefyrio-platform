@@ -16,12 +16,14 @@ interface SheetProps {
   accent?: string;
   /** Optional icon shown before the title. */
   icon?: ReactNode;
+  /** Fill the entire app viewport instead of leaving a top gap. */
+  fullScreen?: boolean;
   children: ReactNode;
 }
 
 const CLOSE_DISTANCE_PX = 90;
 
-export default function Sheet({ open, onClose, title, subtitle, accent, icon, children }: SheetProps) {
+export default function Sheet({ open, onClose, title, subtitle, accent, icon, fullScreen = false, children }: SheetProps) {
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const startY = useRef<number | null>(null);
@@ -65,10 +67,13 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, ch
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-[88%] flex flex-col rounded-t-[28px] overflow-hidden shadow-2xl animate-in slide-in-from-bottom duration-300"
+        className={`w-full flex flex-col overflow-hidden shadow-2xl animate-in slide-in-from-bottom duration-300 ${
+          fullScreen ? 'h-full rounded-none' : 'max-h-[88%] rounded-t-[28px]'
+        }`}
         style={{
           background: 'var(--z-surface)',
-          borderTop: `1px solid ${accent ?? 'var(--z-border)'}`,
+          borderTop: fullScreen ? undefined : `1px solid ${accent ?? 'var(--z-border)'}`,
+          paddingTop: fullScreen ? 'env(safe-area-inset-top)' : undefined,
           transform: dragY ? `translateY(${dragY}px)` : undefined,
           transition: dragging ? 'none' : 'transform 0.2s ease',
         }}

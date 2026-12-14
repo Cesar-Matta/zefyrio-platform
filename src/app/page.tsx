@@ -573,8 +573,8 @@ export default function Home() {
 
         <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
 
-        {/* Portal target for sheets — keeps them inside the phone frame */}
-        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[60]" />
+        {/* Portal target for sheets — above Leaflet controls and BottomNav */}
+        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[1200]" />
 
         {/* Search a place: airport code or town */}
         <Sheet open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar lugar" subtitle="Código de aeropuerto (MHTG) o ciudad (Tegucigalpa)">

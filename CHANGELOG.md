@@ -9,6 +9,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Publicado · Ficha de aeropuerto a pantalla completa, analítica por día/mes/año, mapa de orgullo y Golden/Blue Hour
+
+- **Ficha de aeropuerto a pantalla completa en móvil:** al tocar cualquier aeropuerto en el mapa se abre un panel a pantalla completa con botón `X` y desplazamiento fluido para ver sin recortes el clima, datos del aeródromo (elevación, pistas, frecuencias), METAR, TAF y NOTAMs/restricciones activas. Se corrigió el orden de capas (`z-index`) de los paneles sobre el mapa y el menú inferior.
+- **Analítica completa en Bitácora → Totales:** gráfica interactiva de horas por **Día**, **Mes** y **Año**; totales de este mes, este año y últimos 30 días; baterías usadas; **récords del piloto** (vuelo más largo, altura máxima y días volados); y desglose por dron, por cliente/trabajo y por piloto.
+- **Tarjeta y «Mapa de orgullo» del piloto:** resumen compartible e imprimible en PDF («Resumen de Piloto · Zefyrio», con logo, horas totales, vuelos, drones, actividad por mes y lista de lugares volados).
+- **Luz para foto y video (Golden Hour y Blue Hour):** la tarjeta «Luz del día» ahora calcula y muestra la hora dorada y la hora azul de la mañana y la tarde, además de las horas totales de luz diurna.
+- **Auditoría (3 rondas; rondas 2 y 3 limpias):** ronda 1 detectó y corrigió el `z-index` de `#phone-modal-root` (ahora por encima de Leaflet y de la barra inferior) y ajustó el espaciado de las 14 barras diarias en móviles pequeños; rondas 2 y 3 sin hallazgos (`tsc`, `eslint`, `next build` y pruebas reales en móvil 390×844).
+
 ### 14 de diciembre de 2026 · Publicado · Honduras: áreas protegidas, reservas biológicas y sitios sensibles
 
 - **Áreas protegidas oficiales de Honduras (SINAPH / ICF):** cargadas las 75 áreas protegidas declaradas. Las **12 reservas biológicas** (como Cerro de Uyuca, El Chile, Misoco, Opalaca o Güisayote) marcan **VUELO CANCELADO** dentro y **PRECAUCIÓN** cerca del borde; las otras **63 áreas protegidas** (como Parque Nacional La Tigra o Cayos Cochinos) marcan **PRECAUCIÓN** dentro.
