@@ -45,7 +45,7 @@ export default function StatusFactorsModal({ open, onClose, status, aiMessage, p
     : status === 'CAUTION'
       ? tr('Precaución', 'Caution', 'Atenção')
       : tr('No volar', 'Do not fly', 'Não voar');
-  const factors = computeFactors(data);
+  const factors = computeFactors(data, locale);
   if (airspace) {
     factors.unshift({
       label: tr('Espacio aéreo', 'Airspace', 'Espaço aéreo'),

@@ -65,10 +65,15 @@ export default function LoginPage() {
   const sendCode = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (cooldown > 0) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError(tr('Ingresa un correo electrónico válido.', 'Enter a valid email address.', 'Informe um endereço de e-mail válido.'));
+      return;
+    }
     setError('');
     setLoading('send');
     const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
+      email: cleanEmail,
       options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` },
     });
     setLoading(null);
@@ -162,7 +167,7 @@ export default function LoginPage() {
             </div>
 
             {!codeSent ? (
-              <form onSubmit={sendCode} className="flex flex-col gap-3">
+              <form onSubmit={sendCode} noValidate className="flex flex-col gap-3">
                 <input
                   type="email"
                   required
@@ -184,7 +189,7 @@ export default function LoginPage() {
                 </button>
               </form>
             ) : (
-              <form onSubmit={verifyCode} className="flex flex-col gap-3">
+              <form onSubmit={verifyCode} noValidate className="flex flex-col gap-3">
                 <p className="text-xs text-gray-400 text-center leading-relaxed">
                   {tr('Te enviamos un código a', 'We sent a code to', 'Enviamos um código para')}{' '}
                   <span className="text-white font-semibold break-all">{email.trim()}</span>.{' '}
@@ -210,7 +215,7 @@ export default function LoginPage() {
                   className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-2 hover:bg-[#252a3a] transition-colors disabled:opacity-50 text-sm"
                 >
                   {loading === 'verify' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Entrar
+                  {tr('Entrar', 'Sign in', 'Entrar')}
                 </button>
                 <div className="flex items-center justify-between text-xs">
                   <button
@@ -218,7 +223,7 @@ export default function LoginPage() {
                     onClick={() => { setCodeSent(false); setCode(''); setError(''); }}
                     className="flex items-center gap-1 text-gray-500 hover:text-gray-300 transition-colors"
                   >
-                    <ArrowLeft className="w-3 h-3" /> Cambiar correo
+                    <ArrowLeft className="w-3 h-3" /> {tr('Cambiar correo', 'Change email', 'Trocar e-mail')}
                   </button>
                   <button
                     type="button"
@@ -226,7 +231,9 @@ export default function LoginPage() {
                     disabled={cooldown > 0 || loading !== null}
                     className="text-gray-500 hover:text-gray-300 transition-colors disabled:opacity-50"
                   >
-                    {cooldown > 0 ? `Reenviar en ${cooldown} s` : 'Reenviar código'}
+                    {cooldown > 0
+                      ? tr(`Reenviar en ${cooldown} s`, `Resend in ${cooldown} s`, `Reenviar em ${cooldown} s`)
+                      : tr('Reenviar código', 'Resend code', 'Reenviar código')}
                   </button>
                 </div>
               </form>
@@ -239,12 +246,30 @@ export default function LoginPage() {
             )}
 
             <p className="text-center text-gray-500 text-xs leading-relaxed">
-              Sin contraseñas. Si es la primera vez, se crea tu cuenta de Zefyrio.
+              {tr(
+                'Sin contraseñas. Si es la primera vez, se crea tu cuenta de Zefyrio.',
+                'No passwords. First time? Your Zefyrio account is created automatically.',
+                'Sem senhas. Primeira vez? Sua conta Zefyrio é criada automaticamente.'
+              )}
             </p>
+
+            <a
+              href="/demo"
+              className="w-full text-center py-2.5 rounded-xl text-xs font-semibold text-sky-400 hover:text-sky-300 border border-sky-400/25 hover:border-sky-400/45 transition-colors"
+            >
+              {tr('Probar demo sin cuenta →', 'Try demo without account →', 'Testar demo sem conta →')}
+            </a>
           </div>
 
-          <p className="text-center text-gray-600 text-[10px] mt-8 leading-relaxed">
-            Al acceder aceptas los Términos de Servicio de Zefyrio.
+          <p className="text-center text-gray-500 text-[10px] mt-8 leading-relaxed">
+            {tr('Al continuar aceptas los ', 'By continuing you accept the ', 'Ao continuar você aceita os ')}
+            <a href="mailto:support@nodyt.com?subject=Terminos%20Zefyrio" className="underline hover:text-gray-300">
+              {tr('términos', 'terms', 'termos')}
+            </a>
+            {tr(' y la ', ' and ', ' e a ')}
+            <a href="mailto:support@nodyt.com?subject=Privacidad%20Zefyrio" className="underline hover:text-gray-300">
+              {tr('política de privacidad', 'privacy policy', 'política de privacidade')}
+            </a>.
           </p>
         </div>
       </main>

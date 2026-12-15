@@ -192,6 +192,41 @@ function MapSizeFixer() {
   return null;
 }
 
+/** Visible Apple-style +/- zoom controls inside the Leaflet map. */
+function MapZoomControls() {
+  const map = useMap();
+  return (
+    <div
+      className="leaflet-bottom leaflet-left"
+      style={{ bottom: '4.5rem', left: '0.75rem', pointerEvents: 'auto', zIndex: 900 }}
+    >
+      <div
+        className="flex flex-col rounded-2xl overflow-hidden shadow-lg"
+        style={{ background: 'var(--z-nav-bg)', border: '0.5px solid var(--z-border)', backdropFilter: 'var(--z-glass-blur)' }}
+      >
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); map.zoomIn(); }}
+          aria-label="Zoom in"
+          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition border-b"
+          style={{ color: 'var(--z-text)', borderColor: 'var(--z-border)' }}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); map.zoomOut(); }}
+          aria-label="Zoom out"
+          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition"
+          style={{ color: 'var(--z-text)' }}
+        >
+          −
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Moves the map when a better fix arrives (e.g. GPS after the IP guess). */
 function RecenterOnLocation({ lat, lon }: { lat: number; lon: number }) {
   const map = useMap();
@@ -648,6 +683,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapEventsHandler onMoveEnd={handleMapMove} />
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
+        <MapZoomControls />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}
@@ -943,7 +979,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <CloudRain className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            El radar de lluvia no respondió
+            {tr('El radar de lluvia no respondió', 'Rain radar did not respond', 'O radar de chuva não respondeu')}
           </span>
         </div>
       )}

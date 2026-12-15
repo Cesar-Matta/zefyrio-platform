@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { MapPin, Search, X, Loader2, Wind } from "lucide-react";
+import { MapPin, Search, X, Loader2, Wind, Copy, Check } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
@@ -39,6 +39,7 @@ export default function Home() {
   const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
   const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [copiedCoords, setCopiedCoords] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
@@ -335,7 +336,7 @@ export default function Home() {
         className={`w-full h-full relative overflow-hidden flex flex-col border-0 md:border-[8px] shadow-2xl theme-transition ${
           isMapTab
             ? 'md:w-[min(94vw,1120px)] md:h-[min(calc(100dvh-2rem),630px)] md:rounded-[2rem]'
-            : 'md:max-w-[440px] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2.5rem]'
+            : 'md:w-[min(94vw,920px)] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2rem]'
         }`}
         style={{
           backgroundColor: 'var(--z-surface)',
@@ -359,6 +360,28 @@ export default function Home() {
                 />
                 <span className="text-[19px] font-bold tracking-tight truncate" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
               </button>
+              {/* Desktop horizontal navigation bar */}
+              <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                {([
+                  ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                  ['clima', tr('Clima', 'Weather', 'Clima')],
+                  ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                  ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                    style={{
+                      background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                      color: activeTab === id ? '#ffffff' : 'var(--z-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -388,7 +411,28 @@ export default function Home() {
                   {isLoadingTelemetry && hasLocation && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" style={{ color: 'var(--z-muted)' }} />}
                 </p>
                 {placeCoords && (
-                  <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11px] truncate font-data" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+                    {effectiveLat !== null && effectiveLon !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = `${effectiveLat.toFixed(5)}, ${effectiveLon.toFixed(5)}`;
+                          navigator.clipboard?.writeText(txt).then(() => {
+                            setCopiedCoords(true);
+                            setTimeout(() => setCopiedCoords(false), 1800);
+                          }).catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium transition active:scale-95 shrink-0"
+                        style={{ background: 'var(--z-card)', color: copiedCoords ? 'var(--color-system-green)' : 'var(--z-muted)', border: '0.5px solid var(--z-border)' }}
+                        aria-label={tr('Copiar coordenadas', 'Copy coordinates', 'Copiar coordenadas')}
+                        title={tr('Copiar coordenadas', 'Copy coordinates', 'Copiar coordenadas')}
+                      >
+                        {copiedCoords ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                        <span>{copiedCoords ? tr('Copiado', 'Copied', 'Copiado') : 'GPS'}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               {!viewingAirport && hasLocation && (
