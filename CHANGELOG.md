@@ -9,7 +9,7 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Mejoras UX: Cotizador claro + PDF repetible, Pasaporte por rangos (10 niveles / 18 hitos), Carnet editable y Mi Perfil organizado
+### 15 de diciembre de 2026 · Publicado · Mejoras UX: Cotizador claro + PDF repetible, Pasaporte por rangos (10 niveles / 18 hitos), Carnet editable y Mi Perfil organizado
 
 - **Cotizador e ingresos (`QuoteCalculator.tsx`, `printHtml.ts`, `quotes.ts`):** guardado instantáneo optimista con botón claro «Guardar cotización» y confirmación visual; botón «Editar» en cotizaciones guardadas; selector explícito de 4 etapas (`1. Borrador` → `2. Enviada` → `3. Aprobada` → `4. Pagada`, que suma al ingreso del mes al instante); exportación a PDF corregida para conservar el gesto táctil en móvil y permitir exportar cuantas veces se quiera.
 - **Pasaporte de Piloto gamificado (`passport.ts`, `PilotPassport.tsx`):** sistema de **10 rangos progresivos** (*Cadete RPAS → Piloto Rookie → Piloto Activo → Operador Avanzado → Especialista Aéreo → Capitán RPAS → Veterano Nivel I / II / III → Leyenda del Cielo*), barra de experiencia (XP), escalera desplegable de rangos y **18 hitos desbloqueables** organizados en 4 categorías.
@@ -17,14 +17,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 - **Menú y Mi Perfil reorganizados (`UserMenu.tsx`, `ProfileSheet.tsx`):** eliminado el botón duplicado «Buscar aeropuerto o ciudad» del menú (ya está en la barra superior); «Mi perfil» y el menú divididos en 4 bloques limpios estilo Ajustes de iOS (*Credenciales del piloto*, *Mi equipo*, *Operación y negocio*, *Preferencias*).
 - **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), Playwright móvil `390×844` (5/5 escenarios OK, incluyendo doble exportación PDF y 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
 
-### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase B: Soporte, Auditoría y Salud del sistema)
+### 15 de diciembre de 2026 · Publicado · Panel Superadministrador (Fase B: Soporte, Auditoría y Salud del sistema)
 
 - **Acciones de soporte en 1 toque (`/api/admin/actions`):** guardar notas internas de soporte por usuario, enviar correo de recuperación de contraseña y reenviar correo de confirmación a cuentas pendientes, todo con registro automático en `admin_audit_logs`.
 - **Salud del sistema en vivo (`/api/admin/health`):** tarjeta en `/admin` con estado y latencia en tiempo real de Supabase DB, Open-Meteo, OpenAIP y Notificaciones Push (VAPID).
 - **Migración SQL (`src/lib/supabase/migrations/0008_admin_support.sql`):** crea `admin_user_notes` y `admin_audit_logs` con RLS activado sin políticas públicas (solo accesibles desde el servidor con `service_role`).
 - **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), prueba de bloqueo en vivo (`health=401`, `actions=401`, puerto 3019 limpio). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
 
-### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase A: Base segura y Directorio)
+### 15 de diciembre de 2026 · Publicado · Panel Superadministrador (Fase A: Base segura y Directorio)
 
 - **Verificación estricta en servidor (`src/lib/admin/auth.ts`):** valida la sesión real de Supabase contra la variable privada `SUPERADMIN_EMAILS`. Ningún usuario sin permiso puede abrir `/admin` (redirige `307` a `/`) ni consultar `/api/admin/users` (`401`/`403`).
 - **Directorio de usuarios y KPIs (`/admin` y `/api/admin/users`):** muestra total de registrados, confirmados, activos en 7/30 días, cuentas sin completar perfil, total de vuelos y drones, buscador por correo/nombre/país/ciudad, filtros rápidos, botón de copiar correo, botón de soporte (`mailto:`) y exportación a CSV. Si falta `SUPABASE_SERVICE_ROLE_KEY` en Vercel, muestra una guía clara dentro del panel sin fallar.
