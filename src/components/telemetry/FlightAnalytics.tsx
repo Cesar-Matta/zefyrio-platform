@@ -17,6 +17,7 @@ import { droneLabel } from "@/lib/api/pilot";
 import { computeTotals, formatHours, type TotalsRow, type PeriodBucket } from "@/lib/flightTotals";
 import { fromFt } from "@/lib/flightForm";
 import { printPilotCard, buildPilotShareText } from "@/lib/pilotCardPrint";
+import { useTranslation } from "@/lib/i18n/useTranslation";
 
 const MILESTONES_H = [5, 10, 25, 50, 100, 250, 500, 1000];
 
@@ -87,6 +88,7 @@ function HoursList({ title, rows }: { title: string; rows: TotalsRow[] }) {
 type PeriodMode = 'day' | 'month' | 'year';
 
 function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMonth: PeriodBucket[]; byYear: PeriodBucket[] }) {
+  const { tr } = useTranslation();
   const [mode, setMode] = useState<PeriodMode>('month');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -97,9 +99,9 @@ function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMont
   return (
     <div className="rounded-[22px] p-4 flex flex-col gap-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-bold" style={{ color: 'var(--z-text)' }}>Evolución de horas</p>
+        <p className="text-[13px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Evolución de horas', 'Hours trend', 'Evolução de horas')}</p>
         <div className="flex p-0.5 rounded-xl" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
-          {([['day', 'Día'], ['month', 'Mes'], ['year', 'Año']] as const).map(([id, lbl]) => (
+          {([['day', tr('Día', 'Day', 'Dia')], ['month', tr('Mes', 'Month', 'Mês')], ['year', tr('Año', 'Year', 'Ano')]] as const).map(([id, lbl]) => (
             <button
               key={id}
               type="button"
@@ -165,6 +167,7 @@ function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMont
 }
 
 export default function FlightAnalytics() {
+  const { tr } = useTranslation();
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
   const [copied, setCopied] = useState(false);
   const { drones, profile, documents } = usePilotData();
@@ -250,7 +253,7 @@ export default function FlightAnalytics() {
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
           >
             {copied ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--color-system-green)' }} /> : <Share2 className="w-3.5 h-3.5" />}
-            {copied ? 'Copiado' : 'Compartir'}
+            {copied ? tr('Copiado', 'Copied', 'Copiado') : tr('Compartir', 'Share', 'Compartilhar')}
           </button>
           <button
             type="button"
@@ -275,28 +278,28 @@ export default function FlightAnalytics() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Horas acumuladas del piloto
+              {tr('Horas acumuladas del piloto', 'Accumulated Pilot Hours', 'Horas acumuladas do piloto')}
             </p>
             <p className="text-[36px] font-bold leading-none tabular-nums tracking-tight mt-1" style={{ color: 'var(--z-text)' }}>
               {formatHours(totalSecondsAll)}
             </p>
             {totals.priorHours > 0 && (
               <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
-                {formatHours(totals.seconds)} en Zefyrio + {totals.priorHours} h previas
+                {formatHours(totals.seconds)} {tr('en Zefyrio', 'in Zefyrio', 'no Zefyrio')} + {totals.priorHours} h {tr('previas', 'prior', 'anteriores')}
               </p>
             )}
           </div>
           <div className="text-right flex flex-col gap-1 text-[11px]">
             <div>
-              <span style={{ color: 'var(--z-muted)' }}>Este mes: </span>
+              <span style={{ color: 'var(--z-muted)' }}>{tr('Este mes:', 'This month:', 'Este mês:')} </span>
               <span className="font-bold font-data" style={{ color: 'var(--z-text)' }}>{formatHours(totals.thisMonthSeconds)}</span>
             </div>
             <div>
-              <span style={{ color: 'var(--z-muted)' }}>Este año: </span>
+              <span style={{ color: 'var(--z-muted)' }}>{tr('Este año:', 'This year:', 'Este ano:')} </span>
               <span className="font-bold font-data" style={{ color: 'var(--z-text)' }}>{formatHours(totals.thisYearSeconds)}</span>
             </div>
             <div>
-              <span style={{ color: 'var(--z-muted)' }}>Promedio: </span>
+              <span style={{ color: 'var(--z-muted)' }}>{tr('Promedio:', 'Average:', 'Média:')} </span>
               <span className="font-bold font-data" style={{ color: 'var(--z-cyan)' }}>{avgFlightSec ? formatHours(avgFlightSec) : '—'}</span>
             </div>
           </div>
@@ -305,7 +308,7 @@ export default function FlightAnalytics() {
         {/* Personal milestone progress */}
         <div className="flex flex-col gap-1">
           <div className="flex justify-between text-[11px]" style={{ color: 'var(--z-muted)' }}>
-            <span>Siguiente hito personal: {milestoneH} h</span>
+            <span>{tr('Siguiente hito personal:', 'Next personal milestone:', 'Próximo marco pessoal:')} {milestoneH} h</span>
             <span className="font-data font-semibold" style={{ color: 'var(--z-cyan)' }}>{milestonePct}%</span>
           </div>
           <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>

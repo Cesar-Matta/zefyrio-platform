@@ -348,7 +348,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={cancelTimer} className="px-4 h-11 rounded-xl text-[13px] font-medium" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
-                Descartar
+                {tr('Descartar', 'Discard', 'Descartar')}
               </button>
               <button
                 type="button"
@@ -356,7 +356,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold text-white"
                 style={{ background: 'var(--color-system-red)' }}
               >
-                <Square className="w-4 h-4" fill="currentColor" /> Terminar y hacer post-vuelo
+                <Square className="w-4 h-4" fill="currentColor" /> {tr('Terminar y hacer post-vuelo', 'Finish & Post-flight', 'Finalizar e pós-voo')}
               </button>
             </div>
           </>
@@ -369,7 +369,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold text-white transition active:scale-[0.98]"
                 style={{ background: 'var(--color-system-green)' }}
               >
-                <Play className="w-4 h-4" fill="currentColor" /> Iniciar misión
+                <Play className="w-4 h-4" fill="currentColor" /> {tr('Iniciar misión', 'Start mission', 'Iniciar missão')}
               </button>
               <button
                 type="button"
@@ -377,11 +377,15 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl text-[14px] font-semibold transition active:scale-[0.98]"
                 style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
               >
-                <Plus className="w-4 h-4" /> Registrar vuelo
+                <Plus className="w-4 h-4" /> {tr('Registrar vuelo', 'Log flight', 'Registrar voo')}
               </button>
             </div>
             <p className="text-[11px] text-center" style={{ color: 'var(--z-muted)' }}>
-              «Iniciar misión» guía tu checklist pre-vuelo, cronometra el vuelo y cierra con post-vuelo y Reporte PDF.
+              {tr(
+                '«Iniciar misión» guía tu checklist pre-vuelo, cronometra el vuelo y cierra con post-vuelo y Reporte PDF.',
+                '“Start mission” guides your pre-flight checklist, times the flight, and closes with post-flight & PDF Report.',
+                '«Iniciar missão» guia seu checklist pré-voo, cronometra o voo e fecha com pós-voo e Relatório PDF.'
+              )}
             </p>
           </div>
         )}
@@ -392,7 +396,11 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
         <div className="rounded-[22px] p-8 flex flex-col items-center gap-3 text-center" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <BookOpen className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[14px]" style={{ color: 'var(--z-muted)' }}>
-            Todavía no hay vuelos. Pulsa Iniciar misión para pasar tu checklist pre-vuelo y despegar, o Registrar vuelo para cargar uno anterior.
+            {tr(
+              'Todavía no hay vuelos. Pulsa Iniciar misión para pasar tu checklist pre-vuelo y despegar, o Registrar vuelo para cargar uno anterior.',
+              'No flights yet. Tap Start mission for your pre-flight checklist and takeoff, or Log flight to add a past flight.',
+              'Ainda não há voos. Toque em Iniciar missão para o checklist pré-voo e decolagem, ou Registrar voo para adicionar um anterior.'
+            )}
           </p>
         </div>
       )}

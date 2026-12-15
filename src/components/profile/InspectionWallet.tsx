@@ -11,6 +11,7 @@ import { daysUntil, droneLabel, signedUrls, type DocKind } from '@/lib/api/pilot
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { printCarnetPdf } from '@/lib/carnetPrint';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const DOC_ORDER: DocKind[] = ['license', 'medical', 'insurance', 'operator', 'id', 'other'];
 
@@ -31,6 +32,7 @@ function fmtDate(iso: string | null | undefined): string {
 }
 
 export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
+  const { tr } = useTranslation();
   const { profile, documents, drones, state } = usePilotData();
   const warnDays = profile?.settings?.warnDays ?? 30;
   const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
@@ -97,7 +99,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
           style={{ background: 'rgba(255,149,0,0.12)', border: '1px solid rgba(255,149,0,0.35)', color: 'var(--color-system-orange)' }}
         >
           <WifiOff className="w-4 h-4 shrink-0" />
-          <span>Modo sin conexión: mostrando tu carnet guardado en este equipo.</span>
+          <span>{tr('Modo sin conexión: mostrando tu carnet guardado en este equipo.', 'Offline mode: showing your cached ID pass on this device.', 'Modo offline: exibindo sua carteirinha salva neste aparelho.')}</span>
         </div>
       )}
 
@@ -110,7 +112,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
             className="flex-1 h-10 rounded-2xl text-[13px] font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
             style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
           >
-            <Pencil className="w-4 h-4" /> Editar datos
+            <Pencil className="w-4 h-4" /> {tr('Editar datos', 'Edit info', 'Editar dados')}
           </button>
         )}
         <button
@@ -119,14 +121,14 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
           className="flex-1 h-10 rounded-2xl text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
           style={{ background: 'var(--z-cyan)' }}
         >
-          <Printer className="w-4 h-4" /> Imprimir PDF
+          <Printer className="w-4 h-4" /> {tr('Imprimir PDF', 'Print PDF', 'Imprimir PDF')}
         </button>
       </div>
 
       {/* ANVERSO (Frente) */}
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-          Anverso (Frente)
+          {tr('Anverso (Frente)', 'Front', 'Frente')}
         </span>
         <section
           className="rounded-[26px] p-5 text-white relative overflow-hidden shadow-xl"

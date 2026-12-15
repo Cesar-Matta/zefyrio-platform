@@ -9,7 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Buscador estilo Meteoblue, Aeropuertos de México en el Mapa y Selector de 3 Idiomas con Banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`)
+### 15 de diciembre de 2026 · Publicado · Traducción Trilingüe Completa (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Clima, Mapa, Bitácora, Analítica, Carnet y Login
+
+- **Clima (`ForecastCards.tsx`, `ForecastBar8Day.tsx`, `WindForecastTable.tsx`, `BestHours.tsx`):** tarjetas horarias, pronóstico de 8 días (con fechas localizadas), tabla de viento 24 h y mejores horas para volar traducidos a español, inglés y portugués de Brasil.
+- **Mapa (`InteractiveMapView.tsx`):** grupos del menú de capas (*Zonas dron*, *Espacio aéreo*, *Tráfico y aeropuertos*, *Mapa y clima*) traducidos a los 3 idiomas.
+- **Bitácora y Analítica (`FlightLog.tsx`, `FlightAnalytics.tsx`):** botones de misión (*Iniciar misión*, *Registrar vuelo*, *Terminar y hacer post-vuelo*), estado vacío, horas acumuladas, evolución Día/Mes/Año y botones de compartir/PDF traducidos a ES/EN/PT-BR.
+- **Carnet y Login (`InspectionWallet.tsx`, `login/page.tsx`):** Carnet de inspección y pantalla de inicio de sesión traducidos a los 3 idiomas, con selector compacto de 3 banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) visible desde el Login.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Buscador estilo Meteoblue, Aeropuertos de México en el Mapa y Selector de 3 Idiomas con Banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`)
 
 - **Aeropuertos y etiquetas de México en el mapa (`InteractiveMapView.tsx`, `openaip.ts`):**
   - El mapa ahora carga los **69 aeropuertos principales** y los **494 aeródromos vigentes de México** (`/data/aip/mx-ad.geojson`) directamente como marcadores clicables, además de Colombia y Honduras.

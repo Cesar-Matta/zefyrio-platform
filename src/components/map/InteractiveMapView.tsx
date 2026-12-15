@@ -15,6 +15,7 @@ import { useStore } from '@/store/useStore';
 import type { Drone } from '@/lib/api/pilot';
 import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
 import { kt } from '@/lib/units';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface AirspaceProps {
   type?: number | string;
@@ -237,6 +238,13 @@ interface InteractiveMapViewProps {
 
 export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
+  const { tr } = useTranslation();
+  const groupLabel: Record<string, string> = {
+    drones: tr('ZONAS DRON', 'DRONE ZONES', 'ZONAS DE DRONE'),
+    airspace: tr('ESPACIO AÉREO', 'AIRSPACE', 'ESPAÇO AÉREO'),
+    traffic: tr('TRÁFICO Y AEROPUERTOS', 'TRAFFIC & AIRPORTS', 'TRÁFEGO E AEROPORTOS'),
+    base: tr('MAPA Y CLIMA', 'MAP & WEATHER', 'MAPA E CLIMA'),
+  };
   const [layers, setLayers] = useState<Record<string, boolean>>(LAYER_INITIAL);
   const [showControls, setShowControls] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -557,7 +565,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
               <>
                 <div className="shrink-0 flex items-center justify-between px-3 py-2.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
                   <span className="text-[10px] font-black tracking-tight flex items-center gap-1.5" style={{ color: GROUP_META[openGroup].accent }}>
-                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {GROUP_META[openGroup].label}
+                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {groupLabel[openGroup] ?? GROUP_META[openGroup].label}
                   </span>
                   <button onClick={() => setOpenGroup(null)} aria-label="Volver a grupos" className="p-1 -m-1 hover:opacity-100 transition-opacity">
                     <X className="w-3.5 h-3.5" style={{ color: 'var(--z-text)' }} />
@@ -578,7 +586,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                     <button key={group} onClick={() => setOpenGroup(group)} className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors text-left">
                       <span className="flex items-center gap-2.5 min-w-0">
                         {React.createElement(GROUP_META[group].icon, { className: 'w-4 h-4 shrink-0', style: { color: GROUP_META[group].accent } })}
-                        <span className="text-[11px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{GROUP_META[group].label}</span>
+                        <span className="text-[11px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{groupLabel[group] ?? GROUP_META[group].label}</span>
                       </span>
                       {activeCount > 0 && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--z-card)', color: 'var(--z-muted)' }}>

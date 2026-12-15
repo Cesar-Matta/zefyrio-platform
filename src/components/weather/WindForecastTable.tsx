@@ -5,6 +5,7 @@ import React from "react";
 import { useStore } from "@/store/useStore";
 import { Navigation, Wind } from "lucide-react";
 import { kt } from '@/lib/units';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const STATE_CONFIG = {
   critical: { color: 'var(--color-system-red)' },
@@ -14,6 +15,7 @@ const STATE_CONFIG = {
 
 export default function WindForecastTable() {
   const { telemetryData } = useStore();
+  const { tr } = useTranslation();
 
   if (!telemetryData?.windForecast || telemetryData.windForecast.length === 0) {
     return null;
@@ -64,9 +66,11 @@ export default function WindForecastTable() {
           <div className="flex items-center gap-2">
             <Wind className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
             <div>
-              <h3 className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Pronóstico de Viento (24 h)</h3>
+              <h3 className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>{tr('Pronóstico de Viento (24 h)', '24h Wind Forecast', 'Previsão de Vento (24 h)')}</h3>
               <p className="text-[10px] font-medium" style={{ color: 'var(--z-muted)' }}>
-                {telemetryData.aloftEstimated ? 'Superficie, ráfagas y 400 ft (estimado) · nudos' : 'Superficie, ráfagas y 400 ft · nudos'}
+                {telemetryData.aloftEstimated
+                  ? tr('Superficie, ráfagas y 400 ft (estimado) · nudos', 'Surface, gusts & 400 ft (estimated) · knots', 'Superfície, rajadas e 400 ft (estimado) · nós')
+                  : tr('Superficie, ráfagas y 400 ft · nudos', 'Surface, gusts & 400 ft · knots', 'Superfície, rajadas e 400 ft · nós')}
               </p>
             </div>
           </div>
@@ -75,17 +79,17 @@ export default function WindForecastTable() {
         {/* Summary pills */}
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Máx. superficie</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Máx. superficie', 'Max surface', 'Máx. superfície')}</span>
             <span className="text-[15px] font-bold font-data" style={{ color: 'var(--color-system-green)' }}>{maxSfc} kt</span>
           </div>
           <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Máx. ráfagas</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Máx. ráfagas', 'Max gusts', 'Máx. rajadas')}</span>
             <span className="text-[15px] font-bold font-data" style={{ color: 'var(--color-system-orange)' }}>
               {maxGust !== null ? `${maxGust} kt` : '—'}
             </span>
           </div>
           <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Máx. 400 ft</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Máx. 400 ft', 'Max 400 ft', 'Máx. 400 ft')}</span>
             <span className="text-[15px] font-bold font-data" style={{ color: 'var(--z-cyan)' }}>
               {maxAloft !== null ? `${maxAloft} kt` : '—'}
             </span>
@@ -110,11 +114,11 @@ export default function WindForecastTable() {
           </svg>
           <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--z-muted)' }}>
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#34c759' }} />Superficie</span>
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#ff9500' }} />Ráfagas</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#34c759' }} />{tr('Superficie', 'Surface', 'Superfície')}</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#ff9500' }} />{tr('Ráfagas', 'Gusts', 'Rajadas')}</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#007aff' }} />400 ft</span>
             </div>
-            <span className="font-data">Escala 0–{chartMax} kt</span>
+            <span className="font-data">{tr('Escala', 'Scale', 'Escala')} 0–{chartMax} kt</span>
           </div>
         </div>
       </div>
