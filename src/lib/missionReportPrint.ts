@@ -7,10 +7,12 @@ import { signedUrls, type Drone } from '@/lib/api/pilot';
 import { hasRealTime, flightSeconds, formatHours } from '@/lib/flightTotals';
 import { fromFt, OPERATION_TYPES, CREW_ROLES, labelOf } from '@/lib/flightForm';
 import { kt } from '@/lib/units';
-import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, localizeChecklistItem, type ChecklistItem } from '@/lib/mission';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, countChecked, localizeChecklistItem, type ChecklistItem } from '@/lib/mission';
 import { printReportHtml } from '@/lib/printHtml';
 import { localizeText } from '@/lib/i18n/localizeDynamic';
+import type { VerifiedMissionPayload } from '@/lib/reportVerify';
 import type { Locale } from '@/store/useStore';
+import QRCode from 'qrcode';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -206,6 +208,57 @@ const MISSION_CSS = `
   color: #0f172a;
   margin-top: 2px;
 }
+#zefyrio-print-root .cover-verify {
+  border-top: 1px solid #cbd5e1;
+  background: #ffffff;
+  padding: 16px 40px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+#zefyrio-print-root .cover-verify-text {
+  flex: 1;
+}
+#zefyrio-print-root .cover-verify-badge {
+  display: inline-block;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  padding: 3px 9px;
+  margin-bottom: 6px;
+}
+#zefyrio-print-root .cover-verify-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #091326;
+}
+#zefyrio-print-root .cover-verify-desc {
+  font-size: 9px;
+  color: #475569;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+#zefyrio-print-root .cover-qr {
+  width: 92px;
+  height: 92px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 4px;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+#zefyrio-print-root .cover-qr img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 
 /* ─── Page 2+: Technical Report Body ─── */
 #zefyrio-print-root .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #091326; padding-bottom: 8px; margin-bottom: 12px; }
@@ -241,7 +294,11 @@ const MISSION_CSS = `
 #zefyrio-print-root .ft { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8.5px; color: #64748b; }
 `;
 
-function buildMissionReportBody(opts: MissionReportOptions, photoUrls: Record<string, string>): { folio: string; html: string; fileTitle: string } {
+function buildMissionReportBody(
+  opts: MissionReportOptions,
+  photoUrls: Record<string, string>,
+  verifyInfo?: { qrDataUrl: string; sigShort: string; folio: string } | null,
+): { folio: string; html: string; fileTitle: string; verifyPayload: VerifiedMissionPayload } {
   const { session: s, drone, unit } = opts;
   const locale: Locale = opts.locale ?? 'es';
   const tr = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
@@ -311,6 +368,59 @@ function buildMissionReportBody(opts: MissionReportOptions, photoUrls: Record<st
     .filter(Boolean)
     .join('  ·  ');
 
+  const weatherSummaryPlain = s.weather_attached === false
+    ? tr('Vuelo registrado posteriormente sin lectura meteorológica adjunta.', 'Flight logged afterwards without weather snapshot.', 'Voo registrado posteriormente sem leitura meteorológica.')
+    : !hasWeather
+      ? tr('Sin lectura meteorológica registrada.', 'No weather reading recorded.', 'Sem leitura meteorológica registrada.')
+      : `${tr('Viento', 'Wind', 'Vento')}: ${ktOf(c.wind)} · ${tr('Ráfagas', 'Gusts', 'Rajadas')}: ${ktOf(c.gusts)} · Temp: ${c.temp != null ? `${Math.round(c.temp)} °C` : '—'} · ${tr('Visibilidad', 'Visibility', 'Visibilidade')}: ${c.visibility ? `${c.visibility} km` : '—'} · Kp: ${c.kp != null ? c.kp.toFixed(1) : '—'}${c.metarStation ? ` · METAR ${c.metarStation}` : ''}`;
+
+  const airspaceSummaryPlain = c.airspace
+    ? `${localizeText(c.airspace.short, locale)}${c.airspace.message ? ` — ${localizeText(c.airspace.message, locale)}` : ''}`
+    : tr('No verificado al momento del registro.', 'Not verified when logged.', 'Não verificado no momento do registro.');
+
+  const checklistsSummary = `Pre ${countChecked(m.preflightChecks, PREFLIGHT_ITEMS)}/${PREFLIGHT_ITEMS.length} · Post ${countChecked(m.postflightChecks, POSTFLIGHT_ITEMS)}/${POSTFLIGHT_ITEMS.length}`;
+
+  const verifyPayload: VerifiedMissionPayload = {
+    folio,
+    startedAt: s.started_at,
+    ...(s.ended_at ? { endedAt: s.ended_at } : {}),
+    place: s.place_name || tr('Sin nombre', 'Unnamed', 'Sem nome'),
+    coords: coordsStr,
+    pilot,
+    license: licenseLine,
+    drone: droneMeta,
+    ...(m.company || s.client_job ? { client: m.company || s.client_job || undefined } : {}),
+    ...(m.contractNumber ? { contract: m.contractNumber } : {}),
+    duration: flightTimeStr,
+    maxAlt: altStr,
+    flightsBat: `${m.flightsCount ?? 1} · ${s.batteries_used ?? '—'} bat.`,
+    media: `${m.photosCount ?? 0} ${tr('fotos', 'photos', 'fotos')} · ${m.videosCount ?? 0} ${tr('videos', 'videos', 'vídeos')}`,
+    weather: weatherSummaryPlain,
+    airspace: airspaceSummaryPlain,
+    ...(m.riskLevel ? { risk: m.riskLevel } : {}),
+    ...(m.missionRadiusM ? { radiusM: m.missionRadiusM } : {}),
+    checklists: checklistsSummary,
+    hasIncident: Boolean(s.incidents?.trim()),
+    issuedAt: new Date().toISOString(),
+  };
+
+  const verifyBlockHtml = verifyInfo
+    ? `<div class="cover-verify">
+        <div class="cover-verify-text">
+          <div class="cover-verify-badge">✓ ${esc(tr('Verificación criptográfica Zefyrio', 'Zefyrio Cryptographic Verification', 'Verificação criptográfica Zefyrio'))}</div>
+          <div class="cover-verify-code">${esc(verifyInfo.folio)}  ·  SHA-256: ${esc(verifyInfo.sigShort)}</div>
+          <div class="cover-verify-desc">
+            ${esc(tr(
+              'Escanea este código QR para confirmar la autenticidad del reporte en la plataforma Zefyrio y comparar su copia oficial.',
+              'Scan this QR code to confirm report authenticity on Zefyrio and compare against the official platform copy.',
+              'Escaneie este QR para confirmar a autenticidade do relatório na plataforma Zefyrio e comparar com a cópia oficial.'
+            ))}
+          </div>
+        </div>
+        <div class="cover-qr"><img src="${esc(verifyInfo.qrDataUrl)}" alt="QR" /></div>
+      </div>`
+    : '';
+
   const html = `
   <!-- PAGE 1: EXECUTIVE COVER PAGE (US LETTER) -->
   <section class="cover">
@@ -373,6 +483,7 @@ function buildMissionReportBody(opts: MissionReportOptions, photoUrls: Record<st
         <div class="val">${esc(coordsStr)}</div>
       </div>
     </div>
+    ${verifyBlockHtml}
   </section>
 
   <!-- PAGE 2+: FULL TECHNICAL REPORT -->
@@ -502,14 +613,42 @@ function buildMissionReportBody(opts: MissionReportOptions, photoUrls: Record<st
       ? `Relatorio_de_Missao_Zefyrio_${folio}`
       : `Reporte_de_Mision_Zefyrio_${folio}`;
 
-  return { folio, html, fileTitle };
+  return { folio, html, fileTitle, verifyPayload };
 }
 
 export async function printMissionReport(opts: MissionReportOptions): Promise<void> {
   const m = opts.session.conditions?.mission;
   const allPaths = [...(m?.evidencePhotos ?? []), ...(m?.incidentPhotos ?? [])];
   const photoUrls = allPaths.length ? await signedUrls(allPaths).catch(() => ({})) : {};
-  const { html, fileTitle } = buildMissionReportBody(opts, photoUrls);
+
+  // First build payload to sign with server HMAC-SHA256 & generate scannable QR code
+  const draft = buildMissionReportBody(opts, photoUrls, null);
+  let verifyInfo: { qrDataUrl: string; sigShort: string; folio: string } | null = null;
+  try {
+    const res = await fetch('/api/verify/sign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft.verifyPayload),
+    });
+    if (res.ok) {
+      const { token, sigShort } = (await res.json()) as { token?: string; sigShort?: string };
+      if (token && sigShort) {
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zefyrio.nodyt.com';
+        const verifyUrl = `${origin}/verify?t=${encodeURIComponent(token)}`;
+        const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
+          width: 180,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#091326', light: '#ffffff' },
+        });
+        verifyInfo = { qrDataUrl, sigShort, folio: draft.folio };
+      }
+    }
+  } catch {
+    // Offline fallback: print report cleanly without QR if signing endpoint unreachable
+  }
+
+  const { html, fileTitle } = verifyInfo ? buildMissionReportBody(opts, photoUrls, verifyInfo) : draft;
 
   printReportHtml({
     title: fileTitle,

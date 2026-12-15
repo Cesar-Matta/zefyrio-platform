@@ -3,17 +3,19 @@
 
 import { printReportHtml } from '@/lib/printHtml';
 import { droneLabel, type Drone, type PilotDocument, type PilotProfile } from '@/lib/api/pilot';
+import type { Locale } from '@/lib/i18n/useTranslation';
 
 function esc(s: string | null | undefined): string {
   return String(s ?? '')
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
 }
 
-function fmtDate(iso: string | null | undefined): string {
+function fmtDate(iso: string | null | undefined, locale: Locale): string {
   if (!iso) return '—';
   const t = Date.parse(iso + 'T12:00:00');
   if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+  const intlLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
+  return new Date(t).toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function printCarnetPdf(opts: {
@@ -25,33 +27,38 @@ export function printCarnetPdf(opts: {
   medicalDoc: PilotDocument | null;
   insuranceDoc: PilotDocument | null;
   selectedDrone: Drone | null;
+  locale?: Locale;
 }) {
   const { profile, avatarUrl, hoursLabel, complianceLabel, licenseDoc, medicalDoc, insuranceDoc, selectedDrone } = opts;
-  const pilotName = profile?.full_name?.trim() || 'Piloto RPAS';
-  const idLine = [profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || 'Documento no registrado';
+  const locale: Locale = opts.locale ?? 'es';
+  const L = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
+  const intlLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
+
+  const pilotName = profile?.full_name?.trim() || L('Piloto RPAS', 'RPAS Pilot', 'Piloto RPAS');
+  const idLine = [profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || L('Documento no registrado', 'No ID registered', 'Documento não registrado');
   const locLine = [profile?.city, profile?.country].filter(Boolean).join(', ') || '—';
-  const todayStr = new Date().toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+  const todayStr = new Date().toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' });
 
   const photoHtml = avatarUrl
     ? `<img src="${esc(avatarUrl)}" alt="${esc(pilotName)}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#1e293b;color:#94a3b8;font-size:9px;text-align:center;padding:4px;">SIN FOTO</div>`;
+    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#1e293b;color:#94a3b8;font-size:9px;text-align:center;padding:4px;">${L('SIN FOTO', 'NO PHOTO', 'SEM FOTO')}</div>`;
 
   const bodyHtml = `
     <div class="carnet-sheet">
       <div class="sheet-title">
-        <strong>Carnet de Piloto RPAS · Zefyrio</strong>
-        <span>Tamaño estándar CR80 (85.6 × 54 mm) · Recorta por la línea punteada y plastifica</span>
+        <strong>${L('Carnet de Piloto RPAS · Zefyrio', 'RPAS Pilot ID Pass · Zefyrio', 'Carteira de Piloto RPAS · Zefyrio')}</strong>
+        <span>${L('Tamaño estándar CR80 (85.6 × 54 mm) · Recorta por la línea punteada y plastifica', 'Standard CR80 size (85.6 × 54 mm) · Cut along the dotted line and laminate', 'Tamanho padrão CR80 (85,6 × 54 mm) · Recorte na linha pontilhada e plastifique')}</span>
       </div>
 
       <div class="cards-grid">
         <!-- ANVERSO (FRENTE) -->
         <div class="card-wrap">
-          <div class="side-label">ANVERSO (FRENTE)</div>
+          <div class="side-label">${L('ANVERSO (FRENTE)', 'FRONT', 'FRENTE')}</div>
           <div class="cr80 front">
             <div class="front-head">
               <div class="brand">
                 <img src="/logo-dark.png" alt="Zefyrio" class="logo" />
-                <span>CARNET DE PILOTO RPAS</span>
+                <span>${L('CARNET DE PILOTO RPAS', 'RPAS PILOT ID PASS', 'CARTEIRA DE PILOTO RPAS')}</span>
               </div>
               <span class="pill">${esc(complianceLabel)}</span>
             </div>
@@ -65,14 +72,14 @@ export function printCarnetPdf(opts: {
 
                 <div class="meta-grid">
                   <div>
-                    <div class="k">LICENCIA RPAS</div>
-                    <div class="v mono">${esc(licenseDoc?.number || 'No registrada')}</div>
+                    <div class="k">${L('LICENCIA RPAS', 'RPAS LICENSE', 'LICENÇA RPAS')}</div>
+                    <div class="v mono">${esc(licenseDoc?.number || L('No registrada', 'Not registered', 'Não registrada'))}</div>
                     <div class="s">${esc([licenseDoc?.authority, licenseDoc?.category].filter(Boolean).join(' · ') || '—')}</div>
                   </div>
                   <div>
-                    <div class="k">VENCIMIENTO LIC.</div>
-                    <div class="v mono">${esc(fmtDate(licenseDoc?.expires_on))}</div>
-                    <div class="s">Operador: ${esc(profile?.operator_name || 'Independiente')}</div>
+                    <div class="k">${L('VENCIMIENTO LIC.', 'LICENSE EXPIRY', 'VALIDADE LIC.')}</div>
+                    <div class="v mono">${esc(fmtDate(licenseDoc?.expires_on, locale))}</div>
+                    <div class="s">${L('Operador:', 'Operator:', 'Operador:')} ${esc(profile?.operator_name || L('Independiente', 'Independent', 'Independente'))}</div>
                   </div>
                 </div>
               </div>
@@ -82,55 +89,55 @@ export function printCarnetPdf(opts: {
 
         <!-- REVERSO (DORSO) -->
         <div class="card-wrap">
-          <div class="side-label">REVERSO (DORSO)</div>
+          <div class="side-label">${L('REVERSO (DORSO)', 'BACK', 'VERSO')}</div>
           <div class="cr80 back">
             <div class="back-head">
-              <span>INFORMACIÓN OPERATIVA Y CREDENCIALES</span>
+              <span>${L('INFORMACIÓN OPERATIVA Y CREDENCIALES', 'OPERATIONAL DATA & CREDENTIALS', 'DADOS OPERACIONAIS E CREDENCIAIS')}</span>
               <span>Zefyrio RPAS</span>
             </div>
 
             <div class="back-rows">
               <div class="row">
-                <span class="bk">AERONAVE PRINCIPAL</span>
-                <span class="bv">${esc(selectedDrone ? droneLabel(selectedDrone) : 'Sin dron registrado')}</span>
+                <span class="bk">${L('AERONAVE PRINCIPAL', 'PRIMARY AIRCRAFT', 'AERONAVE PRINCIPAL')}</span>
+                <span class="bv">${esc(selectedDrone ? droneLabel(selectedDrone) : L('Sin dron registrado', 'No drone registered', 'Nenhum drone registrado'))}</span>
               </div>
               <div class="row two">
                 <div>
-                  <span class="bk">MATRÍCULA / REGISTRO</span>
+                  <span class="bk">${L('MATRÍCULA / REGISTRO', 'REGISTRATION', 'MATRÍCULA / REGISTRO')}</span>
                   <span class="bv mono">${esc(selectedDrone?.registration || '—')}</span>
                 </div>
                 <div>
-                  <span class="bk">SERIE / MTOW</span>
+                  <span class="bk">${L('SERIE / MTOW', 'SERIAL / MTOW', 'SÉRIE / MTOW')}</span>
                   <span class="bv mono">${esc([selectedDrone?.serial_number, selectedDrone?.mtow_g ? `${selectedDrone.mtow_g}g` : null].filter(Boolean).join(' · ') || '—')}</span>
                 </div>
               </div>
               <div class="row two">
                 <div>
-                  <span class="bk">CERTIFICADO MÉDICO</span>
+                  <span class="bk">${L('CERTIFICADO MÉDICO', 'MEDICAL CERTIFICATE', 'CERTIFICADO MÉDICO')}</span>
                   <span class="bv mono">${esc(medicalDoc?.number || '—')}</span>
-                  <span class="bs">Vence: ${esc(fmtDate(medicalDoc?.expires_on))}</span>
+                  <span class="bs">${L('Vence:', 'Expires:', 'Vence:')} ${esc(fmtDate(medicalDoc?.expires_on, locale))}</span>
                 </div>
                 <div>
-                  <span class="bk">PÓLIZA SEGURO RC</span>
+                  <span class="bk">${L('PÓLIZA SEGURO RC', 'LIABILITY INSURANCE', 'SEGURO RETA / RC')}</span>
                   <span class="bv mono">${esc(insuranceDoc?.number || '—')}</span>
-                  <span class="bs">Vence: ${esc(fmtDate(insuranceDoc?.expires_on))}</span>
+                  <span class="bs">${L('Vence:', 'Expires:', 'Vence:')} ${esc(fmtDate(insuranceDoc?.expires_on, locale))}</span>
                 </div>
               </div>
               <div class="row two">
                 <div>
-                  <span class="bk">TELÉFONO / EMERGENCIAS</span>
+                  <span class="bk">${L('TELÉFONO / EMERGENCIAS', 'PHONE / EMERGENCY', 'TELEFONE / EMERGÊNCIA')}</span>
                   <span class="bv mono">${esc(profile?.phone || '—')}</span>
                 </div>
                 <div>
-                  <span class="bk">REG. OPERADOR</span>
+                  <span class="bk">${L('REG. OPERADOR', 'OPERATOR REG.', 'REG. OPERADOR')}</span>
                   <span class="bv mono">${esc(profile?.operator_number || '—')}</span>
                 </div>
               </div>
             </div>
 
             <div class="back-foot">
-              <div class="sig">Firma del titular</div>
-              <div class="issued">Actualizado: ${esc(todayStr)}</div>
+              <div class="sig">${L('Firma del titular', 'Holder signature', 'Assinatura do titular')}</div>
+              <div class="issued">${L('Actualizado:', 'Updated:', 'Atualizado:')} ${esc(todayStr)}</div>
             </div>
           </div>
         </div>
@@ -305,9 +312,10 @@ export function printCarnetPdf(opts: {
   `;
 
   void printReportHtml({
-    title: `Carnet_Piloto_RPAS_${pilotName.replace(/\s+/g, '_')}`,
-    pageCss: '@page { size: A4; margin: 10mm; }',
+    title: `${L('Carnet_Piloto_RPAS', 'RPAS_Pilot_ID_Pass', 'Carteira_Piloto_RPAS')}_${pilotName.replace(/\s+/g, '_')}`,
+    pageCss: '@page { size: letter portrait; margin: 12mm; }',
     scopedCss,
     bodyHtml,
+    lang: locale,
   });
 }

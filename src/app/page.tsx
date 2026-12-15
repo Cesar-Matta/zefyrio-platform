@@ -640,7 +640,7 @@ export default function Home() {
               <div className="rounded-[16px] px-3 py-2.5 flex items-center gap-2 shrink-0"
                 style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                 <span className="text-[12px] font-medium" style={{ color: 'var(--color-system-orange)' }}>
-                  {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix')}
+                  {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix', '⚠️ Modo Demo — Sem sinal GPS')}
                 </span>
               </div>
             )}

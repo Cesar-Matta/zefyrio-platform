@@ -8,6 +8,7 @@ export async function proxy(request: NextRequest) {
   const isPublicRoute =
     pathname.startsWith('/login') ||
     pathname.startsWith('/demo') ||        // guest demo: signs in anonymously client-side
+    pathname.startsWith('/verify') ||      // public QR mission report verification for clients/authorities
     pathname.startsWith('/auth/') ||       // callback + cualquier ruta de auth
     pathname === '/manifest.json' ||
     pathname === '/sw.js' ||

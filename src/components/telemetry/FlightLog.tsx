@@ -238,27 +238,41 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   };
 
   const exportLog = () => {
-    const header = [
-      'inicio', 'fin', 'duracion_min', 'lugar', 'lat', 'lon', 'dron', 'piloto', 'funcion', 'operacion',
-      'altura_max_ft', 'baterias', 'bateria_final_pct', 'observador', 'cliente_trabajo', 'revision_dron', 'revision_zonas', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
-      'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'espacio_aereo', 'incidentes', 'notas',
-    ];
+    const header = locale === 'en'
+      ? [
+          'start', 'end', 'duration_min', 'location', 'lat', 'lon', 'drone', 'pilot', 'role', 'operation',
+          'max_altitude_ft', 'batteries', 'landing_battery_pct', 'observer', 'client_job', 'drone_checked', 'airspace_checked', 'authority', 'permit', 'status', 'wind_kt', 'gusts_kt', 'kp',
+          'visibility_km', 'temp_c', 'rain_mm', 'metar', 'airspace', 'incidents', 'notes',
+        ]
+      : locale === 'pt'
+        ? [
+            'inicio', 'fim', 'duracao_min', 'local', 'lat', 'lon', 'drone', 'piloto', 'funcao', 'operacao',
+            'altitude_max_ft', 'baterias', 'bateria_final_pct', 'observador', 'cliente_trabalho', 'revisao_drone', 'revisao_espaco_aereo', 'autoridade', 'autorizacao', 'status', 'vento_kt', 'rajadas_kt', 'kp',
+            'visibilidade_km', 'temp_c', 'chuva_mm', 'metar', 'espaco_aereo', 'incidentes', 'notas',
+          ]
+        : [
+            'inicio', 'fin', 'duracion_min', 'lugar', 'lat', 'lon', 'dron', 'piloto', 'funcion', 'operacion',
+            'altura_max_ft', 'baterias', 'bateria_final_pct', 'observador', 'cliente_trabajo', 'revision_dron', 'revision_zonas', 'autoridad', 'permiso', 'estado', 'viento_kt', 'rafagas_kt', 'kp',
+            'visibilidad_km', 'temp_c', 'lluvia_mm', 'metar', 'espacio_aereo', 'incidentes', 'notas',
+          ];
+    const yesNoLoc = (v: boolean | null | undefined) => (v == null ? '' : v ? tr('sí', 'yes', 'sim') : tr('no', 'no', 'não'));
     const rows = sessions.map((s) => [
       s.started_at, s.ended_at ?? '', hasRealTime(s) ? Math.round(flightSeconds(s) / 60) : '',
       s.place_name, s.latitude, s.longitude, droneName(s), s.pilot_name,
       labelOf(CREW_ROLES, s.crew_role), labelOf(OPERATION_TYPES, s.operation_type),
       s.max_altitude_ft, s.batteries_used, s.battery_end_pct, s.observer_name, s.client_job,
-      yesNo(s.preflight_done), yesNo(s.airspace_checked), s.permit_authority, s.permit_number, s.status,
+      yesNoLoc(s.preflight_done), yesNoLoc(s.airspace_checked), s.permit_authority, s.permit_number, s.status,
       ktStr(s.conditions.wind), ktStr(s.conditions.gusts), s.conditions.kp, s.conditions.visibility,
       s.conditions.temp, s.conditions.precipMm, s.conditions.metarStation,
-      s.conditions.airspace?.short, s.incidents, s.notes,
+      localizeText(s.conditions.airspace?.short, locale), s.incidents, s.notes,
     ].map(csvCell).join(','));
     const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `zefyrio_bitacora_${new Date().toISOString().slice(0, 10)}.csv`;
+    const prefix = locale === 'en' ? 'zefyrio_flight_log' : locale === 'pt' ? 'zefyrio_diario_voos' : 'zefyrio_bitacora';
+    a.download = `${prefix}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -316,7 +330,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
           </button>
           <button
             type="button"
-            onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit })}
+            onClick={() => printLog(sessions, { pilotName: profile?.full_name ?? null, droneName, unit, locale })}
             disabled={sessions.length === 0}
             className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: sessions.length > 0 ? 'var(--z-cyan)' : 'var(--z-muted)' }}

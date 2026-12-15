@@ -156,25 +156,29 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
       {blocked && <Note tone="warn">{blocked}</Note>}
       <div className="flex items-center gap-3">
         <div className="w-24 shrink-0 -mx-3.5 -my-3">
-          <PhotoStrip folder="profile" max={1} label="Tu foto" paths={profile?.photo_path ? [profile.photo_path] : []} onChange={setPhoto} disabled={!canSave} />
+          <PhotoStrip folder="profile" max={1} label={tr('Tu foto', 'Your photo', 'Sua foto')} paths={profile?.photo_path ? [profile.photo_path] : []} onChange={setPhoto} disabled={!canSave} />
         </div>
         <div className="min-w-0">
-          <p className="text-[20px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{profile?.full_name || 'Piloto'}</p>
+          <p className="text-[20px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{profile?.full_name || tr('Piloto', 'Pilot', 'Piloto')}</p>
           <p className="text-[13px] truncate" style={{ color: 'var(--z-muted)' }}>
-            {[profile?.city, country].filter(Boolean).join(', ') || 'Completa tus datos'}
+            {[profile?.city, country].filter(Boolean).join(', ') || tr('Completa tus datos', 'Complete your profile', 'Complete seus dados')}
           </p>
-          <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>{formatHours(totals.seconds + totals.priorHours * 3600)} de vuelo</p>
+          <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>{formatHours(totals.seconds + totals.priorHours * 3600)} {tr('de vuelo', 'logged', 'de voo')}</p>
         </div>
       </div>
 
       {warn.length > 0 && (
-        <Group title="Vencimientos">
+        <Group title={tr('Vencimientos', 'Expiring soon', 'Vencimentos')}>
           {warn.map((w) => (
             <div key={w.label + w.date} className="flex items-center gap-2.5 px-3.5 py-3 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
               <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: w.daysLeft < 0 ? 'var(--color-system-red)' : 'var(--color-system-orange)' }} />
               <span className="flex-1 text-[14px]" style={{ color: 'var(--z-text)' }}>{w.label}</span>
               <span className="text-[13px]" style={{ color: w.daysLeft < 0 ? 'var(--color-system-red)' : 'var(--color-system-orange)' }}>
-                {w.daysLeft < 0 ? `venció hace ${-w.daysLeft} d` : w.daysLeft === 0 ? 'vence hoy' : `vence en ${w.daysLeft} d`}
+                {w.daysLeft < 0
+                  ? tr(`venció hace ${-w.daysLeft} d`, `expired ${-w.daysLeft} d ago`, `venceu há ${-w.daysLeft} d`)
+                  : w.daysLeft === 0
+                    ? tr('vence hoy', 'expires today', 'vence hoje')
+                    : tr(`vence en ${w.daysLeft} d`, `expires in ${w.daysLeft} d`, `vence em ${w.daysLeft} d`)}
               </span>
             </div>
           ))}
@@ -282,9 +286,21 @@ function blankDoc(kind: DocKind): Omit<PilotDocument, 'user_id'> {
 }
 
 function DocsList({ onEdit }: { onEdit: (d: Omit<PilotDocument, 'user_id'>) => void }) {
+  const { tr } = useTranslation();
   const { documents, state } = usePilotData();
   const [kind, setKind] = useState<DocKind>('license');
   const blocked = stateMessage(state);
+  const kindLabel = (k: DocKind): string => {
+    const map: Record<string, string> = {
+      license: tr('Licencia o certificado de piloto', 'Pilot license or certificate', 'Licença ou certificado de piloto'),
+      medical: tr('Certificado médico', 'Medical certificate', 'Certificado médico'),
+      insurance: tr('Seguro de responsabilidad civil', 'Liability insurance', 'Seguro de responsabilidade civil'),
+      operator: tr('Registro de operador / empresa', 'Operator / company registration', 'Registro de operador / empresa'),
+      id: tr('Documento de identidad', 'ID document', 'Documento de identidade'),
+      other: tr('Otro documento', 'Other document', 'Outro documento'),
+    };
+    return map[k] ?? DOC_KIND_LABEL[k] ?? k;
+  };
   return (
     <div className="flex flex-col gap-4">
       {blocked && <Note tone="warn">{blocked}</Note>}
@@ -293,15 +309,23 @@ function DocsList({ onEdit }: { onEdit: (d: Omit<PilotDocument, 'user_id'>) => v
         const list = documents.filter((d) => d.kind === k);
         if (!list.length) return null;
         return (
-          <Group key={k} title={DOC_KIND_LABEL[k]}>
+          <Group key={k} title={kindLabel(k)}>
             {list.map((d) => {
               const left = d.expires_on ? daysUntil(d.expires_on) : null;
               return (
                 <button key={d.id} type="button" onClick={() => onEdit(d)} className="w-full flex items-center gap-3 px-3.5 py-3 border-b last:border-b-0 text-left" style={{ borderColor: 'var(--z-border)' }}>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[15px] truncate" style={{ color: 'var(--z-text)' }}>{d.title || d.authority || DOC_KIND_LABEL[d.kind]}</p>
+                    <p className="text-[15px] truncate" style={{ color: 'var(--z-text)' }}>{d.title || d.authority || kindLabel(d.kind)}</p>
                     <p className="text-[12px] truncate" style={{ color: left != null && left <= 30 ? (left < 0 ? 'var(--color-system-red)' : 'var(--color-system-orange)') : 'var(--z-muted)' }}>
-                      {[d.number, d.expires_on ? (left != null && left < 0 ? `Venció ${d.expires_on}` : `Vence ${d.expires_on}`) : 'Sin vencimiento', d.file_paths.length ? `${d.file_paths.length} archivo${d.file_paths.length > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')}
+                      {[
+                        d.number,
+                        d.expires_on
+                          ? (left != null && left < 0
+                            ? tr(`Venció ${d.expires_on}`, `Expired ${d.expires_on}`, `Venceu ${d.expires_on}`)
+                            : tr(`Vence ${d.expires_on}`, `Expires ${d.expires_on}`, `Vence ${d.expires_on}`))
+                          : tr('Sin vencimiento', 'No expiry', 'Sem validade'),
+                        d.file_paths.length ? `${d.file_paths.length} ${tr(d.file_paths.length > 1 ? 'archivos' : 'archivo', d.file_paths.length > 1 ? 'files' : 'file', d.file_paths.length > 1 ? 'arquivos' : 'arquivo')}` : null,
+                      ].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                   <ChevronRight className="w-4 h-4" style={{ color: 'var(--z-muted)' }} />
@@ -313,14 +337,18 @@ function DocsList({ onEdit }: { onEdit: (d: Omit<PilotDocument, 'user_id'>) => v
       })}
       {state !== 'loading' && !documents.length && (
         <p className="text-[14px] text-center py-2" style={{ color: 'var(--z-muted)' }}>
-          Guarda aquí tu licencia, certificado médico, seguro y documento, con sus fotos. La app te avisa antes de que venzan.
+          {tr(
+            'Guarda aquí tu licencia, certificado médico, seguro y documento, con sus fotos. La app te avisa antes de que venzan.',
+            'Store your pilot license, medical certificate, insurance and ID here with photos. The app alerts you before they expire.',
+            'Guarde aqui sua licença, certificado médico, seguro e documento com fotos. O app avisa antes do vencimento.'
+          )}
         </p>
       )}
-      <Group title="Agregar">
-        <SelectRow label="Tipo" value={kind} onChange={(v) => setKind((v || 'license') as DocKind)}
-          options={DOC_KINDS.map((k) => ({ value: k, label: DOC_KIND_LABEL[k] }))} />
+      <Group title={tr('Agregar', 'Add', 'Adicionar')}>
+        <SelectRow label={tr('Tipo', 'Type', 'Tipo')} value={kind} onChange={(v) => setKind((v || 'license') as DocKind)}
+          options={DOC_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))} />
       </Group>
-      <Button full onClick={() => onEdit(blankDoc(kind))} disabled={state !== 'live'}><Plus className="w-4 h-4" /> Agregar documento</Button>
+      <Button full onClick={() => onEdit(blankDoc(kind))} disabled={state !== 'live'}><Plus className="w-4 h-4" /> {tr('Agregar documento', 'Add document', 'Adicionar documento')}</Button>
     </div>
   );
 }

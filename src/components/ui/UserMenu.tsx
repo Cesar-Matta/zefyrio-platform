@@ -57,10 +57,10 @@ const NAV_ITEMS: Array<{
   { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', labelPt: 'Diário', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  subPt: 'Voos e PDF',     icon: BookOpen },
 ];
 
-const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; flag: string; label: string; aria: string }> = [
-  { id: 'es', flag: '🇨🇴', label: 'ES', aria: 'Español' },
-  { id: 'en', flag: '🇺🇸', label: 'EN', aria: 'English' },
-  { id: 'pt', flag: '🇧🇷', label: 'PT', aria: 'Português (Brasil)' },
+const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; cc: string; label: string; aria: string }> = [
+  { id: 'es', cc: 'co', label: 'ES', aria: 'Español' },
+  { id: 'en', cc: 'us', label: 'EN', aria: 'English' },
+  { id: 'pt', cc: 'br', label: 'PT', aria: 'Português (Brasil)' },
 ];
 
 export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
@@ -126,7 +126,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
     router.refresh();
   };
 
-  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
+  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || tr('Piloto', 'Pilot', 'Piloto');
   const ownPhoto = photoPath && photoUrl?.path === photoPath ? photoUrl.url : null;
   const avatarUrl = ownPhoto || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
 
@@ -291,13 +291,39 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                   </button>
                 );
               })}
+
+              {/* Settings & Limits card matching the other cards */}
+              <button
+                type="button"
+                onClick={() => { setOpen(false); setProfileView('config'); }}
+                className="col-span-2 rounded-2xl p-2.5 flex items-center gap-2.5 text-left transition active:scale-[0.97]"
+                style={{
+                  background: 'var(--z-card)',
+                  border: '1px solid var(--z-border)',
+                  color: 'var(--z-text)',
+                }}
+              >
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}
+                >
+                  <Settings className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold leading-tight truncate">
+                    {tr('Configuración y límites', 'Settings & Limits', 'Configurações e limites')}
+                  </p>
+                  <p className="text-[10px] truncate" style={{ opacity: 0.65 }}>
+                    {tr('Unidades, umbrales y satélites GNSS', 'Units, wind thresholds & GNSS', 'Unidades, limites e satélites GNSS')}
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
 
-          {/* Configuración + Selector de idioma con 3 banderas (ES / EN / PT-BR) */}
-          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <MenuItem icon={Settings} label={tr('Configuración y límites', 'Settings & Limits', 'Configurações e limites')} onClick={() => { setOpen(false); setProfileView('config'); }} />
-            <div className="px-3.5 pt-1 pb-2.5 flex flex-col gap-1.5">
+          {/* Selector de idioma con 3 banderas reales (ES / EN / PT-BR) */}
+          <div className="py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <div className="px-3.5 flex flex-col gap-1.5">
               <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
                 <Languages className="w-3.5 h-3.5 shrink-0" />
                 {tr('Idioma', 'Language', 'Idioma')}
@@ -318,7 +344,15 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                         color: active ? '#ffffff' : 'var(--z-text)',
                       }}
                     >
-                      <span className="text-[15px] leading-none" aria-hidden="true">{lang.flag}</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://flagcdn.com/w40/${lang.cc}.png`}
+                        alt=""
+                        width={18}
+                        height={13}
+                        className="w-[18px] h-[13px] object-cover rounded-[2px] shrink-0"
+                        loading="lazy"
+                      />
                       <span>{lang.label}</span>
                     </button>
                   );
@@ -378,7 +412,11 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
           >
             <p className="text-[13px] leading-relaxed" style={{ color: 'var(--z-text)' }}>
-              ¿Tienes dudas, sugerencias, encontraste algún detalle o quieres Zefyrio para tu empresa o flota de drones? Escríbenos directo a:
+              {tr(
+                '¿Tienes dudas, sugerencias, encontraste algún detalle o quieres Zefyrio para tu empresa o flota de drones? Escríbenos directo a:',
+                'Have questions, feedback, spotted an issue, or want Zefyrio for your drone company or fleet? Reach out directly to:',
+                'Tem dúvidas, sugestões, encontrou algum detalhe ou quer o Zefyrio para sua empresa ou frota de drones? Escreva diretamente para:'
+              )}
             </p>
             <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
               <span className="text-[14px] font-semibold font-data truncate" style={{ color: 'var(--z-cyan)' }}>
@@ -396,7 +434,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                 style={{ background: 'var(--z-card)', color: copiedEmail ? 'var(--color-system-green)' : 'var(--z-text)', border: '1px solid var(--z-border)' }}
               >
                 {copiedEmail ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedEmail ? 'Copiado' : 'Copiar'}
+                {copiedEmail ? tr('Copiado', 'Copied', 'Copiado') : tr('Copiar', 'Copy', 'Copiar')}
               </button>
             </div>
           </div>
@@ -406,7 +444,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             className="w-full h-11 rounded-xl text-[14px] font-semibold text-white flex items-center justify-center gap-2 transition active:scale-[0.98]"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Mail className="w-4 h-4" /> Escribir a soporte
+            <Mail className="w-4 h-4" /> {tr('Escribir a soporte', 'Email support', 'Escrever para o suporte')}
           </a>
 
           <a
@@ -414,7 +452,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             className="w-full h-11 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98]"
             style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
           >
-            <Building2 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} /> Consulta para empresas / flotas
+            <Building2 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} /> {tr('Consulta para empresas / flotas', 'Enterprise & fleet inquiry', 'Consulta para empresas / frotas')}
           </a>
         </div>
       </Sheet>

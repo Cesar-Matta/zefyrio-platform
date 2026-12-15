@@ -246,6 +246,7 @@ export default function LocationSearchSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      fullScreen
       title={tr('Buscar lugar', 'Search place', 'Buscar local')}
       subtitle={tr(
         'Escribe una ciudad, municipio o código OACI y elige de la lista',
@@ -323,9 +324,24 @@ export default function LocationSearchSheet({
                 >
                   {/* Flag + Name */}
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[16px] leading-none shrink-0" aria-hidden="true">
-                      {item.kind === 'airport' ? '✈️' : countryFlag(item.countryCode)}
-                    </span>
+                    {item.kind === 'airport' ? (
+                      <Plane className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+                    ) : /^[A-Za-z]{2}$/.test(item.countryCode) ? (
+                      // Real PNG flag so Windows Chrome renders crisp color flags instead of "CO"/"MX" letters
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={`https://flagcdn.com/w40/${item.countryCode.toLowerCase()}.png`}
+                        alt={item.countryCode.toUpperCase()}
+                        width={22}
+                        height={15}
+                        className="w-[22px] h-[15px] object-cover rounded-[2px] shrink-0 shadow-xs border border-black/10"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="text-[15px] leading-none shrink-0" aria-hidden="true">
+                        {countryFlag(item.countryCode)}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[13px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>

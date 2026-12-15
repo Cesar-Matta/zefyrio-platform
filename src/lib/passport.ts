@@ -1,8 +1,10 @@
 // Pilot Passport ("Pasaporte de Piloto") — progressive ranks (gamified RPG/Apple Fitness tiers),
 // XP calculation, places flown, and 18 unlockable milestones across 4 categories.
+// Fully localized in ES / EN / PT.
 
 import type { FlightSessionRow } from '@/lib/api/sessions';
 import { formatHours } from '@/lib/flightTotals';
+import type { Locale } from '@/lib/i18n/useTranslation';
 
 export type BadgeCategory = 'vuelos' | 'horas' | 'exploracion' | 'maestria';
 
@@ -24,24 +26,71 @@ export interface PilotRank {
   badgeText: string;
 }
 
-export const PILOT_RANKS: PilotRank[] = [
-  { level: 1,  title: 'Cadete RPAS',         minXp: 0,     accent: '#64D2FF', badgeText: 'NV. 1' },
-  { level: 2,  title: 'Piloto Rookie',       minXp: 100,   accent: '#30D158', badgeText: 'NV. 2' },
-  { level: 3,  title: 'Piloto Activo',       minXp: 300,   accent: '#0A84FF', badgeText: 'NV. 3' },
-  { level: 4,  title: 'Operador Avanzado',   minXp: 700,   accent: '#5E5CE6', badgeText: 'NV. 4' },
-  { level: 5,  title: 'Especialista Aéreo',  minXp: 1500,  accent: '#BF5AF2', badgeText: 'NV. 5' },
-  { level: 6,  title: 'Capitán RPAS',        minXp: 3000,  accent: '#FF9F0A', badgeText: 'NV. 6' },
-  { level: 7,  title: 'Veterano Nivel I',    minXp: 6000,  accent: '#FF6B00', badgeText: 'VET I' },
-  { level: 8,  title: 'Veterano Nivel II',   minXp: 12000, accent: '#FF375F', badgeText: 'VET II' },
-  { level: 9,  title: 'Veterano Nivel III',  minXp: 25000, accent: '#FFD60A', badgeText: 'VET III' },
-  { level: 10, title: 'Leyenda del Cielo',   minXp: 50000, accent: '#32ADE6', badgeText: 'MAX' },
+interface RankDef {
+  level: number;
+  title: Record<Locale, string>;
+  minXp: number;
+  accent: string;
+  badgeText: Record<Locale, string>;
+}
+
+const RANK_DEFS: RankDef[] = [
+  { level: 1,  title: { es: 'Cadete RPAS',        en: 'RPAS Cadet',         pt: 'Cadete RPAS' },         minXp: 0,     accent: '#64D2FF', badgeText: { es: 'NV. 1',   en: 'LV. 1',   pt: 'NV. 1' } },
+  { level: 2,  title: { es: 'Piloto Rookie',      en: 'Rookie Pilot',       pt: 'Piloto Novato' },       minXp: 100,   accent: '#30D158', badgeText: { es: 'NV. 2',   en: 'LV. 2',   pt: 'NV. 2' } },
+  { level: 3,  title: { es: 'Piloto Activo',      en: 'Active Pilot',       pt: 'Piloto Ativo' },        minXp: 300,   accent: '#0A84FF', badgeText: { es: 'NV. 3',   en: 'LV. 3',   pt: 'NV. 3' } },
+  { level: 4,  title: { es: 'Operador Avanzado',  en: 'Advanced Operator',  pt: 'Operador Avançado' },   minXp: 700,   accent: '#5E5CE6', badgeText: { es: 'NV. 4',   en: 'LV. 4',   pt: 'NV. 4' } },
+  { level: 5,  title: { es: 'Especialista Aéreo', en: 'Aerial Specialist',  pt: 'Especialista Aéreo' },  minXp: 1500,  accent: '#BF5AF2', badgeText: { es: 'NV. 5',   en: 'LV. 5',   pt: 'NV. 5' } },
+  { level: 6,  title: { es: 'Capitán RPAS',       en: 'RPAS Captain',       pt: 'Capitão RPAS' },        minXp: 3000,  accent: '#FF9F0A', badgeText: { es: 'NV. 6',   en: 'LV. 6',   pt: 'NV. 6' } },
+  { level: 7,  title: { es: 'Veterano Nivel I',   en: 'Veteran Tier I',     pt: 'Veterano Nível I' },    minXp: 6000,  accent: '#FF6B00', badgeText: { es: 'VET I',   en: 'VET I',   pt: 'VET I' } },
+  { level: 8,  title: { es: 'Veterano Nivel II',  en: 'Veteran Tier II',    pt: 'Veterano Nível II' },   minXp: 12000, accent: '#FF375F', badgeText: { es: 'VET II',  en: 'VET II',  pt: 'VET II' } },
+  { level: 9,  title: { es: 'Veterano Nivel III', en: 'Veteran Tier III',   pt: 'Veterano Nível III' },  minXp: 25000, accent: '#FFD60A', badgeText: { es: 'VET III', en: 'VET III', pt: 'VET III' } },
+  { level: 10, title: { es: 'Leyenda del Cielo',  en: 'Sky Legend',         pt: 'Lenda dos Céus' },      minXp: 50000, accent: '#32ADE6', badgeText: { es: 'MAX',     en: 'MAX',     pt: 'MAX' } },
 ];
 
+export function getPilotRanks(locale: Locale = 'es'): PilotRank[] {
+  return RANK_DEFS.map((r) => ({
+    level: r.level,
+    title: r.title[locale],
+    minXp: r.minXp,
+    accent: r.accent,
+    badgeText: r.badgeText[locale],
+  }));
+}
+
+export const PILOT_RANKS: PilotRank[] = getPilotRanks('es');
+
+const CATEGORY_LABELS: Record<BadgeCategory, Record<Locale, string>> = {
+  vuelos: {
+    es: 'Constancia y vuelos',
+    en: 'Consistency & flights',
+    pt: 'Constância e voos',
+  },
+  horas: {
+    es: 'Horas acumuladas',
+    en: 'Accumulated hours',
+    pt: 'Horas acumuladas',
+  },
+  exploracion: {
+    es: 'Exploración y territorio',
+    en: 'Exploration & territory',
+    pt: 'Exploração e território',
+  },
+  maestria: {
+    es: 'Maestría y seguridad',
+    en: 'Mastery & safety',
+    pt: 'Maestria e segurança',
+  },
+};
+
+export function getBadgeCategoryLabel(category: BadgeCategory, locale: Locale = 'es'): string {
+  return CATEGORY_LABELS[category][locale];
+}
+
 export const BADGE_CATEGORY_LABEL: Record<BadgeCategory, string> = {
-  vuelos: 'Constancia y vuelos',
-  horas: 'Horas acumuladas',
-  exploracion: 'Exploración y territorio',
-  maestria: 'Maestría y seguridad',
+  vuelos: CATEGORY_LABELS.vuelos.es,
+  horas: CATEGORY_LABELS.horas.es,
+  exploracion: CATEGORY_LABELS.exploracion.es,
+  maestria: CATEGORY_LABELS.maestria.es,
 };
 
 export interface PilotPassportStats {
@@ -75,7 +124,11 @@ function normalizePlace(raw: string | null | undefined): string | null {
 export function computePassport(
   sessions: FlightSessionRow[],
   priorHours = 0,
+  locale: Locale = 'es',
 ): PilotPassportStats {
+  const L = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
+  const ranks = getPilotRanks(locale);
+
   let totalSeconds = 0;
   let batteriesUsed = 0;
   let maxAltitudeFt: number | null = null;
@@ -136,32 +189,34 @@ export function computePassport(
   );
 
   let rankIdx = 0;
-  for (let i = 0; i < PILOT_RANKS.length; i++) {
-    if (xp >= PILOT_RANKS[i].minXp) rankIdx = i;
+  for (let i = 0; i < ranks.length; i++) {
+    if (xp >= ranks[i].minXp) rankIdx = i;
   }
-  const rank = PILOT_RANKS[rankIdx];
-  const nextRank = PILOT_RANKS[rankIdx + 1] ?? null;
+  const rank = ranks[rankIdx];
+  const nextRank = ranks[rankIdx + 1] ?? null;
   const rankProgressPct = nextRank
     ? Math.min(100, Math.max(0, Math.round(((xp - rank.minXp) / (nextRank.minXp - rank.minXp)) * 100)))
     : 100;
   const xpToNext = nextRank ? Math.max(0, nextRank.minXp - xp) : 0;
+
+  const doneLabel = L('Completado', 'Completed', 'Concluído');
 
   const badges: PassportBadge[] = [
     // Constancia y vuelos
     {
       id: 'first-flight',
       category: 'vuelos',
-      title: 'Primer Despegue',
-      description: 'Registra tu primer vuelo en Zefyrio',
+      title: L('Primer Despegue', 'First Takeoff', 'Primeira Decolagem'),
+      description: L('Registra tu primer vuelo en Zefyrio', 'Log your first flight in Zefyrio', 'Registre seu primeiro voo no Zefyrio'),
       unlocked: totalFlights >= 1,
-      progressLabel: totalFlights >= 1 ? 'Completado' : '0 / 1',
+      progressLabel: totalFlights >= 1 ? doneLabel : '0 / 1',
       accent: '#0A84FF',
     },
     {
       id: 'flights-10',
       category: 'vuelos',
-      title: 'Piloto Constante',
-      description: 'Completa 10 vuelos registrados',
+      title: L('Piloto Constante', 'Steady Pilot', 'Piloto Constante'),
+      description: L('Completa 10 vuelos registrados', 'Complete 10 logged flights', 'Complete 10 voos registrados'),
       unlocked: totalFlights >= 10,
       progressLabel: `${Math.min(totalFlights, 10)} / 10`,
       accent: '#30D158',
@@ -169,8 +224,8 @@ export function computePassport(
     {
       id: 'flights-50',
       category: 'vuelos',
-      title: 'Operador Diario',
-      description: 'Alcanza 50 vuelos en tu bitácora',
+      title: L('Operador Diario', 'Daily Operator', 'Operador Diário'),
+      description: L('Alcanza 50 vuelos en tu bitácora', 'Reach 50 flights in your logbook', 'Alcance 50 voos no seu diário'),
       unlocked: totalFlights >= 50,
       progressLabel: `${Math.min(totalFlights, 50)} / 50`,
       accent: '#FF9F0A',
@@ -178,8 +233,8 @@ export function computePassport(
     {
       id: 'flights-100',
       category: 'vuelos',
-      title: 'Centurión del Aire',
-      description: 'Alcanza 100 vuelos completados',
+      title: L('Centurión del Aire', 'Air Centurion', 'Centurião do Ar'),
+      description: L('Alcanza 100 vuelos completados', 'Reach 100 completed flights', 'Alcance 100 voos concluídos'),
       unlocked: totalFlights >= 100,
       progressLabel: `${Math.min(totalFlights, 100)} / 100`,
       accent: '#FF375F',
@@ -187,8 +242,8 @@ export function computePassport(
     {
       id: 'flights-250',
       category: 'vuelos',
-      title: 'As de Operaciones',
-      description: 'Supera los 250 vuelos registrados',
+      title: L('As de Operaciones', 'Operations Ace', 'Ás de Operações'),
+      description: L('Supera los 250 vuelos registrados', 'Surpass 250 logged flights', 'Supere 250 voos registrados'),
       unlocked: totalFlights >= 250,
       progressLabel: `${Math.min(totalFlights, 250)} / 250`,
       accent: '#FFD60A',
@@ -198,8 +253,8 @@ export function computePassport(
     {
       id: 'hours-10',
       category: 'horas',
-      title: '10 Horas de Vuelo',
-      description: 'Acumula 10 horas totales de operación',
+      title: L('10 Horas de Vuelo', '10 Flight Hours', '10 Horas de Voo'),
+      description: L('Acumula 10 horas totales de operación', 'Accumulate 10 total flight hours', 'Acumule 10 horas totais de operação'),
       unlocked: totalHours >= 10,
       progressLabel: `${Math.min(totalHours, 10).toFixed(1)} / 10 h`,
       accent: '#64D2FF',
@@ -207,8 +262,8 @@ export function computePassport(
     {
       id: 'hours-50',
       category: 'horas',
-      title: '50 Horas · Experto',
-      description: 'Acumula 50 horas de vuelo',
+      title: L('50 Horas · Experto', '50 Hours · Expert', '50 Horas · Especialista'),
+      description: L('Acumula 50 horas de vuelo', 'Accumulate 50 flight hours', 'Acumule 50 horas de voo'),
       unlocked: totalHours >= 50,
       progressLabel: `${Math.min(totalHours, 50).toFixed(1)} / 50 h`,
       accent: '#5E5CE6',
@@ -216,8 +271,8 @@ export function computePassport(
     {
       id: 'hours-100',
       category: 'horas',
-      title: '100 Horas · Veterano I',
-      description: 'Alcanza el club de las 100 horas',
+      title: L('100 Horas · Veterano I', '100 Hours · Veteran I', '100 Horas · Veterano I'),
+      description: L('Alcanza el club de las 100 horas', 'Join the 100-hour club', 'Entre para o clube das 100 horas'),
       unlocked: totalHours >= 100,
       progressLabel: `${Math.min(totalHours, 100).toFixed(0)} / 100 h`,
       accent: '#BF5AF2',
@@ -225,8 +280,8 @@ export function computePassport(
     {
       id: 'hours-250',
       category: 'horas',
-      title: '250 Horas · Veterano II',
-      description: '250 horas acumuladas en el aire',
+      title: L('250 Horas · Veterano II', '250 Hours · Veteran II', '250 Horas · Veterano II'),
+      description: L('250 horas acumuladas en el aire', '250 accumulated hours in the air', '250 horas acumuladas no ar'),
       unlocked: totalHours >= 250,
       progressLabel: `${Math.min(totalHours, 250).toFixed(0)} / 250 h`,
       accent: '#FF6B00',
@@ -234,8 +289,8 @@ export function computePassport(
     {
       id: 'hours-500',
       category: 'horas',
-      title: '500 Horas · Veterano III',
-      description: 'Maestría profesional de 500 horas',
+      title: L('500 Horas · Veterano III', '500 Hours · Veteran III', '500 Horas · Veterano III'),
+      description: L('Maestría profesional de 500 horas', '500-hour professional mastery', 'Maestria profissional de 500 horas'),
       unlocked: totalHours >= 500,
       progressLabel: `${Math.min(totalHours, 500).toFixed(0)} / 500 h`,
       accent: '#FFD60A',
@@ -245,8 +300,8 @@ export function computePassport(
     {
       id: 'explorer-3',
       category: 'exploracion',
-      title: 'Explorador',
-      description: 'Vuela en 3 lugares distintos',
+      title: L('Explorador', 'Explorer', 'Explorador'),
+      description: L('Vuela en 3 lugares distintos', 'Fly in 3 different locations', 'Voe em 3 locais diferentes'),
       unlocked: places.length >= 3,
       progressLabel: `${Math.min(places.length, 3)} / 3`,
       accent: '#30D158',
@@ -254,8 +309,8 @@ export function computePassport(
     {
       id: 'traveler-10',
       category: 'exploracion',
-      title: 'Viajero Aéreo',
-      description: 'Vuela en 10 ubicaciones diferentes',
+      title: L('Viajero Aéreo', 'Air Traveler', 'Viajante Aéreo'),
+      description: L('Vuela en 10 ubicaciones diferentes', 'Fly in 10 different locations', 'Voe em 10 localizações diferentes'),
       unlocked: places.length >= 10,
       progressLabel: `${Math.min(places.length, 10)} / 10`,
       accent: '#0A84FF',
@@ -263,8 +318,8 @@ export function computePassport(
     {
       id: 'cartographer-25',
       category: 'exploracion',
-      title: 'Cartógrafo',
-      description: 'Conquista 25 ubicaciones distintas',
+      title: L('Cartógrafo', 'Cartographer', 'Cartógrafo'),
+      description: L('Conquista 25 ubicaciones distintas', 'Conquer 25 distinct locations', 'Conquiste 25 localizações distintas'),
       unlocked: places.length >= 25,
       progressLabel: `${Math.min(places.length, 25)} / 25`,
       accent: '#5E5CE6',
@@ -274,17 +329,17 @@ export function computePassport(
     {
       id: 'night-owl',
       category: 'maestria',
-      title: 'Vuelo Nocturno',
-      description: 'Completa una operación antes de 06:00 o tras 19:00',
+      title: L('Vuelo Nocturno', 'Night Flight', 'Voo Noturno'),
+      description: L('Completa una operación antes de 06:00 o tras 19:00', 'Complete an operation before 06:00 or after 19:00', 'Conclua uma operação antes das 06:00 ou após 19:00'),
       unlocked: nightFlights >= 1,
-      progressLabel: nightFlights >= 1 ? `${nightFlights} noct.` : '0 / 1',
+      progressLabel: nightFlights >= 1 ? `${nightFlights} ${L('noct.', 'night', 'not.')}` : '0 / 1',
       accent: '#BF5AF2',
     },
     {
       id: 'safety-5',
       category: 'maestria',
-      title: 'Disciplina Pre-Vuelo',
-      description: '5 vuelos con checklist de seguridad completo',
+      title: L('Disciplina Pre-Vuelo', 'Pre-Flight Discipline', 'Disciplina Pré-Voo'),
+      description: L('5 vuelos con checklist de seguridad completo', '5 flights with complete safety checklist', '5 voos com checklist de segurança completo'),
       unlocked: checkedFlights >= 5,
       progressLabel: `${Math.min(checkedFlights, 5)} / 5`,
       accent: '#34C759',
@@ -292,8 +347,8 @@ export function computePassport(
     {
       id: 'safety-25',
       category: 'maestria',
-      title: 'Seguridad Impecable',
-      description: '25 vuelos con checklist y espacio aéreo verificado',
+      title: L('Seguridad Impecable', 'Flawless Safety', 'Segurança Impecável'),
+      description: L('25 vuelos con checklist y espacio aéreo verificado', '25 flights with verified checklist & airspace', '25 voos com checklist e espaço aéreo verificados'),
       unlocked: checkedFlights >= 25,
       progressLabel: `${Math.min(checkedFlights, 25)} / 25`,
       accent: '#30D158',
@@ -301,8 +356,8 @@ export function computePassport(
     {
       id: 'multi-fleet',
       category: 'maestria',
-      title: 'Multiflotilla',
-      description: 'Opera al menos 2 drones distintos',
+      title: L('Multiflotilla', 'Multi-Fleet', 'Multifrota'),
+      description: L('Opera al menos 2 drones distintos', 'Operate at least 2 different drones', 'Opere pelo menos 2 drones diferentes'),
       unlocked: dronesUsed >= 2,
       progressLabel: `${Math.min(dronesUsed, 2)} / 2`,
       accent: '#64D2FF',
@@ -310,8 +365,8 @@ export function computePassport(
     {
       id: 'battery-marathon',
       category: 'maestria',
-      title: 'Maratón de Baterías',
-      description: 'Acumula 50 baterías voladas en misiones',
+      title: L('Maratón de Baterías', 'Battery Marathon', 'Maratona de Baterias'),
+      description: L('Acumula 50 baterías voladas en misiones', 'Accumulate 50 batteries flown in missions', 'Acumule 50 baterias voadas em missões'),
       unlocked: batteriesUsed >= 50,
       progressLabel: `${Math.min(batteriesUsed, 50)} / 50`,
       accent: '#FF9F0A',
@@ -340,14 +395,23 @@ export function computePassport(
   };
 }
 
-export function buildPassportShareText(pilotName: string, stats: PilotPassportStats): string {
+export function buildPassportShareText(
+  pilotName: string,
+  stats: PilotPassportStats,
+  locale: Locale = 'es',
+): string {
+  const L = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
+  const intlLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
+  const placeWord = stats.places.length === 1
+    ? L('lugar volado', 'place flown', 'local voado')
+    : L('lugares volados', 'places flown', 'locais voados');
   const lines = [
-    `🛸 Pasaporte de Piloto RPAS · ${pilotName}`,
-    `🎖️ Rango: ${stats.rank.title} (Nivel ${stats.rank.level} · ${stats.xp.toLocaleString('es')} XP)`,
-    `⏱️ ${formatHours(stats.totalSeconds)} acumuladas · ${stats.totalFlights} vuelos`,
-    `📍 ${stats.places.length} ${stats.places.length === 1 ? 'lugar volado' : 'lugares volados'}`,
-    `🏅 ${stats.unlockedCount}/${stats.badges.length} hitos desbloqueados`,
-    `Registrado en Zefyrio`,
+    `🛸 ${L('Pasaporte de Piloto RPAS', 'RPAS Pilot Passport', 'Passaporte de Piloto RPAS')} · ${pilotName}`,
+    `🎖️ ${L('Rango', 'Rank', 'Patente')}: ${stats.rank.title} (${L('Nivel', 'Level', 'Nível')} ${stats.rank.level} · ${stats.xp.toLocaleString(intlLocale)} XP)`,
+    `⏱️ ${formatHours(stats.totalSeconds)} ${L('acumuladas', 'logged', 'acumuladas')} · ${stats.totalFlights} ${L('vuelos', 'flights', 'voos')}`,
+    `📍 ${stats.places.length} ${placeWord}`,
+    `🏅 ${stats.unlockedCount}/${stats.badges.length} ${L('hitos desbloqueados', 'milestones unlocked', 'marcos desbloqueados')}`,
+    L('Registrado en Zefyrio', 'Logged with Zefyrio', 'Registrado no Zefyrio'),
   ];
   return lines.join('\n');
 }

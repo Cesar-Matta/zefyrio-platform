@@ -9,24 +9,34 @@ import {
 import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
 import { saveProfile } from '@/lib/api/pilot';
 import {
-  SERVICE_TYPES, STATUS_META, computeQuoteTotals, computeMonthlyIncome,
-  formatMoney, buildQuoteWhatsappText, printQuotePdf,
+  SERVICE_TYPES, STATUS_META, CURRENCY_META, computeQuoteTotals, computeMonthlyIncome,
+  formatMoney, buildQuoteWhatsappText, printQuotePdf, localizeServiceType,
+  defaultCurrencyForPilot, defaultRatesForCurrency,
   type MissionQuote, type QuoteCurrency, type QuoteStatus,
 } from '@/lib/quotes';
 import { Group, TextRow, SelectRow, TextArea, Button } from '@/components/ui/Form';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
-const CURRENCIES: Array<{ value: QuoteCurrency; label: string }> = [
-  { value: 'COP', label: 'COP · Peso colombiano' },
-  { value: 'USD', label: 'USD · Dólar' },
-  { value: 'MXN', label: 'MXN · Peso mexicano' },
-  { value: 'HNL', label: 'HNL · Lempira' },
-  { value: 'EUR', label: 'EUR · Euro' },
-];
+const CURRENCY_ORDER: QuoteCurrency[] = ['USD', 'COP', 'MXN', 'BRL', 'HNL', 'EUR', 'ARS', 'CLP', 'PEN'];
 
 export default function QuoteCalculator() {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { profile, documents, profileState } = usePilotData();
+  const defaultCurrency = defaultCurrencyForPilot(profile?.country, locale);
+  const initialRates = defaultRatesForCurrency(defaultCurrency);
+  const defaultNotesText = tr(
+    'Incluye entrega digital en 48 h y verificación de espacio aéreo.',
+    'Includes digital delivery within 48h and airspace verification.',
+    'Inclui entrega digital em 48h e verificação de espaço aéreo.'
+  );
+  const currencyOptions = useMemo(
+    () => CURRENCY_ORDER.map((c) => ({ value: c, label: CURRENCY_META[c].label[locale] })),
+    [locale],
+  );
+  const serviceOptions = useMemo(
+    () => SERVICE_TYPES.map((s) => ({ value: s, label: localizeServiceType(s, locale) })),
+    [locale],
+  );
   const statusStepsLoc: Array<{ id: QuoteStatus; step: string }> = [
     { id: 'draft', step: tr('1. Borrador', '1. Draft', '1. Rascunho') },
     { id: 'sent', step: tr('2. Enviada', '2. Sent', '2. Enviado') },
@@ -47,16 +57,16 @@ export default function QuoteCalculator() {
   const [client, setClient] = useState('');
   const [project, setProject] = useState('');
   const [serviceType, setServiceType] = useState<string>(SERVICE_TYPES[0]);
-  const [currency, setCurrency] = useState<QuoteCurrency>('COP');
+  const [currency, setCurrency] = useState<QuoteCurrency>(defaultCurrency);
   const [hours, setHours] = useState('2');
-  const [hourlyRate, setHourlyRate] = useState('250000');
+  const [hourlyRate, setHourlyRate] = useState(initialRates.hourlyRate);
   const [batteries, setBatteries] = useState('3');
   const [batteryRate, setBatteryRate] = useState('0');
-  const [travelCost, setTravelCost] = useState('50000');
-  const [editingCost, setEditingCost] = useState('150000');
+  const [travelCost, setTravelCost] = useState(initialRates.travelCost);
+  const [editingCost, setEditingCost] = useState(initialRates.editingCost);
   const [discountPct, setDiscountPct] = useState('0');
   const [taxPct, setTaxPct] = useState('0');
-  const [notes, setNotes] = useState('Incluye entrega digital en 48 h y verificación de espacio aéreo.');
+  const [notes, setNotes] = useState(defaultNotesText);
 
   const flash = (msg: string) => {
     setFeedback(msg);
@@ -102,19 +112,22 @@ export default function QuoteCalculator() {
   };
 
   const openNewForm = () => {
+    const cur = defaultCurrencyForPilot(profile?.country, locale);
+    const r = defaultRatesForCurrency(cur);
     setEditingId(null);
     setClient('');
     setProject('');
     setServiceType(SERVICE_TYPES[0]);
+    setCurrency(cur);
     setHours('2');
-    setHourlyRate('250000');
+    setHourlyRate(r.hourlyRate);
     setBatteries('3');
     setBatteryRate('0');
-    setTravelCost('50000');
-    setEditingCost('150000');
+    setTravelCost(r.travelCost);
+    setEditingCost(r.editingCost);
     setDiscountPct('0');
     setTaxPct('0');
-    setNotes('Incluye entrega digital en 48 h y verificación de espacio aéreo.');
+    setNotes(defaultNotesText);
     setCreating(true);
   };
 
@@ -146,8 +159,8 @@ export default function QuoteCalculator() {
     const existing = editingId ? quotes.find((q) => q.id === editingId) : null;
     const item: MissionQuote = {
       id: existing?.id ?? crypto.randomUUID(),
-      client: client.trim() || 'Cliente sin nombre',
-      project: project.trim() || serviceType,
+      client: client.trim() || tr('Cliente sin nombre', 'Unnamed client', 'Cliente sem nome'),
+      project: project.trim() || localizeServiceType(serviceType, locale),
       serviceType,
       currency,
       hours: num(hours),
@@ -172,7 +185,9 @@ export default function QuoteCalculator() {
     persist(nextList);
     setEditingId(null);
     setCreating(false);
-    flash(existing ? 'Cambios guardados en la cotización ✓' : 'Cotización guardada como Borrador ✓');
+    flash(existing
+      ? tr('Cambios guardados en la cotización ✓', 'Quote changes saved ✓', 'Alterações salvas no orçamento ✓')
+      : tr('Cotización guardada como Borrador ✓', 'Quote saved as Draft ✓', 'Orçamento salvo como Rascunho ✓'));
   };
 
   const updateStatus = (id: string, status: QuoteStatus) => {
@@ -183,8 +198,8 @@ export default function QuoteCalculator() {
     persist(next);
     flash(
       status === 'paid'
-        ? 'Marcada como Pagada · sumada a tus ingresos del mes ✓'
-        : `Estado actualizado a ${STATUS_META[status].label} ✓`
+        ? tr('Marcada como Pagada · sumada a tus ingresos del mes ✓', 'Marked as Paid · added to monthly income ✓', 'Marcado como Pago · somado à receita do mês ✓')
+        : `${tr('Estado actualizado a', 'Status updated to', 'Status atualizado para')} ${STATUS_META[status].labels[locale]} ✓`
     );
   };
 
@@ -196,15 +211,15 @@ export default function QuoteCalculator() {
 
   const copyQuote = async (q: MissionQuote) => {
     try {
-      await navigator.clipboard.writeText(buildQuoteWhatsappText(q, pilotInfo.name));
+      await navigator.clipboard.writeText(buildQuoteWhatsappText(q, pilotInfo.name, locale));
       setCopiedId(q.id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {}
   };
 
   const handleExportPdf = (q: MissionQuote) => {
-    flash('Abriendo vista de impresión · elige «Guardar como PDF»');
-    printQuotePdf(q, pilotInfo);
+    flash(tr('Abriendo vista de impresión · elige «Guardar como PDF»', 'Opening print dialog · choose «Save as PDF»', 'Abrindo impressão · escolha «Salvar como PDF»'));
+    printQuotePdf(q, pilotInfo, locale);
   };
 
   const paidEntries = Object.entries(income.monthPaidByCurrency) as Array<[QuoteCurrency, number]>;
@@ -275,20 +290,29 @@ export default function QuoteCalculator() {
       {/* 30-second Quote Builder */}
       {creating && (
         <div className="flex flex-col gap-3">
-          <Group title={editingId ? 'Editar cotización' : '1. Datos del cliente y servicio'}>
-            <TextRow label="Cliente" value={client} onChange={setClient} placeholder="Ej. Constructora Andes" />
-            <TextRow label="Proyecto" value={project} onChange={setProject} placeholder="Ej. Seguimiento de obra" />
+          <Group title={editingId ? tr('Editar cotización', 'Edit quote', 'Editar orçamento') : tr('1. Datos del cliente y servicio', '1. Client & service details', '1. Dados do cliente e serviço')}>
+            <TextRow label={tr('Cliente', 'Client', 'Cliente')} value={client} onChange={setClient} placeholder={tr('Ej. Constructora Andes', 'e.g. Skyline Builders', 'Ex: Construtora Sul')} />
+            <TextRow label={tr('Proyecto', 'Project', 'Projeto')} value={project} onChange={setProject} placeholder={tr('Ej. Seguimiento de obra', 'e.g. Construction progress', 'Ex: Acompanhamento de obra')} />
             <SelectRow
-              label="Servicio"
+              label={tr('Servicio', 'Service', 'Serviço')}
               value={serviceType}
               onChange={(v) => setServiceType(v || SERVICE_TYPES[0])}
-              options={SERVICE_TYPES.map((s) => ({ value: s, label: s }))}
+              options={serviceOptions}
             />
             <SelectRow
-              label="Moneda"
+              label={tr('Moneda', 'Currency', 'Moeda')}
               value={currency}
-              onChange={(v) => setCurrency((v || 'COP') as QuoteCurrency)}
-              options={CURRENCIES}
+              onChange={(v) => {
+                const nextCur = (v || defaultCurrency) as QuoteCurrency;
+                setCurrency(nextCur);
+                if (!editingId) {
+                  const r = defaultRatesForCurrency(nextCur);
+                  setHourlyRate(r.hourlyRate);
+                  setTravelCost(r.travelCost);
+                  setEditingCost(r.editingCost);
+                }
+              }}
+              options={currencyOptions}
             />
           </Group>
 
@@ -338,7 +362,7 @@ export default function QuoteCalculator() {
       {!creating && quotes.length > 0 && (
         <div className="flex flex-col gap-2.5">
           <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-            Mis cotizaciones ({quotes.length})
+            {tr('Mis cotizaciones', 'My quotes', 'Meus orçamentos')} ({quotes.length})
           </p>
           {quotes.map((q) => {
             const st = STATUS_META[q.status];
@@ -361,7 +385,7 @@ export default function QuoteCalculator() {
                       className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mt-0.5"
                       style={{ background: st.bg, color: st.color }}
                     >
-                      {st.label}
+                      {st.labels[locale]}
                     </span>
                   </div>
                 </div>
@@ -420,7 +444,7 @@ export default function QuoteCalculator() {
                     onClick={() => openEditForm(q)}
                     className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                     style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
-                    aria-label={`Editar cotización de ${q.client}`}
+                    aria-label={tr(`Editar cotización de ${q.client}`, `Edit quote for ${q.client}`, `Editar orçamento de ${q.client}`)}
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>

@@ -24,15 +24,16 @@ function expiryLevel(date: string | null | undefined, warnDays: number): 'ok' | 
   return 'ok';
 }
 
-function fmtDate(iso: string | null | undefined): string {
+function fmtDate(iso: string | null | undefined, locale: string): string {
   if (!iso) return '—';
   const t = Date.parse(iso + 'T12:00:00');
   if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+  const intlLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
+  return new Date(t).toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { profile, documents, drones, state } = usePilotData();
   const warnDays = profile?.settings?.warnDays ?? 30;
   const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
@@ -101,6 +102,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
       medicalDoc,
       insuranceDoc,
       selectedDrone,
+      locale,
     });
   };
 
@@ -167,7 +169,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo-dark.png" alt="Zefyrio" className="h-5 w-auto object-contain" />
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-200">
-                Carnet de Piloto RPAS
+                {tr('Carnet de Piloto RPAS', 'RPAS Pilot ID Pass', 'Carteirinha de Piloto RPAS')}
               </span>
             </div>
             <span
@@ -194,13 +196,13 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
 
             <div className="min-w-0 flex-1">
               <h3 className="text-[20px] font-bold leading-tight truncate">
-                {profile?.full_name || 'Piloto sin nombre'}
+                {profile?.full_name || tr('Piloto sin nombre', 'Unnamed pilot', 'Piloto sem nome')}
               </h3>
               <p className="text-[12px] text-slate-300 truncate mt-0.5">
-                {[profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || 'Sin documento registrado'}
+                {[profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || tr('Sin documento registrado', 'No ID registered', 'Sem documento registrado')}
               </p>
               <p className="text-[11px] text-sky-200/90 truncate mt-0.5">
-                {[profile?.city, profile?.country].filter(Boolean).join(', ') || 'Ubicación no registrada'}
+                {[profile?.city, profile?.country].filter(Boolean).join(', ') || tr('Ubicación no registrada', 'Location not set', 'Localização não informada')}
               </p>
               <p className="text-[11px] font-data text-slate-300 mt-1">{hoursLabel}</p>
             </div>
@@ -216,7 +218,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
             </div>
             <div>
               <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">{tr('Vence / Operador', 'Expires / Operator', 'Validade / Operador')}</p>
-              <p className="font-bold font-data text-[13px] truncate mt-0.5">{fmtDate(licenseDoc?.expires_on)}</p>
+              <p className="font-bold font-data text-[13px] truncate mt-0.5">{fmtDate(licenseDoc?.expires_on, locale)}</p>
               <p className="text-slate-300 text-[10px] truncate">{profile?.operator_name || tr('Independiente', 'Independent', 'Autônomo')}</p>
             </div>
           </div>
@@ -226,7 +228,7 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
       {/* REVERSO (Dorso) — Always visible right below Anverso */}
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-          Reverso (Dorso)
+          {tr('Reverso (Dorso)', 'Back', 'Verso')}
         </span>
         <section
           className="rounded-[26px] p-5 relative overflow-hidden shadow-xl flex flex-col gap-3"
@@ -238,17 +240,17 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <span className="text-[11px] font-extrabold uppercase tracking-[0.12em]" style={{ color: 'var(--z-cyan)' }}>
-              Datos operativos y credenciales
+              {tr('Datos operativos y credenciales', 'Operational data & credentials', 'Dados operacionais e credenciais')}
             </span>
             <span className="text-[11px] font-bold" style={{ color: 'var(--z-muted)' }}>Zefyrio RPAS</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 text-[12px]">
             <div className="col-span-2 rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Aeronave principal</p>
-              <p className="text-[14px] font-bold mt-0.5">{selectedDrone ? droneLabel(selectedDrone) : 'Sin dron registrado'}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Aeronave principal', 'Primary aircraft', 'Aeronave principal')}</p>
+              <p className="text-[14px] font-bold mt-0.5">{selectedDrone ? droneLabel(selectedDrone) : tr('Sin dron registrado', 'No drone registered', 'Sem drone registrado')}</p>
               <p className="text-[11px] font-data mt-0.5" style={{ color: 'var(--z-muted)' }}>
-                Matrícula: {selectedDrone?.registration || '—'} · Serie: {selectedDrone?.serial_number || '—'}
+                {tr('Matrícula:', 'Reg.:', 'Matrícula:')} {selectedDrone?.registration || '—'} · {tr('Serie:', 'Serial:', 'Série:')} {selectedDrone?.serial_number || '—'}
                 {selectedDrone?.mtow_g != null ? ` · ${selectedDrone.mtow_g} g` : ''}
               </p>
             </div>
@@ -256,13 +258,13 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Certificado médico', 'Medical certificate', 'Certificado médico')}</p>
               <p className="text-[13px] font-bold font-data mt-0.5 truncate">{medicalDoc?.number || tr('No registrado', 'Not registered', 'Não registrado')}</p>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(medicalDoc?.expires_on)}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(medicalDoc?.expires_on, locale)}</p>
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Seguro RC', 'Liability insurance', 'Seguro RETA')}</p>
               <p className="text-[13px] font-bold font-data mt-0.5 truncate">{insuranceDoc?.number || tr('No registrado', 'Not registered', 'Não registrado')}</p>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(insuranceDoc?.expires_on)}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(insuranceDoc?.expires_on, locale)}</p>
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
@@ -271,13 +273,17 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Reg. Operador</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Reg. Operador', 'Operator Reg.', 'Reg. Operador')}</p>
               <p className="text-[13px] font-bold font-data mt-0.5 truncate">{profile?.operator_number || '—'}</p>
             </div>
           </div>
 
           <p className="text-[10px] pt-1 text-center" style={{ color: 'var(--z-muted)' }}>
-            Generado automáticamente desde Mi perfil · Imprime en tamaño credencial CR80 (85.6 × 54 mm)
+            {tr(
+              'Generado automáticamente desde Mi perfil · Imprime en tamaño credencial CR80 (85.6 × 54 mm)',
+              'Auto-generated from My Profile · Prints in CR80 ID card size (85.6 × 54 mm)',
+              'Gerado automaticamente de Meu Perfil · Imprime em tamanho cartão CR80 (85,6 × 54 mm)'
+            )}
           </p>
         </section>
       </div>
