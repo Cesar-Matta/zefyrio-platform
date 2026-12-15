@@ -9,7 +9,7 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Carnet de Piloto RPAS doble cara (Anverso y Reverso) con foto directa e impresión PDF CR80
+### 15 de diciembre de 2026 · Publicado · Carnet de Piloto RPAS doble cara (Anverso y Reverso) con foto directa e impresión PDF CR80
 
 - **Foto tipo carnet en 1 toque (`InspectionWallet.tsx`):** recuadro vertical 3:4 clickeable y botón «Subir / cambiar foto» directo dentro del Carnet (con vista previa instantánea y guardado en Supabase Storage).
 - **Dos caras en pantalla (`Anverso` | `Reverso`):** el Anverso muestra foto, nombre, documento, ciudad/país, horas y licencia RPAS con vencimiento; el Reverso muestra aeronave principal (matrícula, serie, MTOW), certificado médico, póliza de seguro RC, teléfono de emergencia y registro de operador.
