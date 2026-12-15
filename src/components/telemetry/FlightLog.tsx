@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon,
-  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText, CheckSquare, CheckCircle2,
+  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText, CheckSquare, CheckCircle2, Share2,
 } from "lucide-react";
 import DroneIcon from "@/components/ui/DroneIcon";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -24,6 +24,7 @@ import { droneLabel } from '@/lib/api/pilot';
 import { hasRealTime, flightSeconds, formatHours } from '@/lib/flightTotals';
 import { printLog } from '@/lib/logPrint';
 import { printMissionReport } from '@/lib/missionReportPrint';
+import { shareOrDownloadFlightStory } from '@/lib/flightStoryCard';
 import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, countChecked, type ChecklistItem } from '@/lib/mission';
 import { OPERATION_TYPES, CREW_ROLES, labelOf, fromFt } from '@/lib/flightForm';
 
@@ -104,7 +105,7 @@ function allMap(items: ChecklistItem[], value: boolean): Record<string, boolean>
 }
 
 export default function FlightLog({ focusId, onFocusDone }: { focusId?: string | null; onFocusDone?: () => void }) {
-  const { t, tr } = useTranslation();
+  const { t, tr, locale } = useTranslation();
   const { drones, profile, documents } = usePilotData();
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
@@ -529,10 +530,24 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                     <MapPin className="w-3 h-3" />
                     {s.latitude != null && s.longitude != null ? `${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}` : 'Sin posición'}
                   </span>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => void shareOrDownloadFlightStory({
+                        session: s,
+                        droneName: droneName(s) ?? 'RPAS',
+                        pilotName: s.pilot_name || profile?.full_name || 'Piloto RPAS',
+                        unit,
+                        locale,
+                      })}
+                      className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-semibold"
+                      style={{ background: 'rgba(168,85,247,0.14)', color: '#a855f7', border: '1px solid rgba(168,85,247,0.3)' }}
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Story 9:16
+                    </button>
                     <button type="button" onClick={() => openMissionPdf(s)} className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-semibold text-white"
                       style={{ background: 'var(--z-cyan)' }}>
-                      <FileText className="w-3.5 h-3.5" /> Reporte PDF
+                      <FileText className="w-3.5 h-3.5" /> {tr('Reporte PDF', 'PDF Report', 'Relatório PDF')}
                     </button>
                     <button type="button" onClick={() => setForm({ editing: s, timer: null })} className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px]"
                       style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}>

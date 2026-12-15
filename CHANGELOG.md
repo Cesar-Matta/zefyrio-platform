@@ -9,7 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Capas Oficiales Extra de Brasil (DECEA) y Colombia (Aerocivil / RUNAP)
+### 15 de diciembre de 2026 · En copia de prueba · Bloque 3 (Fase A): Tarjeta 9:16 para Instagram/WhatsApp + Matriz de Riesgo Pre-vuelo y Radio de Misión
+
+- **Tarjeta 9:16 compartible ([flightStoryCard.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/flightStoryCard.ts), [FlightLog.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/telemetry/FlightLog.tsx)):** botón `Story 9:16` en cada vuelo de la Bitácora que genera en el dispositivo una tarjeta PNG `1080×1920` con diseño aeroespacial, lista para compartir directo a Instagram Stories / WhatsApp o descargar (lugar, coordenadas, dron, duración, altura máx., baterías, fotos, viento/ráfagas/Kp/temp, espacio aéreo y piloto; costo servidor `\$0`).
+- **Matriz de Riesgo pre-vuelo y Radio de Misión ([mission.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/mission.ts), [FlightForm.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/log/FlightForm.tsx), [missionReportPrint.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/missionReportPrint.ts)):** evalúa entorno (`rural`/`suburbano`/`urbano`), presencia de personas (`despejado`/`pocas`/`multitud`) y complejidad (`VLOS`/`obstáculos`/`nocturno`), calcula automáticamente `BAJO / MEDIO / ALTO`, guarda el radio de operación en metros y lo imprime en el **Reporte de Misión PDF**.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0).
+
+### 15 de diciembre de 2026 · Publicado · Capas Oficiales Extra de Brasil (DECEA) y Colombia (Aerocivil / RUNAP)
 
 - **Brasil — DECEA oficial (`scripts/aip/build-br-extra.mjs`, `public/data/aip/br-ctl.geojson`, `br-navaids.geojson`, `br-obstacles.geojson`):**
   - **147 espacios controlados (`CTR`, `TMA`, `ATZ`)** integrados en el mapa y motor de decisión (`584 KB`).

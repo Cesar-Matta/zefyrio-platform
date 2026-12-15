@@ -19,7 +19,7 @@ import {
   OPERATION_TYPES, CREW_ROLES, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
 } from '@/lib/flightForm';
 import { formatHours } from '@/lib/flightTotals';
-import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, type MissionData } from '@/lib/mission';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, computeRiskLevel, type MissionData } from '@/lib/mission';
 import { importDroneFiles } from '@/lib/droneImport';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
@@ -124,6 +124,13 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [batteryEnd, setBatteryEnd] = useState(editing?.battery_end_pct != null ? String(editing.battery_end_pct) : '');
   const [photosCount, setPhotosCount] = useState(existingMission?.photosCount != null ? String(existingMission.photosCount) : '');
   const [videosCount, setVideosCount] = useState(existingMission?.videosCount != null ? String(existingMission.videosCount) : '');
+
+  // Pre-flight Risk Assessment Matrix & Mission Area Radius
+  const [missionRadiusM, setMissionRadiusM] = useState(existingMission?.missionRadiusM != null ? String(existingMission.missionRadiusM) : '150');
+  const [riskEnv, setRiskEnv] = useState<'rural' | 'suburban' | 'urban'>(existingMission?.riskEnvironment ?? 'suburban');
+  const [riskCrowd, setRiskCrowd] = useState<'none' | 'few' | 'crowd'>(existingMission?.riskCrowd ?? 'none');
+  const [riskComplexity, setRiskComplexity] = useState<'vlos' | 'obstacles' | 'night'>(existingMission?.riskComplexity ?? 'vlos');
+  const riskLevel = computeRiskLevel(riskEnv, riskCrowd, riskComplexity);
 
   // Pre-flight & post-flight checklists
   const [preChecks, setPreChecks] = useState<Record<string, boolean>>(() => {
@@ -307,6 +314,11 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       ...(vidCntR.val != null ? { videosCount: vidCntR.val } : {}),
       ...(evidencePhotos.length ? { evidencePhotos } : {}),
       ...(incidentPhotos.length ? { incidentPhotos } : {}),
+      ...(missionRadiusM.trim() && Number.isFinite(Number(missionRadiusM)) && Number(missionRadiusM) > 0 ? { missionRadiusM: Math.round(Number(missionRadiusM)) } : {}),
+      riskEnvironment: riskEnv,
+      riskCrowd,
+      riskComplexity,
+      riskLevel,
       ...(importedFrom ? { importedFrom } : {}),
     };
 
@@ -492,6 +504,52 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       <Group title={tr('Qué se hizo y cómo se voló', 'Mission scope & method', 'O que foi feito e como voou')}>
         <TextArea value={missionSummary} onChange={setMissionSummary} placeholder={tr('Qué se voló / objetivo de la misión (inspección, mapeo, audiovisual…)', 'What was flown / mission goal (inspection, mapping, video…)', 'O que foi voado / objetivo da missão (inspeção, mapeamento, vídeo…)')} />
         <TextRow label={tr('Cómo se voló', 'Flight method', 'Como voou')} value={flightMethod} onChange={setFlightMethod} placeholder={tr('Ej. VLOS manual, grilla automática, 60 m AGL', 'e.g. Manual VLOS, auto grid, 60 m AGL', 'Ex: VLOS manual, grade automática, 60 m AGL')} />
+      </Group>
+
+      {/* Pre-flight Risk Assessment Matrix & Mission Area Radius */}
+      <Group
+        title={`${tr('Matriz de riesgo y área de misión', 'Risk matrix & mission area', 'Matriz de risco e área da missão')} · ${riskLevel === 'ALTO' ? tr('RIESGO ALTO', 'HIGH RISK', 'RISCO ALTO') : riskLevel === 'MEDIO' ? tr('RIESGO MEDIO', 'MEDIUM RISK', 'RISCO MÉDIO') : tr('RIESGO BAJO', 'LOW RISK', 'RISCO BAIXO')}`}
+        footer={tr('Se incluye automáticamente en el Reporte de Misión PDF.', 'Automatically included in your PDF Mission Report.', 'Incluído automaticamente no Relatório de Missão PDF.')}
+      >
+        <SelectRow
+          label={tr('Entorno de operación', 'Operating environment', 'Ambiente de operação')}
+          value={riskEnv}
+          onChange={(v) => setRiskEnv((v || 'suburban') as 'rural' | 'suburban' | 'urban')}
+          options={[
+            { value: 'rural', label: tr('Rural / campo abierto', 'Rural / open area', 'Rural / campo aberto') },
+            { value: 'suburban', label: tr('Suburbano / semi-poblado', 'Suburban / semi-populated', 'Suburbano / semi-povoado') },
+            { value: 'urban', label: tr('Urbano / denso', 'Urban / dense', 'Urbano / denso') },
+          ]}
+        />
+        <SelectRow
+          label={tr('Personas en el área', 'People in area', 'Pessoas na área')}
+          value={riskCrowd}
+          onChange={(v) => setRiskCrowd((v || 'none') as 'none' | 'few' | 'crowd')}
+          options={[
+            { value: 'none', label: tr('Despejado (sin terceros)', 'Clear (no bystanders)', 'Livre (sem terceiros)') },
+            { value: 'few', label: tr('Pocas personas aisladas', 'Few isolated people', 'Poucas pessoas isoladas') },
+            { value: 'crowd', label: tr('Concentración / evento', 'Crowd / event', 'Aglomeração / evento') },
+          ]}
+        />
+        <SelectRow
+          label={tr('Complejidad de vuelo', 'Flight complexity', 'Complexidade do voo')}
+          value={riskComplexity}
+          onChange={(v) => setRiskComplexity((v || 'vlos') as 'vlos' | 'obstacles' | 'night')}
+          options={[
+            { value: 'vlos', label: tr('VLOS estándar diurno', 'Standard daytime VLOS', 'VLOS padrão diurno') },
+            { value: 'obstacles', label: tr('Cerca de obstáculos / cables', 'Near obstacles / wires', 'Perto de obstáculos / fios') },
+            { value: 'night', label: tr('Nocturno / baja visibilidad', 'Night / low visibility', 'Noturno / baixa visibilidade') },
+          ]}
+        />
+        <TextRow
+          label={tr('Radio del área de misión', 'Mission area radius', 'Raio da área da missão')}
+          hint="m"
+          type="number"
+          inputMode="numeric"
+          value={missionRadiusM}
+          onChange={setMissionRadiusM}
+          placeholder="150"
+        />
       </Group>
 
       {/* Full Pre-flight Checklist */}

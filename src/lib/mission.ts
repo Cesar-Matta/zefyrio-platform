@@ -26,8 +26,29 @@ export interface MissionData {
   evidencePhotos?: string[];
   incidentPhotos?: string[];
 
+  // Pre-flight Risk Matrix & Mission Area Radius
+  missionRadiusM?: number;
+  riskEnvironment?: 'rural' | 'suburban' | 'urban';
+  riskCrowd?: 'none' | 'few' | 'crowd';
+  riskComplexity?: 'vlos' | 'obstacles' | 'night';
+  riskLevel?: 'BAJO' | 'MEDIO' | 'ALTO';
+
   // Imported drone log / photo metadata label
   importedFrom?: string;
+}
+
+export function computeRiskLevel(
+  env?: 'rural' | 'suburban' | 'urban',
+  crowd?: 'none' | 'few' | 'crowd',
+  complexity?: 'vlos' | 'obstacles' | 'night',
+): 'BAJO' | 'MEDIO' | 'ALTO' {
+  const e = env === 'urban' ? 3 : env === 'suburban' ? 2 : 1;
+  const c = crowd === 'crowd' ? 3 : crowd === 'few' ? 2 : 1;
+  const x = complexity === 'night' ? 3 : complexity === 'obstacles' ? 2 : 1;
+  const score = e + c + x; // 3..9
+  if (score >= 7 || crowd === 'crowd') return 'ALTO';
+  if (score >= 5) return 'MEDIO';
+  return 'BAJO';
 }
 
 export interface ChecklistItem {

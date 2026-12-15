@@ -199,9 +199,10 @@ function buildMissionReportBody(opts: MissionReportOptions, photoUrls: Record<st
       </div>
     </div>
     <div class="box">
-      <div class="lbl">Espacio aéreo</div>
+      <div class="lbl">Espacio aéreo y matriz de riesgo</div>
       <div class="val" style="font-weight:500;font-size:10px">
         ${c.airspace ? `${esc(c.airspace.short)}${c.airspace.message ? ` — ${esc(c.airspace.message)}` : ''}` : 'No verificado al momento del registro.'}
+        ${m.riskLevel ? `<br/><strong>Evaluación de riesgo: ${esc(m.riskLevel)}</strong>${m.missionRadiusM ? ` · Radio de misión: ${esc(m.missionRadiusM)} m` : ''}` : m.missionRadiusM ? `<br/>Radio de misión: ${esc(m.missionRadiusM)} m` : ''}
       </div>
     </div>
   </div>
