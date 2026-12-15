@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Bookmark, Award, Calculator,
+  Bookmark, Award, Calculator, Shield,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -65,6 +65,7 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
   const [profileView, setProfileView] = useState<ProfileView | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
   const photoPath = profile?.photo_path ?? null;
 
@@ -77,7 +78,15 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
 
   useEffect(() => {
     if (isDevBypass) return;
-    supabase.auth.getUser().then(({ data }) => setUser(data.user as SupabaseUser | null));
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user as SupabaseUser | null);
+      if (data.user) {
+        fetch('/api/admin/me')
+          .then((r) => (r.ok ? r.json() : { isAdmin: false }))
+          .then((d: { isAdmin?: boolean }) => setIsSuperadmin(Boolean(d.isAdmin)))
+          .catch(() => {});
+      }
+    });
   }, [supabase]);
 
   useEffect(() => {
@@ -274,6 +283,13 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
               label="Contacto y soporte"
               onClick={() => { setOpen(false); setSupportOpen(true); }}
             />
+            {isSuperadmin && (
+              <MenuItem
+                icon={Shield}
+                label="Panel Superadmin"
+                onClick={() => { setOpen(false); router.push('/admin'); }}
+              />
+            )}
             <MenuItem icon={LogOut} label="Cerrar sesión" onClick={handleSignOut} danger />
           </div>
         </div>

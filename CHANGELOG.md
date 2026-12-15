@@ -9,6 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase A: Base segura y Directorio)
+
+- **Verificación estricta en servidor (`src/lib/admin/auth.ts`):** valida la sesión real de Supabase contra la variable privada `SUPERADMIN_EMAILS`. Ningún usuario sin permiso puede abrir `/admin` (redirige `307` a `/`) ni consultar `/api/admin/users` (`401`/`403`).
+- **Directorio de usuarios y KPIs (`/admin` y `/api/admin/users`):** muestra total de registrados, confirmados, activos en 7/30 días, cuentas sin completar perfil, total de vuelos y drones, buscador por correo/nombre/país/ciudad, filtros rápidos, botón de copiar correo, botón de soporte (`mailto:`) y exportación a CSV. Si falta `SUPABASE_SERVICE_ROLE_KEY` en Vercel, muestra una guía clara dentro del panel sin fallar.
+- **Acceso discreto:** la opción «Panel Superadmin» en el menú de usuario solo aparece si `/api/admin/me` confirma que la cuenta actual es Superadministrador (invisible para pilotos normales).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0, tras corregir pureza y efecto en `AdminDashboard.tsx`), `next build` (OK), prueba de bloqueo de seguridad contra servidor vivo (`me=200:{"isAdmin":false}`, `users=401`, `admin=307`). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · Publicado · Plan «Hábito Diario» (Fases 4–6) y Plan de Superadministrador
 
 - **Fase 4 · «Mis Spots» Favoritos y Resumen Matutino Automático:** nueva pantalla completa desde el menú de usuario y perfil para guardar lugares habituales de vuelo en 1 toque (con notas de obstáculos/permisos), saltar directo a su clima o mapa, y configurar el aviso matutino automático (hora y spot preferido) con activación directa de notificaciones Push.
