@@ -245,6 +245,40 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     traffic: tr('TRÁFICO Y AEROPUERTOS', 'TRAFFIC & AIRPORTS', 'TRÁFEGO E AEROPORTOS'),
     base: tr('MAPA Y CLIMA', 'MAP & WEATHER', 'MAPA E CLIMA'),
   };
+  const layerLabel: Record<string, string> = {
+    znvd: tr('No vuelo drones', 'Drone no-fly', 'Proibido drones'),
+    adNoFly: tr('Aeropuertos · no vuelo', 'Airports · no-fly', 'Aeroportos · proibido'),
+    aerodromes: tr('Aeródromos', 'Aerodromes', 'Aeródromos'),
+    heliports: tr('Helipuertos', 'Heliports', 'Helipontos'),
+    bioReserves: tr('Reservas biológicas', 'Biological reserves', 'Reservas biológicas'),
+    protectedAreas: tr('Áreas protegidas', 'Protected areas', 'Áreas protegidas'),
+    sensitiveSites: tr('Sitios sensibles', 'Sensitive sites', 'Locais sensíveis'),
+    adOuter: tr('Aeropuertos · anillo exterior', 'Airports · outer ring', 'Aeroportos · anel externo'),
+    dep: tr('Aviación deportiva', 'Sport aviation', 'Aviação desportiva'),
+    range: tr('Alcance de tu dron', 'Your drone range', 'Alcance do seu drone'),
+    prohibited: tr('Área Prohibida', 'Prohibited Area', 'Área Proibida'),
+    restricted: tr('Área Restringida', 'Restricted Area', 'Área Restrita'),
+    danger: tr('Área de Peligro', 'Danger Area', 'Área Perigosa'),
+    special: tr('Uso Especial', 'Special Use', 'Uso Especial'),
+    military: tr('Área Militar', 'Military Area', 'Área Militar'),
+    obstacles: tr('Obstáculos', 'Obstacles', 'Obstáculos'),
+    hanggliding: tr('Parapente y ala delta', 'Paragliding & hang gliding', 'Parapente e asa delta'),
+    navaids: tr('Radioayudas', 'Navaids', 'Auxílios rádio'),
+    parachuting: tr('Paracaidismo', 'Parachuting', 'Paraquedismo'),
+    rc: tr('Aeromodelismo (RC)', 'Model Aircraft (RC)', 'Aeromodelismo (RC)'),
+    classE: tr('Clase E', 'Class E', 'Classe E'),
+    classF: tr('Clase F', 'Class F', 'Classe F'),
+    classG: tr('Clase G', 'Class G', 'Classe G'),
+    classAD: tr('Clase A–D (otros)', 'Class A–D (other)', 'Classe A–D (outros)'),
+    adsb: tr('Tráfico ADS-B en Vivo', 'Live ADS-B Traffic', 'Tráfego ADS-B ao Vivo'),
+    airports: tr('Aeropuertos y METAR', 'Airports & METAR', 'Aeroportos e METAR'),
+    satellite: tr('Satélite Visual', 'Visual Satellite', 'Satélite Visual'),
+    goes: tr('Nubes GOES‑19', 'GOES‑19 Clouds', 'Nuvens GOES‑19'),
+    cloudsIr: tr('Nubes infrarrojas', 'Infrared Clouds', 'Nuvens Infravermelhas'),
+    cloudsVis: tr('Nubes visibles', 'Visible Clouds', 'Nuvens Visíveis'),
+    rain: tr('Radar de lluvia', 'Rain Radar', 'Radar de Chuva'),
+    openaipChart: tr('Carta aeronáutica', 'Aeronautical Chart', 'Carta Aeronáutica'),
+  };
   const [layers, setLayers] = useState<Record<string, boolean>>(LAYER_INITIAL);
   const [showControls, setShowControls] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -581,7 +615,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                 </div>
                 <div className="flex-1 overflow-y-auto overscroll-contain p-2 flex flex-col gap-0.5">
                   {LAYER_DEFS.filter(l => l.group === openGroup).map(l => (
-                    <LayerButton key={l.id} label={l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({ ...p, [l.id]: !p[l.id] }))} color={l.color} />
+                    <LayerButton key={l.id} label={layerLabel[l.id] ?? l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({ ...p, [l.id]: !p[l.id] }))} color={l.color} />
                   ))}
                 </div>
               </>

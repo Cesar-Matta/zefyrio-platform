@@ -9,7 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Mapa Oficial de Brasil (DECEA ICA 100-40/2026 + ANAC + CNUC/MMA)
+### 15 de diciembre de 2026 · En copia de prueba · Auditoría Forense de Traducción (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) — 0 fugas en veredictos y tarjetas
+
+- **Traductor dinámico instantáneo ([localizeDynamic.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/i18n/localizeDynamic.ts)):** traduce al instante (sin recargar APIs) todos los mensajes generados por `telemetry.ts`, `airspaceDecision.ts`, `derive.ts` y `bestHours.ts` (incluyendo frases combinadas de espacio aéreo + clima como *«Condiciones dentro de tus límites…»*).
+- **Correcciones forenses (`FlightHome.tsx`, `StatusFactorsModal.tsx`, `WeatherCards.tsx`, `FlightPerformanceCards.tsx`, `InteractiveMapView.tsx`, `BestHours.tsx`, `page.tsx`):** traducidas las 32 capas del menú del Mapa, tarjeta de estado (`Condiciones de vuelo` / `Revisando el espacio aéreo`), `Hoy`/`Ayer` en el índice Kp, `Mi posición`, `HELIPORT`/`HELIPONTO`, autonomía real de batería y modal de factores.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), barrido forense Playwright móvil `390×844` en EN y PT-BR (**0 fugas detectadas**, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Mapa Oficial de Brasil (DECEA ICA 100-40/2026 + ANAC + CNUC/MMA)
 
 - **8,047 zonas oficiales generadas (`scripts/aip/build-br-zones.mjs`, `public/data/aip/br*.geojson`, `br-airports.json`, `aipBackup.ts`, `airspaces/route.ts`, `InteractiveMapView.tsx`):**
   - **541 zonas oficiales `ENR 5.1` de DECEA** (`br.geojson`, 311 KB — AMDT 23/2026 vigente 26-NOV-2026): prohibidas (`SBP`), restringidas (`SBR`) y peligrosas (`SBD`) con límites verticales y arcos reales.

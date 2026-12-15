@@ -9,6 +9,7 @@ import { fromC, tempUnitLabel } from '@/lib/units';
 import { fromFt } from '@/lib/flightForm';
 import { droneLabel } from '@/lib/api/pilot';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 interface FlightPerformanceCardsProps {
   temperature: number;
@@ -27,7 +28,7 @@ export default function FlightPerformanceCards({
   densityAltitudeFt = null,
   windKmh,
 }: FlightPerformanceCardsProps) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const settings = usePilotSettings();
   const activeDrone = useActiveDrone();
   const tUnit = settings.tempUnit ?? 'c';
@@ -87,11 +88,11 @@ export default function FlightPerformanceCards({
               )}
             </div>
             <p className="text-[11px] font-semibold mt-1" style={{ color: condColor }}>
-              {cond ? cond.label : tr('Sin lectura', 'No reading', 'Sem leitura')}
+              {cond ? localizeText(cond.label, locale) : tr('Sin lectura', 'No reading', 'Sem leitura')}
             </p>
           </div>
           <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
-            {cond ? `${tr('Margen', 'Spread')} ${cond.spreadC.toFixed(1)} °C · ${cond.tip}` : tr('No disponible para este punto.', 'Unavailable for this point.')}
+            {cond ? `${tr('Margen', 'Spread', 'Margem')} ${cond.spreadC.toFixed(1)} °C · ${localizeText(cond.tip, locale)}` : tr('No disponible para este punto.', 'Unavailable for this point.', 'Indisponível para este ponto.')}
           </p>
         </div>
 
@@ -134,12 +135,12 @@ export default function FlightPerformanceCards({
             <BatteryCharging className="w-4 h-4" style={{ color: 'var(--color-system-green)' }} />
             <div>
               <p className="text-[13px] font-bold leading-tight" style={{ color: 'var(--z-text)' }}>
-                Autonomía real estimada por batería
+                {tr('Autonomía real estimada por batería', 'Estimated real battery flight time', 'Autonomia real estimada por bateria')}
               </p>
               <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
                 {activeDrone?.flight_time_min
-                  ? `${droneLabel(activeDrone)} (${nominalMin} min nominal)`
-                  : `Referencia ${nominalMin} min (configura tu dron en Mis drones)`}
+                  ? `${droneLabel(activeDrone)} (${nominalMin} min ${tr('nominal', 'rated', 'nominal')})`
+                  : tr(`Referencia ${nominalMin} min (configura tu dron en Mis drones)`, `Reference ${nominalMin} min (set your drone in My Drones)`, `Referência ${nominalMin} min (configure seu drone em Meus drones)`)}
               </p>
             </div>
           </div>

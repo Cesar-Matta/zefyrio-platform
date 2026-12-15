@@ -4,6 +4,7 @@ import { useStore } from '@/store/useStore';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { judgeHours, bestWindow, type HourStatus } from '@/lib/bestHours';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 const TONE: Record<HourStatus, string> = {
   GO: 'var(--color-system-green)',
@@ -19,7 +20,7 @@ const hourLabel = (iso: string) => {
 
 export default function BestHours({ lat, lon, droneName }: { lat: number; lon: number; droneName: string | null }) {
   const data = useStore(s => s.telemetryData);
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const [sel, setSel] = useState<number | null>(null);
 
   const WORD_LOC: Record<HourStatus, string> = {
@@ -77,7 +78,7 @@ export default function BestHours({ lat, lon, droneName }: { lat: number; lon: n
 
       <p className="text-xs" style={{ color: 'var(--z-text)' }} aria-live="polite">
         {pick
-          ? <><strong style={{ color: TONE[pick.status] }}>{hourLabel(pick.time)} · {WORD_LOC[pick.status]}</strong>{pick.night ? tr(' · de noche', ' · night', ' · noite') : ''} — {pick.reason}</>
+          ? <><strong style={{ color: TONE[pick.status] }}>{hourLabel(pick.time)} · {WORD_LOC[pick.status]}</strong>{pick.night ? tr(' · de noche', ' · night', ' · noite') : ''} — {localizeText(pick.reason, locale)}</>
           : tr('Toca una hora para ver por qué.', 'Tap any hour to see details.', 'Toque em um horário para ver o motivo.')}
       </p>
       <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>

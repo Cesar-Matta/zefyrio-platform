@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, type WindUnit } from '@/lib/units';
 import { usePilotSettings } from '@/components/profile/usePilotData';
 import { DRONE_LIMITS } from '@/lib/limits';
@@ -59,7 +60,7 @@ function ageText(min: number): string {
 }
 
 export default function FlightHome({ data, lat, lon, profileLabel, online }: FlightHomeProps) {
-  const { t, tr } = useTranslation();
+  const { t, tr, locale } = useTranslation();
   const settings = usePilotSettings();
   const windUnit: WindUnit = settings.windUnit ?? 'kt';
   const tempUnit = settings.tempUnit ?? 'c';
@@ -97,31 +98,28 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Airspace ──
   const as = airspace.summary;
   let airValue = '…';
-  let airDetail = tr('Revisando zonas cercanas', 'Checking nearby zones');
+  let airDetail = tr('Revisando zonas cercanas', 'Checking nearby zones', 'Verificando zonas próximas');
   let airTone: Tone = 'neutral';
-  if (lat === null) { airValue = '—'; airDetail = tr('Falta tu ubicación', 'Location needed'); }
-  else if (airspace.error) { airValue = tr('Sin verificar', 'Unverified'); airDetail = tr('No respondió el servicio', 'Service did not respond'); airTone = 'warn'; }
+  if (lat === null) { airValue = '—'; airDetail = tr('Falta tu ubicación', 'Location needed', 'Falta sua localização'); }
+  else if (airspace.error) { airValue = tr('Sin verificar', 'Unverified', 'Não verificado'); airDetail = tr('No respondió el servicio', 'Service did not respond', 'Serviço não respondeu'); airTone = 'warn'; }
   else if (as) {
-    // When OpenAIP is down the server answers from the country's official
-    // AIP; say so, with the edition date, so the pilot knows what "Libre" rests on.
-    // A zone the pilot is inside comes first, even if a worse one is farther away.
     const insideZone = as.zones
       .filter((z) => z.distanceNm === 0 && AIRSPACE_SEVERITY[z.type])
       .sort((a, b) => AIRSPACE_SEVERITY[a.type].priority - AIRSPACE_SEVERITY[b.type].priority)[0];
     if (insideZone) {
       const sev = AIRSPACE_SEVERITY[insideZone.type];
-      // "Dentro" fits the card; the zone and its kind go in the line under it.
-      airValue = tr('Dentro', 'Inside');
-      airDetail = `${insideZone.name} (${sev.label.toLowerCase()})`;
+      airValue = tr('Dentro', 'Inside', 'Dentro');
+      airDetail = `${insideZone.name} (${localizeText(sev.label, locale).toLowerCase()})`;
       airTone = AIRSPACE_TONE[sev.tone] ?? 'warn';
     }
-    else if (!as.verified) { airValue = tr('Sin verificar', 'Unverified'); airDetail = tr('Revisa el mapa oficial de tu país', 'Check your country official map'); airTone = 'warn'; }
-    else if (as.count === 0 || !as.worst) { airValue = tr('Libre', 'Clear'); airDetail = tr('Sin zonas a 15 NM', 'No zones within 15 NM'); airTone = 'good'; }
+    else if (!as.verified) { airValue = tr('Sin verificar', 'Unverified', 'Não verificado'); airDetail = tr('Revisa el mapa oficial de tu país', 'Check your country official map', 'Consulte o mapa oficial do seu país'); airTone = 'warn'; }
+    else if (as.count === 0 || !as.worst) { airValue = tr('Libre', 'Clear', 'Livre'); airDetail = tr('Sin zonas a 15 NM', 'No zones within 15 NM', 'Sem zonas em 15 NM'); airTone = 'good'; }
     else {
-      airValue = as.worst.label;
+      airValue = localizeText(as.worst.label, locale);
       airDetail = tr(
         `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'estás dentro' : as.worst.distanceNm < 0.1 ? 'a menos de 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
         `${as.count} zone${as.count === 1 ? '' : 's'} nearby${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'inside' : as.worst.distanceNm < 0.1 ? '< 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
+        `${as.count} zona${as.count === 1 ? '' : 's'} próxima${as.count === 1 ? '' : 's'}${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'você está dentro' : as.worst.distanceNm < 0.1 ? '< 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
       );
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
@@ -163,7 +161,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         <SummaryCard
           icon={Activity} title={tr('Índice Kp', 'Kp Index', 'Índice Kp')}
           value={kp === null ? '—' : kp.toFixed(1)}
-          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime) : ''].filter(Boolean).join(' · ')}
+          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime).replace(/^Hoy\b/, tr('Hoy', 'Today', 'Hoje')).replace(/^Ayer\b/, tr('Ayer', 'Yesterday', 'Ontem')) : ''].filter(Boolean).join(' · ')}
           tone={kpTone} onClick={() => setSheet('kp')}
         />
         <SummaryCard
@@ -317,6 +315,7 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
   t: ReturnType<typeof useTranslation>['t'];
   onOpen: () => void;
 }) {
+  const { tr, locale } = useTranslation();
   if (data.isSample) {
     return (
       <div role="status" className="z-card rounded-[22px] px-4 py-3.5" style={{ border: '1px solid var(--z-border)' }}>
@@ -326,7 +325,9 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
             {t('status_nodata')}
           </h2>
         </div>
-        <p className="text-[13px] leading-snug mt-1.5 line-clamp-3" style={{ color: 'var(--z-text)' }}>{data.aiMessage}</p>
+        <p className="text-[13px] leading-snug mt-1.5 line-clamp-3" style={{ color: 'var(--z-text)' }}>
+          {localizeText(data.aiMessage, locale)}
+        </p>
       </div>
     );
   }
@@ -337,7 +338,9 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
   }[status];
   const color = TONE_COLOR[cfg.tone];
   // While the airspace is still being checked, the weather alone can't authorize.
-  const heading = verdict.pending && data.status === 'GO' ? 'REVISANDO EL ESPACIO AÉREO' : t(cfg.key);
+  const heading = verdict.pending && data.status === 'GO'
+    ? tr('REVISANDO EL ESPACIO AÉREO', 'CHECKING AIRSPACE', 'VERIFICANDO O ESPAÇO AÉREO')
+    : t(cfg.key);
   return (
     <button
       onClick={onOpen}
@@ -347,15 +350,23 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
       <div className="flex items-center gap-2.5">
         <cfg.Icon className="w-7 h-7 shrink-0" style={{ color }} strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
-          <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>Condiciones de vuelo</p>
+          <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>
+            {tr('Condiciones de vuelo', 'Flight conditions', 'Condições de voo')}
+          </p>
           <h2 className="text-[20px] font-semibold leading-tight" style={{ color }}>{heading}</h2>
         </div>
         <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
       </div>
-      <p className="text-[13px] leading-snug mt-2 line-clamp-3" style={{ color: 'var(--z-text)' }}>{statusMessage(data, verdict)}</p>
+      <p className="text-[13px] leading-snug mt-2 line-clamp-3" style={{ color: 'var(--z-text)' }}>
+        {localizeText(statusMessage(data, verdict), locale)}
+      </p>
       {data.weatherAgeMin != null && (
         <p className="text-[11px] mt-1.5" style={{ color: 'var(--color-system-orange)' }}>
-          Sin conexión con las fuentes: es la última lectura guardada, de hace {ageText(data.weatherAgeMin)}.
+          {tr(
+            `Sin conexión con las fuentes: es la última lectura guardada, de hace ${ageText(data.weatherAgeMin)}.`,
+            `Offline from weather sources: last saved reading from ${ageText(data.weatherAgeMin)} ago.`,
+            `Sem conexão com as fontes: última leitura salva há ${ageText(data.weatherAgeMin)}.`
+          )}
         </p>
       )}
     </button>
@@ -373,13 +384,20 @@ function WindHeroCard({
   tone: Tone;
   windUnit: WindUnit;
 }) {
+  const { tr } = useTranslation();
   const color = TONE_COLOR[tone];
   const uLabel = WIND_UNIT_LABEL[windUnit];
   const windDisp = windKmh !== null ? fromKmh(windKmh, windUnit) : null;
   const gustDisp = gustKmh !== null ? fromKmh(gustKmh, windUnit) : null;
   const limitDisp = fromKmh(limitGustKmh, windUnit);
   const ratio = gustKmh !== null && limitGustKmh > 0 ? Math.min(100, Math.round((gustKmh / limitGustKmh) * 100)) : 0;
-  const verdictLabel = tone === 'good' ? 'Viento estable para volar' : tone === 'warn' ? 'Ráfagas moderadas · precaución' : tone === 'bad' ? 'Supera límite seguro de ráfagas' : 'Sin lectura';
+  const verdictLabel = tone === 'good'
+    ? tr('Viento estable para volar', 'Steady wind for flying', 'Vento estável para voar')
+    : tone === 'warn'
+      ? tr('Ráfagas moderadas · precaución', 'Moderate gusts · caution', 'Rajadas moderadas · atenção')
+      : tone === 'bad'
+        ? tr('Supera límite seguro de ráfagas', 'Exceeds safe gust limit', 'Acima do limite seguro de rajadas')
+        : tr('Sin lectura', 'No reading', 'Sem leitura');
 
   return (
     <section
@@ -393,7 +411,7 @@ function WindHeroCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Viento en superficie
+            {tr('Viento en superficie', 'Surface wind', 'Vento na superfície')}
           </p>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -407,15 +425,15 @@ function WindHeroCard({
             {verdictLabel}
           </span>
           <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>
-            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> Dirección {direction || '—'}
+            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> {tr('Dirección', 'Direction', 'Direção')} {direction || '—'}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Mini label="Ráfagas" value={gustDisp !== null ? `${gustDisp} ${uLabel}` : '—'} color={color} />
-        <Mini label="Límite dron" value={`${limitDisp} ${uLabel}`} />
-        <Mini label="Margen" value={gustDisp !== null ? `${Math.max(0, Math.round((limitDisp - gustDisp) * 10) / 10)} ${uLabel}` : '—'} color={gustDisp !== null && gustDisp <= limitDisp ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
+        <Mini label={tr('Ráfagas', 'Gusts', 'Rajadas')} value={gustDisp !== null ? `${gustDisp} ${uLabel}` : '—'} color={color} />
+        <Mini label={tr('Límite dron', 'Drone limit', 'Limite drone')} value={`${limitDisp} ${uLabel}`} />
+        <Mini label={tr('Margen', 'Margin', 'Margem')} value={gustDisp !== null ? `${Math.max(0, Math.round((limitDisp - gustDisp) * 10) / 10)} ${uLabel}` : '—'} color={gustDisp !== null && gustDisp <= limitDisp ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
       </div>
 
       {gustKmh !== null && (

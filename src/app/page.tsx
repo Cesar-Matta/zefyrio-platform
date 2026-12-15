@@ -293,13 +293,13 @@ export default function Home() {
   const placeTitle = viewingAirport
     ? (viewingAirport.icao === 'MAPA' ? viewingAirport.name : `${viewingAirport.icao} · ${viewingAirport.name}`)
     : hasLocation
-      ? (telemetryData.locationName || 'Mi ubicación')
-      : locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…';
+      ? (telemetryData.locationName || tr('Mi ubicación', 'My location', 'Minha localização'))
+      : locationFailed ? tr('No pudimos saber dónde estás', 'Could not determine your location', 'Não conseguimos encontrar sua localização') : tr('Buscando tu ubicación…', 'Finding your location…', 'Buscando sua localização…');
   const placeCoords = viewingAirport
     ? `${toAeronautical(viewingAirport.lat, true)}  ${toAeronautical(viewingAirport.lon, false)}`
     : hasLocation
       ? `${toAeronautical(effectiveLat as number, true)}  ${toAeronautical(effectiveLon as number, false)}`
-      : locationFailed ? 'Permite la ubicación o busca tu ciudad con la lupa' : '';
+      : locationFailed ? tr('Permite la ubicación o busca tu ciudad con la lupa', 'Allow location or search your city above', 'Permita a localização ou busque sua cidade acima') : '';
 
   const noLocation = (
     <div className="flex-1 w-full rounded-[22px] flex flex-col items-center justify-center gap-2 p-6 text-center z-card"
@@ -392,7 +392,7 @@ export default function Home() {
                 )}
               </div>
               {!viewingAirport && hasLocation && (
-                <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>{tr('Mi posición', 'My location')}</span>
+                <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>{tr('Mi posición', 'My location', 'Minha posição')}</span>
               )}
               {viewingAirport && (
                 <button
