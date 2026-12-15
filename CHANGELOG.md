@@ -9,6 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase B: Soporte, Auditoría y Salud del sistema)
+
+- **Acciones de soporte en 1 toque (`/api/admin/actions`):** guardar notas internas de soporte por usuario, enviar correo de recuperación de contraseña y reenviar correo de confirmación a cuentas pendientes, todo con registro automático en `admin_audit_logs`.
+- **Salud del sistema en vivo (`/api/admin/health`):** tarjeta en `/admin` con estado y latencia en tiempo real de Supabase DB, Open-Meteo, OpenAIP y Notificaciones Push (VAPID).
+- **Migración SQL (`src/lib/supabase/migrations/0008_admin_support.sql`):** crea `admin_user_notes` y `admin_audit_logs` con RLS activado sin políticas públicas (solo accesibles desde el servidor con `service_role`).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), prueba de bloqueo en vivo (`health=401`, `actions=401`, puerto 3019 limpio). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase A: Base segura y Directorio)
 
 - **Verificación estricta en servidor (`src/lib/admin/auth.ts`):** valida la sesión real de Supabase contra la variable privada `SUPERADMIN_EMAILS`. Ningún usuario sin permiso puede abrir `/admin` (redirige `307` a `/`) ni consultar `/api/admin/users` (`401`/`403`).

@@ -6,9 +6,11 @@ import Link from 'next/link';
 import {
   Shield, Users, Activity, UserX, RefreshCw, Search, Download, Mail,
   Copy, Check, ArrowLeft, AlertTriangle, CheckCircle2, Clock,
+  KeyRound, Send, StickyNote, HeartPulse, History,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
-import type { AdminKpis, AdminUserSummary } from '@/app/api/admin/users/route';
+import type { AdminAuditEntry, AdminKpis, AdminUserSummary } from '@/app/api/admin/users/route';
+import type { ServiceHealthItem } from '@/app/api/admin/health/route';
 
 type FilterId = 'all' | 'active7d' | 'incomplete' | 'unconfirmed';
 
@@ -31,25 +33,37 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const [error, setError] = useState<string | null>(null);
   const [kpis, setKpis] = useState<AdminKpis | null>(null);
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditEntry[]>([]);
+  const [notesTableReady, setNotesTableReady] = useState(true);
+  const [services, setServices] = useState<ServiceHealthItem[]>([]);
   const [fetchedAtMs, setFetchedAtMs] = useState<number>(0);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterId>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/admin/users', { cache: 'no-store' })
-      .then(async (res) => {
-        const data = await res.json() as {
+    Promise.all([
+      fetch('/api/admin/users', { cache: 'no-store' }).then(async (r) => ({ ok: r.ok, data: await r.json() })),
+      fetch('/api/admin/health', { cache: 'no-store' }).then(async (r) => (r.ok ? await r.json() : null)).catch(() => null),
+    ])
+      .then(([usersRes, healthData]) => {
+        if (!alive) return;
+        const data = usersRes.data as {
           ready?: boolean;
           missingEnv?: string;
+          notesTableReady?: boolean;
           kpis?: AdminKpis | null;
           users?: AdminUserSummary[];
+          auditLogs?: AdminAuditEntry[];
           error?: string;
         };
-        if (!alive) return;
-        if (!res.ok) {
+        if (!usersRes.ok) {
           setError(data.error || 'No se pudo cargar el panel');
           setLoading(false);
           return;
@@ -57,8 +71,11 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
         setError(null);
         setReady(data.ready !== false);
         setMissingEnv(data.missingEnv ?? null);
+        setNotesTableReady(data.notesTableReady !== false);
         setKpis(data.kpis ?? null);
         setUsers(data.users ?? []);
+        setAuditLogs(data.auditLogs ?? []);
+        if (healthData?.services) setServices(healthData.services as ServiceHealthItem[]);
         setFetchedAtMs(Date.now());
         setLoading(false);
       })
@@ -69,6 +86,38 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
       });
     return () => { alive = false; };
   }, [reloadTick]);
+
+  const showToast = (tone: 'ok' | 'error', text: string) => {
+    setToast({ tone, text });
+    setTimeout(() => setToast((cur) => (cur?.text === text ? null : cur)), 4500);
+  };
+
+  const runAction = async (
+    key: string,
+    payload: Record<string, unknown>,
+    onSuccess?: () => void,
+  ) => {
+    setActionBusy(key);
+    try {
+      const res = await fetch('/api/admin/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json() as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        showToast('error', data.error || 'No se pudo completar la acción.');
+      } else {
+        showToast('ok', data.message || 'Acción completada.');
+        onSuccess?.();
+        setReloadTick((t) => t + 1);
+      }
+    } catch {
+      showToast('error', 'Error de red al ejecutar acción de soporte.');
+    } finally {
+      setActionBusy(null);
+    }
+  };
 
   const handleRefresh = useCallback(() => {
     setLoading(true);
@@ -198,6 +247,19 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           </div>
         )}
 
+        {toast && (
+          <div
+            className="rounded-[18px] px-4 py-3 text-[13px] font-semibold"
+            style={{
+              background: toast.tone === 'ok' ? 'rgba(52,199,89,0.14)' : 'rgba(255,59,48,0.14)',
+              color: toast.tone === 'ok' ? 'var(--color-system-green)' : 'var(--color-system-red)',
+              border: `1px solid ${toast.tone === 'ok' ? 'var(--color-system-green)' : 'var(--color-system-red)'}`,
+            }}
+          >
+            {toast.text}
+          </div>
+        )}
+
         {/* KPI Cards */}
         {kpis && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -206,6 +268,33 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
             <KpiCard icon={<UserX className="w-4 h-4" />} label="Sin perfil" value={String(kpis.incompleteProfiles)} sub={`${kpis.withProfile} completos`} color="var(--color-system-orange)" />
             <KpiCard icon={<DroneIcon className="w-4 h-4" />} label="Vuelos / Drones" value={`${kpis.totalFlights} / ${kpis.totalDrones}`} sub="En la plataforma" color="#5E5CE6" />
           </div>
+        )}
+
+        {/* Live System Health Card */}
+        {services.length > 0 && (
+          <section
+            className="rounded-[22px] p-4 flex flex-col gap-2.5"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}
+          >
+            <div className="flex items-center gap-2">
+              <HeartPulse className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
+              <h2 className="text-[13px] font-bold">Salud del sistema</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {services.map((s) => {
+                const c = s.status === 'ok' ? 'var(--color-system-green)' : s.status === 'warn' ? 'var(--color-system-orange)' : 'var(--color-system-red)';
+                return (
+                  <div key={s.id} className="rounded-xl p-2.5 flex flex-col gap-0.5" style={{ background: 'var(--z-surface)' }}>
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c }} />
+                      <span className="text-[11px] font-bold truncate">{s.label}</span>
+                    </div>
+                    <span className="text-[10px] font-data truncate" style={{ color: 'var(--z-muted)' }}>{s.detail}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {/* Search + Filter pills */}
@@ -310,28 +399,144 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                     {!u.emailConfirmed && <span style={{ color: 'var(--color-system-orange)' }}>Correo sin confirmar</span>}
                   </div>
 
-                  <div className="flex gap-2 pt-0.5">
+                  {u.supportNote && editingNoteId !== u.id && (
+                    <p className="text-[12px] rounded-xl px-3 py-2" style={{ background: 'var(--z-surface)', color: 'var(--z-text)' }}>
+                      <b>Nota:</b> {u.supportNote}
+                    </p>
+                  )}
+
+                  {editingNoteId === u.id && (
+                    <div className="flex flex-col gap-2 rounded-xl p-2.5" style={{ background: 'var(--z-surface)' }}>
+                      <textarea
+                        rows={2}
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder="Escribe una nota interna de soporte…"
+                        className="w-full rounded-lg p-2 text-[12px] outline-none resize-none"
+                        style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingNoteId(null)}
+                          className="px-3 h-7 rounded-lg text-[11px] font-semibold"
+                          style={{ color: 'var(--z-muted)' }}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy === `note:${u.id}`}
+                          onClick={() => void runAction(`note:${u.id}`, {
+                            action: 'save_note',
+                            targetUserId: u.id,
+                            targetEmail: u.email,
+                            note: noteDraft,
+                          }, () => setEditingNoteId(null))}
+                          className="px-3 h-7 rounded-lg text-[11px] font-semibold text-white"
+                          style={{ background: 'var(--z-cyan)' }}
+                        >
+                          {actionBusy === `note:${u.id}` ? 'Guardando…' : 'Guardar nota'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
                     <button
                       type="button"
                       onClick={() => void copyEmail(u.id, u.email)}
-                      className="flex-1 h-8 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1"
+                      className="px-2.5 h-8 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                       style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
                     >
                       {copiedId === u.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedId === u.id ? 'Copiado' : 'Copiar correo'}
+                      {copiedId === u.id ? 'Copiado' : 'Copiar'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => { setEditingNoteId(editingNoteId === u.id ? null : u.id); setNoteDraft(u.supportNote ?? ''); }}
+                      className="px-2.5 h-8 rounded-xl text-[11px] font-semibold flex items-center gap-1"
+                      style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                    >
+                      <StickyNote className="w-3.5 h-3.5" /> {u.supportNote ? 'Editar nota' : 'Nota'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy === `rec:${u.id}`}
+                      onClick={() => {
+                        if (!window.confirm(`¿Enviar correo de recuperación de contraseña a ${u.email}?`)) return;
+                        void runAction(`rec:${u.id}`, { action: 'send_recovery', targetUserId: u.id, targetEmail: u.email });
+                      }}
+                      className="px-2.5 h-8 rounded-xl text-[11px] font-semibold flex items-center gap-1"
+                      style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                    >
+                      <KeyRound className="w-3.5 h-3.5" /> Recuperar clave
+                    </button>
+                    {!u.emailConfirmed && (
+                      <button
+                        type="button"
+                        disabled={actionBusy === `conf:${u.id}`}
+                        onClick={() => {
+                          if (!window.confirm(`¿Reenviar correo de confirmación a ${u.email}?`)) return;
+                          void runAction(`conf:${u.id}`, { action: 'resend_confirmation', targetUserId: u.id, targetEmail: u.email });
+                        }}
+                        className="px-2.5 h-8 rounded-xl text-[11px] font-semibold flex items-center gap-1"
+                        style={{ background: 'rgba(255,149,0,0.14)', color: 'var(--color-system-orange)' }}
+                      >
+                        <Send className="w-3.5 h-3.5" /> Reenviar confirmación
+                      </button>
+                    )}
                     <a
                       href={`mailto:${encodeURIComponent(u.email)}?subject=Soporte%20Zefyrio`}
-                      className="flex-1 h-8 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1 text-white"
+                      className="px-3 h-8 rounded-xl text-[11px] font-semibold flex items-center gap-1 text-white ml-auto"
                       style={{ background: 'var(--z-cyan)' }}
                     >
-                      <Mail className="w-3.5 h-3.5" /> Dar soporte
+                      <Mail className="w-3.5 h-3.5" /> Escribir
                     </a>
                   </div>
                 </div>
               ))
             )}
           </div>
+        )}
+        {/* Audit Log */}
+        {ready && (
+          <section
+            className="rounded-[22px] p-4 flex flex-col gap-2.5"
+            style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
+                <h2 className="text-[13px] font-bold">Bitácora de auditoría</h2>
+              </div>
+              {!notesTableReady && (
+                <span className="text-[10px] font-semibold" style={{ color: 'var(--color-system-orange)' }}>
+                  Pendiente migración 0008
+                </span>
+              )}
+            </div>
+            {auditLogs.length === 0 ? (
+              <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>
+                {notesTableReady
+                  ? 'Aún no hay acciones de soporte registradas.'
+                  : 'Aplica 0008_admin_support.sql en Supabase para activar notas de soporte y registro de auditoría.'}
+              </p>
+            ) : (
+              <div className="flex flex-col divide-y" style={{ borderColor: 'var(--z-border)' }}>
+                {auditLogs.map((a) => (
+                  <div key={a.id} className="py-2 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate">
+                      <b className="font-data">{a.action}</b> {a.targetEmail ? `→ ${a.targetEmail}` : ''}
+                    </span>
+                    <span className="font-data shrink-0" style={{ color: 'var(--z-muted)' }}>
+                      {fmtDate(a.createdAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         )}
       </main>
     </div>

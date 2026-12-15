@@ -16,6 +16,15 @@ export interface AdminUserSummary {
   hasProfile: boolean;
   flightsCount: number;
   dronesCount: number;
+  supportNote: string | null;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  adminEmail: string;
+  action: string;
+  targetEmail: string | null;
+  createdAt: string;
 }
 
 export interface AdminKpis {
@@ -58,11 +67,31 @@ export async function GET() {
     const authUsers = userList?.users ?? [];
 
     // Fetch non-sensitive metadata & counts only (never private scans/documents)
-    const [profilesRes, sessionsRes, dronesRes] = await Promise.all([
+    const [profilesRes, sessionsRes, dronesRes, notesRes, auditRes] = await Promise.all([
       admin.from('pilot_profiles').select('user_id, full_name, city, country'),
       admin.from('flight_sessions').select('user_id'),
       admin.from('drones').select('user_id, retired'),
+      admin.from('admin_user_notes').select('user_id, note'),
+      admin.from('admin_audit_logs').select('id, admin_email, action, target_email, created_at').order('created_at', { ascending: false }).limit(20),
     ]);
+
+    const notesMap = new Map<string, string>();
+    const notesTableReady = !notesRes.error;
+    if (!notesRes.error && notesRes.data) {
+      for (const n of notesRes.data) {
+        if (n.note) notesMap.set(n.user_id, n.note);
+      }
+    }
+
+    const auditLogs: AdminAuditEntry[] = (!auditRes.error && auditRes.data)
+      ? auditRes.data.map((a) => ({
+          id: a.id,
+          adminEmail: a.admin_email,
+          action: a.action,
+          targetEmail: a.target_email ?? null,
+          createdAt: a.created_at,
+        }))
+      : [];
 
     const profileMap = new Map<string, { full_name: string | null; city: string | null; country: string | null }>();
     if (!profilesRes.error && profilesRes.data) {
@@ -138,6 +167,7 @@ export async function GET() {
           hasProfile,
           flightsCount: flightsByUser.get(u.id) ?? 0,
           dronesCount: dronesByUser.get(u.id) ?? 0,
+          supportNote: notesMap.get(u.id) ?? null,
         };
       })
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -153,7 +183,7 @@ export async function GET() {
       totalDrones,
     };
 
-    return NextResponse.json({ ready: true, kpis, users });
+    return NextResponse.json({ ready: true, notesTableReady, kpis, users, auditLogs });
   } catch (err) {
     console.error('[Admin Users] Error:', err);
     return NextResponse.json({ error: 'No se pudo cargar el directorio de usuarios' }, { status: 500 });
