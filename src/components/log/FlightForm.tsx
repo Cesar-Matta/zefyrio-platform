@@ -12,6 +12,7 @@ import { usePilotData } from '@/components/profile/usePilotData';
 import { useNearbyMetar, useAirspaceSummary } from '@/components/vuelo/useNearby';
 import { airspaceSnapshot, worseStatus, type AirspaceInput } from '@/lib/airspaceDecision';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row, CheckRow } from '@/components/ui/Form';
+import Segmented from '@/components/ui/Segmented';
 import PhotoStrip from '@/components/profile/PhotoStrip';
 import { kt } from '@/lib/units';
 import {
@@ -19,9 +20,10 @@ import {
   OPERATION_TYPES, CREW_ROLES, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
 } from '@/lib/flightForm';
 import { formatHours } from '@/lib/flightTotals';
-import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, computeRiskLevel, type MissionData } from '@/lib/mission';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, computeRiskLevel, localizeChecklistItem, type MissionData } from '@/lib/mission';
 import { importDroneFiles } from '@/lib/droneImport';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 const PinPicker = dynamic(() => import('./LogMaps').then((m) => m.PinPicker), { ssr: false });
 
@@ -58,7 +60,7 @@ function allMap(items: { id: string }[], value: boolean): Record<string, boolean
 }
 
 export default function FlightForm({ editing, missionTimer, onSaved, onCancel }: FlightFormProps) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { telemetryData, activeProfile } = useStore();
   const { drones, profile, state: pilotState } = usePilotData();
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
@@ -167,6 +169,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [importing, setImporting] = useState(false);
 
   const [showMap, setShowMap] = useState(false);
+  const [formTab, setFormTab] = useState<'mision' | 'vuelo' | 'seguridad' | 'evidencia'>('mision');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -392,8 +395,21 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Drone log / photo metadata importer */}
-      <div className="rounded-2xl p-3.5 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+      <Segmented
+        value={formTab}
+        onChange={setFormTab}
+        options={[
+          { id: 'mision', label: tr('Misión', 'Mission', 'Missão') },
+          { id: 'vuelo', label: tr('Vuelo', 'Flight', 'Voo') },
+          { id: 'seguridad', label: tr('Seguridad', 'Safety', 'Segurança') },
+          { id: 'evidencia', label: tr('Evidencia', 'Media', 'Evidência') },
+        ]}
+      />
+
+      {formTab === 'mision' && (
+        <>
+          {/* Drone log / photo metadata importer */}
+          <div className="rounded-2xl p-3.5 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>{tr('Importar datos del dron', 'Import drone flight data', 'Importar dados do drone')}</p>
@@ -490,6 +506,11 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         <TextRow label={tr('Observador', 'Visual observer', 'Observador')} value={observer} onChange={setObserver} placeholder={tr('Si hubo', 'If any', 'Se houver')} />
       </Group>
 
+        </>
+      )}
+
+      {formTab === 'vuelo' && (
+        <>
       {/* Execution & media */}
       <Group title={tr('Ejecución y capturas', 'Execution & captures', 'Execução e capturas')}>
         <TextRow label={tr('Cantidad de vuelos', 'Number of flights', 'Quantidade de voos')} type="number" inputMode="numeric" value={flightsCount} onChange={setFlightsCount} />
@@ -506,6 +527,11 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         <TextRow label={tr('Cómo se voló', 'Flight method', 'Como voou')} value={flightMethod} onChange={setFlightMethod} placeholder={tr('Ej. VLOS manual, grilla automática, 60 m AGL', 'e.g. Manual VLOS, auto grid, 60 m AGL', 'Ex: VLOS manual, grade automática, 60 m AGL')} />
       </Group>
 
+        </>
+      )}
+
+      {formTab === 'seguridad' && (
+        <>
       {/* Pre-flight Risk Assessment Matrix & Mission Area Radius */}
       <Group
         title={`${tr('Matriz de riesgo y área de misión', 'Risk matrix & mission area', 'Matriz de risco e área da missão')} · ${riskLevel === 'ALTO' ? tr('RIESGO ALTO', 'HIGH RISK', 'RISCO ALTO') : riskLevel === 'MEDIO' ? tr('RIESGO MEDIO', 'MEDIUM RISK', 'RISCO MÉDIO') : tr('RIESGO BAJO', 'LOW RISK', 'RISCO BAIXO')}`}
@@ -568,15 +594,18 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             {preDone < PREFLIGHT_ITEMS.length ? tr('Marcar todo pre-vuelo', 'Check all pre-flight', 'Marcar todo pré-voo') : tr('Desmarcar todo', 'Uncheck all', 'Desmarcar tudo')}
           </button>
         </div>
-        {PREFLIGHT_ITEMS.map((it) => (
-          <CheckRow
-            key={it.id}
-            label={it.label}
-            hint={it.hint}
-            checked={preChecks[it.id] === true}
-            onChange={(v) => { setPreTouched(true); setPreChecks((p) => ({ ...p, [it.id]: v })); }}
-          />
-        ))}
+        {PREFLIGHT_ITEMS.map((it) => {
+          const loc = localizeChecklistItem(it, locale);
+          return (
+            <CheckRow
+              key={it.id}
+              label={loc.label}
+              hint={loc.hint}
+              checked={preChecks[it.id] === true}
+              onChange={(v) => { setPreTouched(true); setPreChecks((p) => ({ ...p, [it.id]: v })); }}
+            />
+          );
+        })}
       </Group>
 
       {/* Full Post-flight Checklist */}
@@ -592,15 +621,18 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             {postDone < POSTFLIGHT_ITEMS.length ? tr('Marcar todo post-vuelo', 'Check all post-flight', 'Marcar todo pós-voo') : tr('Desmarcar todo', 'Uncheck all', 'Desmarcar tudo')}
           </button>
         </div>
-        {POSTFLIGHT_ITEMS.map((it) => (
-          <CheckRow
-            key={it.id}
-            label={it.label}
-            hint={it.hint}
-            checked={postChecks[it.id] === true}
-            onChange={(v) => setPostChecks((p) => ({ ...p, [it.id]: v }))}
-          />
-        ))}
+        {POSTFLIGHT_ITEMS.map((it) => {
+          const loc = localizeChecklistItem(it, locale);
+          return (
+            <CheckRow
+              key={it.id}
+              label={loc.label}
+              hint={loc.hint}
+              checked={postChecks[it.id] === true}
+              onChange={(v) => setPostChecks((p) => ({ ...p, [it.id]: v }))}
+            />
+          );
+        })}
       </Group>
 
       {/* Permit */}
@@ -639,17 +671,22 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       <Group title={tr('Espacio aéreo del vuelo', 'Flight airspace', 'Espaço aéreo do voo')}>
         {editing ? (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={editing.conditions.airspace
-            ? `${tr('Se conserva lo revisado al guardar:', 'Saved airspace check:', 'Verificação salva:')} ${editing.conditions.airspace.short}.`
+            ? `${tr('Se conserva lo revisado al guardar:', 'Saved airspace check:', 'Verificação salva:')} ${localizeText(editing.conditions.airspace.short, locale)}.`
             : tr('Este vuelo se guardó sin revisar el espacio aéreo.', 'This flight was saved without an airspace check.', 'Este voo foi salvo sem verificação de espaço aéreo.')} />
         ) : airSnap ? (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={
-            `${tr('Se guarda:', 'Saved:', 'Salvo:')} ${airSnap.message || airSnap.short}.`
+            `${tr('Se guarda:', 'Saved:', 'Salvo:')} ${localizeText(airSnap.message || airSnap.short, locale).replace(/\.+$/, '')}.`
             + (fit.ok ? '' : tr(' Revisado ahora, no a la hora del vuelo.', ' Checked now, not at flight time.', ' Verificado agora, não na hora do voo.'))} />
         ) : (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={tr('Revisando el espacio aéreo en este punto…', 'Checking airspace at this point…', 'Verificando espaço aéreo neste ponto…')} />
         )}
       </Group>
 
+        </>
+      )}
+
+      {formTab === 'evidencia' && (
+        <>
       {/* Evidence photos */}
       <Group title={tr('Fotografías de evidencia de la misión', 'Mission evidence photos', 'Fotos de evidência da missão')} footer={canUpload ? tr('Se incluyen en el Reporte de Misión PDF.', 'Included in the PDF Mission Report.', 'Incluídas no Relatório de Missão PDF.') : tr('Inicia sesión con tu cuenta para adjuntar fotos en la nube.', 'Sign in to attach cloud photos.', 'Faça login para anexar fotos na nuvem.')}>
         <PhotoStrip folder="missions" max={6} label={tr('Evidencia', 'Evidence', 'Evidência')} paths={evidencePhotos} onChange={setEvidencePhotos} disabled={!canUpload} />
@@ -664,6 +701,8 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       <Group title={tr('Notas adicionales', 'Additional notes', 'Notas adicionais')}>
         <TextArea value={notes} onChange={setNotes} placeholder={tr('Observaciones generales', 'General remarks', 'Observações gerais')} />
       </Group>
+        </>
+      )}
 
       {error && <Note tone="error">{error}</Note>}
       <div className="flex flex-col gap-2">

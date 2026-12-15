@@ -9,6 +9,16 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Reporte de Misión Tamaño Carta con Portada de Maestría (ES/EN/PT) + Motor PDF Iframe + Registrar Misión en 4 Pestañas + Checklists Trilingües
+
+- **Reporte de Misión PDF premium tamaño Carta ([missionReportPrint.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/missionReportPrint.ts), [printHtml.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/printHtml.ts)):**
+  - Formato **US Letter (`8.5 × 11 in`)** con **Portada ejecutiva estilo tesis de maestría** (Página 1 completa con banda aeroespacial, folio, 4 KPIs y ficha de autoría) + cuerpo técnico en Página 2+.
+  - 100 % en el idioma del usuario (`ES / EN / PT-BR`) incluyendo portada, secciones 1–7, clima, espacio aéreo, matriz de riesgo y checklists.
+  - Nuevo motor de impresión/exportación PDF por `<iframe>` dedicado para que `Descargar / Imprimir PDF` abra siempre el diálogo nativo de Guardar como PDF sin descargar `.html`.
+- **Registrar Misión en 4 pestañas ([FlightForm.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/log/FlightForm.tsx)):** organizado en `Misión | Vuelo | Seguridad | Evidencia` (sin scroll interminable) con botones de Guardar / PDF siempre visibles.
+- **Checklists y Bitácora 100 % trilingües ([mission.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/mission.ts), [FlightLog.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/telemetry/FlightLog.tsx)):** traducidos los 8 ítems de Pre-vuelo, los 6 ítems de Post-vuelo, el cronómetro de misión activa y la tarjeta expandida de cada vuelo.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Rediseño Daylight + GNSS Vertical a Pantalla Completa + Cero Fugas en Kp, Airspace, Conditions, 8 días y Mapa
 
 - **Luz del día / Daylight a pantalla completa ([FlightWindow.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/telemetry/FlightWindow.tsx), [FlightHome.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/vuelo/FlightHome.tsx)):** arco solar SVG animado, tiempo restante de luz, Amanecer / Mediodía / Atardecer y **4 tarjetas clicables** de Golden Hour y Blue Hour con ajustes pro de cámara/dron (`WB`, `ND`, `ISO` y consejo operativo) en ES/EN/PT.
