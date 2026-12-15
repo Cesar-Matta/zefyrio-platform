@@ -9,7 +9,7 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Mapa Oficial de México (NOM-107), Menú en tarjetas 2×2 sin scroll, Carnet minimalista, Baterías (-1/+1) + Mantenimiento administrable y Cursos/Hoja de Vida PDF
+### 15 de diciembre de 2026 · Publicado · Mapa Oficial de México (NOM-107), Menú en tarjetas 2×2 sin scroll, Carnet minimalista, Baterías (-1/+1) + Mantenimiento administrable y Cursos/Hoja de Vida PDF
 
 - **Mapa Oficial de México (`scripts/aip/build-mx-zones.mjs`, `public/data/aip/mx*.geojson`, `aipBackup.ts`, `airspaces/route.ts`):**
   - **1,208 zonas oficiales (solo 1.4 MB total)** según **NOM-107-SCT3-2019**: 145 zonas `ENR 5.1` de SENEAM (Zócalo, Marte, Santa Fe, reclusorios, Laguna Verde), 69 aeropuertos principales `AD 2` con radio NO-GO de 9.2 km + **anillo de PRECAUCIÓN 9.2–18.5 km (máx. 100 m AGL)**, 494 aeródromos vigentes AFAC (9.2 km), 201 helipuertos vigentes AFAC (900 m) y 230 Áreas Naturales Protegidas CONANP 2024 (simplificadas de 20 MB a 338 KB).
@@ -21,7 +21,7 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 - **Cursos RPAS y Hoja de Vida PDF (`CoursesManager.tsx`, `courses.ts`, `ProfileSheet.tsx`):** registro de 12 especializaciones con drones (fotogrametría, termografía, LiDAR, HSE, nocturno, BVLOS, agricultura, etc.) + exportación en 1 toque de **Hoja de Vida RPAS (PDF)** automática.
 - **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (Carnet minimalista, Cursos + Hoja de Vida PDF, Baterías -1/+1 + Mantenimiento con historial, 0 errores) y verificación en vivo de `/api/airspaces` en Ciudad de México (`181` zonas MX, Zócalo, Marte y 5 anillos 18.5 km activos). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
 
-### 15 de diciembre de 2026 · En copia de prueba · Corrección de Impresión PDF móvil/PWA y sesión Google en Perfil/Carnet
+### 15 de diciembre de 2026 · Publicado · Corrección de Impresión PDF móvil/PWA y sesión Google en Perfil/Carnet
 
 - **Impresión PDF confiable en celular y PWA (`printHtml.ts`, `globals.css`):** al tocar *Imprimir PDF* (en Carnet, Cotizador, Pasaporte o Reporte de Misión) ahora abre una **vista previa limpia en pantalla completa** con barra superior fija: **«Imprimir / PDF»** (100 % síncrono al toque para que Safari/Chrome móvil no lo bloquee) y **«Descargar»** (archivo HTML listo para abrir/compartir incluso si la app instalada bloquea `window.print()`).
 - **Sesión de Google en Perfil y subida de foto (`pilot.ts`, `usePilotData.ts`, `InspectionWallet.tsx`, `ProfileSheet.tsx`):** `currentUserId()` ahora lee primero la sesión hidratada local (`getSession()`) evitando carreras al abrir la app; `usePilotData` ahora escucha `INITIAL_SESSION` y `TOKEN_REFRESHED` (antes solo `SIGNED_IN`); al subir foto en el Carnet verifica la sesión real en vivo y muestra el motivo exacto si Storage falla.
