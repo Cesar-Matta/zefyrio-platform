@@ -15,6 +15,7 @@ import { useStore } from '@/store/useStore';
 import type { Drone } from '@/lib/api/pilot';
 import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
 import { kt } from '@/lib/units';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface AirspaceProps {
   type?: number | string;
@@ -46,8 +47,8 @@ interface AirspaceFeature {
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
 
-/** Colombian airport details shown in the airport popup. */
-type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; [key: string]: unknown };
+/** Local airport details (CO, HN, MX) shown in the airport popup. */
+type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; isMajor?: boolean; [key: string]: unknown };
 
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
@@ -237,6 +238,47 @@ interface InteractiveMapViewProps {
 
 export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
+  const { tr } = useTranslation();
+  const groupLabel: Record<string, string> = {
+    drones: tr('ZONAS DRON', 'DRONE ZONES', 'ZONAS DE DRONE'),
+    airspace: tr('ESPACIO AÉREO', 'AIRSPACE', 'ESPAÇO AÉREO'),
+    traffic: tr('TRÁFICO Y AEROPUERTOS', 'TRAFFIC & AIRPORTS', 'TRÁFEGO E AEROPORTOS'),
+    base: tr('MAPA Y CLIMA', 'MAP & WEATHER', 'MAPA E CLIMA'),
+  };
+  const layerLabel: Record<string, string> = {
+    znvd: tr('No vuelo drones', 'Drone no-fly', 'Proibido drones'),
+    adNoFly: tr('Aeropuertos · no vuelo', 'Airports · no-fly', 'Aeroportos · proibido'),
+    aerodromes: tr('Aeródromos', 'Aerodromes', 'Aeródromos'),
+    heliports: tr('Helipuertos', 'Heliports', 'Helipontos'),
+    bioReserves: tr('Reservas biológicas', 'Biological reserves', 'Reservas biológicas'),
+    protectedAreas: tr('Áreas protegidas', 'Protected areas', 'Áreas protegidas'),
+    sensitiveSites: tr('Sitios sensibles', 'Sensitive sites', 'Locais sensíveis'),
+    adOuter: tr('Aeropuertos · anillo exterior', 'Airports · outer ring', 'Aeroportos · anel externo'),
+    dep: tr('Aviación deportiva', 'Sport aviation', 'Aviação desportiva'),
+    range: tr('Alcance de tu dron', 'Your drone range', 'Alcance do seu drone'),
+    prohibited: tr('Área Prohibida', 'Prohibited Area', 'Área Proibida'),
+    restricted: tr('Área Restringida', 'Restricted Area', 'Área Restrita'),
+    danger: tr('Área de Peligro', 'Danger Area', 'Área Perigosa'),
+    special: tr('Uso Especial', 'Special Use', 'Uso Especial'),
+    military: tr('Área Militar', 'Military Area', 'Área Militar'),
+    obstacles: tr('Obstáculos', 'Obstacles', 'Obstáculos'),
+    hanggliding: tr('Parapente y ala delta', 'Paragliding & hang gliding', 'Parapente e asa delta'),
+    navaids: tr('Radioayudas', 'Navaids', 'Auxílios rádio'),
+    parachuting: tr('Paracaidismo', 'Parachuting', 'Paraquedismo'),
+    rc: tr('Aeromodelismo (RC)', 'Model Aircraft (RC)', 'Aeromodelismo (RC)'),
+    classE: tr('Clase E', 'Class E', 'Classe E'),
+    classF: tr('Clase F', 'Class F', 'Classe F'),
+    classG: tr('Clase G', 'Class G', 'Classe G'),
+    classAD: tr('Clase A–D (otros)', 'Class A–D (other)', 'Classe A–D (outros)'),
+    adsb: tr('Tráfico ADS-B en Vivo', 'Live ADS-B Traffic', 'Tráfego ADS-B ao Vivo'),
+    airports: tr('Aeropuertos y METAR', 'Airports & METAR', 'Aeroportos e METAR'),
+    satellite: tr('Satélite Visual', 'Visual Satellite', 'Satélite Visual'),
+    goes: tr('Nubes GOES‑19', 'GOES‑19 Clouds', 'Nuvens GOES‑19'),
+    cloudsIr: tr('Nubes infrarrojas', 'Infrared Clouds', 'Nuvens Infravermelhas'),
+    cloudsVis: tr('Nubes visibles', 'Visible Clouds', 'Nuvens Visíveis'),
+    rain: tr('Radar de lluvia', 'Rain Radar', 'Radar de Chuva'),
+    openaipChart: tr('Carta aeronáutica', 'Aeronautical Chart', 'Carta Aeronáutica'),
+  };
   const [layers, setLayers] = useState<Record<string, boolean>>(LAYER_INITIAL);
   const [showControls, setShowControls] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -271,7 +313,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
   const [irTile, setIrTile] = useState<{ url: string; iso: string | null } | null>(null);
   const [visTile, setVisTile] = useState<{ url: string; iso: string | null } | null>(null);
-  // Local airport directory (Colombia + Honduras controlled airports) for fallback markers & popup info
+  // Local airport directory (Colombia + Honduras + Mexico) for markers & popup info
   const [localAirports, setLocalAirports] = useState<Record<string, AirportProps>>({});
   const lastAeroFetch = React.useRef<{ lat: number; lon: number; zoom: number }>({ lat: -999, lon: -999, zoom: -1 });
   
@@ -281,29 +323,56 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   });
 
   useEffect(() => {
-    // Load local airports (Colombia + Honduras controlled airports) for markers & enriched popups
+    // Load local airports (Colombia + Honduras + Mexico) for markers & enriched popups
+    type AipAdFeature = { properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } };
+    const ingestAipAirports = (
+      col: { features?: AipAdFeature[] } | null,
+      target: Record<string, AirportProps>,
+      prefix: string,
+    ) => {
+      if (!col?.features) return;
+      col.features.forEach((f, idx) => {
+        if (f.properties.type !== 130 && f.properties.type !== 131) return;
+        const rawId = f.properties.aip?.id?.trim();
+        const code = (rawId && rawId.length > 0 ? rawId : `${prefix}-${idx}`).toUpperCase();
+        const ring = f.geometry?.coordinates?.[0];
+        if (!ring?.length) return;
+        const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+        const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+        const cleanName = (f.properties.name ?? code)
+          .replace(/\s*·\s*Zona\s+[\d.]+\s*km/i, '')
+          .replace(/\s*\(no vuelo[^)]*\)/i, '')
+          .trim();
+        const isMajor = f.properties.type === 130;
+        // Prefer major (130) entry if the same code appears twice
+        if (!target[code] || isMajor) {
+          target[code] = { icaoCode: code, name: cleanName || code, lat, lon, isMajor };
+        }
+      });
+    };
+
     Promise.all([
       fetch('/data/co_airports.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/data/aip/hn-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([co, hn]) => {
+      fetch('/data/aip/mx-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/data/aip/br-airports.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([co, hn, mx, br]) => {
       const map: Record<string, AirportProps> = {};
       if (co?.features) {
         (co.features as Array<{ properties: AirportProps & { icaoCode?: string }; geometry?: { coordinates?: number[] } }>).forEach(f => {
           const icao = f.properties.icaoCode;
           if (icao && f.geometry?.coordinates) {
-            map[icao.toUpperCase()] = { ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+            map[icao.toUpperCase()] = { ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], isMajor: true };
           }
         });
       }
-      if (hn?.features) {
-        (hn.features as Array<{ properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } }>).forEach(f => {
-          if (f.properties.type !== 130) return; // controlled international airports
-          const icao = f.properties.aip?.id;
-          const ring = f.geometry?.coordinates?.[0];
-          if (!icao || !ring?.length) return;
-          const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-          const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
-          map[icao.toUpperCase()] = { icaoCode: icao.toUpperCase(), name: f.properties.name, lat, lon };
+      ingestAipAirports(hn, map, 'HN');
+      ingestAipAirports(mx, map, 'MX');
+      if (Array.isArray(br)) {
+        (br as Array<{ icao: string; name: string; lat: number; lon: number }>).forEach((ap) => {
+          if (ap.icao && Number.isFinite(ap.lat) && Number.isFinite(ap.lon)) {
+            map[ap.icao.toUpperCase()] = { icaoCode: ap.icao.toUpperCase(), name: ap.name, lat: ap.lat, lon: ap.lon, isMajor: true };
+          }
         });
       }
       setLocalAirports(map);
@@ -383,22 +452,27 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
 
   useEffect(() => {
     if (!layers.adsb) return;
+    // A slow answer for the area before a pan must not replace the new one.
+    let alive = true;
     const fetchAdsb = async () => {
       try {
         const res = await fetch(`/api/adsb?bbox=${mapState.bbox}`);
         const data = await res.json() as { aircraft?: AircraftPosition[]; source?: string };
+        if (!alive) return;
         if (!res.ok || data.source === 'none') {
           setAircrafts([]);
           return;
         }
         setAircrafts(data.aircraft ?? []);
       } catch (err) {
+        if (!alive) return;
         console.error("ADS-B Fetch Error:", err);
+        setAircrafts([]);
       }
     };
     fetchAdsb();
     const interval = setInterval(fetchAdsb, 15000);
-    return () => clearInterval(interval);
+    return () => { alive = false; clearInterval(interval); };
   }, [layers.adsb, mapState.bbox]);
 
   useEffect(() => {
@@ -533,7 +607,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
               <>
                 <div className="shrink-0 flex items-center justify-between px-3 py-2.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
                   <span className="text-[10px] font-black tracking-tight flex items-center gap-1.5" style={{ color: GROUP_META[openGroup].accent }}>
-                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {GROUP_META[openGroup].label}
+                    {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {groupLabel[openGroup] ?? GROUP_META[openGroup].label}
                   </span>
                   <button onClick={() => setOpenGroup(null)} aria-label="Volver a grupos" className="p-1 -m-1 hover:opacity-100 transition-opacity">
                     <X className="w-3.5 h-3.5" style={{ color: 'var(--z-text)' }} />
@@ -541,7 +615,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                 </div>
                 <div className="flex-1 overflow-y-auto overscroll-contain p-2 flex flex-col gap-0.5">
                   {LAYER_DEFS.filter(l => l.group === openGroup).map(l => (
-                    <LayerButton key={l.id} label={l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({ ...p, [l.id]: !p[l.id] }))} color={l.color} />
+                    <LayerButton key={l.id} label={layerLabel[l.id] ?? l.label} icon={l.icon} active={layers[l.id]} onClick={() => setLayers(p => ({ ...p, [l.id]: !p[l.id] }))} color={l.color} />
                   ))}
                 </div>
               </>
@@ -554,7 +628,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                     <button key={group} onClick={() => setOpenGroup(group)} className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors text-left">
                       <span className="flex items-center gap-2.5 min-w-0">
                         {React.createElement(GROUP_META[group].icon, { className: 'w-4 h-4 shrink-0', style: { color: GROUP_META[group].accent } })}
-                        <span className="text-[11px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{GROUP_META[group].label}</span>
+                        <span className="text-[11px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{groupLabel[group] ?? GROUP_META[group].label}</span>
                       </span>
                       {activeCount > 0 && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--z-card)', color: 'var(--z-muted)' }}>
@@ -699,13 +773,15 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                   airportInfo={localAirports[m.icaoId.toUpperCase()]}
                 />
               ))}
-            {/* Render local airports (Colombia + Honduras) in the visible area when zoomed in enough */}
-            {mapState.zoom >= 8 && (() => {
+            {/* Render local airports (Colombia + Honduras + Mexico): major airports from zoom 5, all aerodromes from zoom 8 */}
+            {mapState.zoom >= 5 && (() => {
               const [s, w, n, e] = mapState.bbox.split(',').map(Number);
               const pad = 0.5;
+              const includeMinor = mapState.zoom >= 8;
               return Object.values(localAirports)
                 .filter((ap): ap is AirportProps & { icaoCode: string } =>
                   !!ap.icaoCode &&
+                  (includeMinor || ap.isMajor !== false) &&
                   !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()) &&
                   ap.lat >= s - pad && ap.lat <= n + pad && ap.lon >= w - pad && ap.lon <= e + pad
                 )

@@ -97,9 +97,12 @@ async function getDroneZonesInBox(south: string, west: string, north: string, ea
   const all = [...(ads ?? []), ...(extra ?? [])];
   return all
     .filter((f) => {
-      const isSmallSensitive = f.properties?.type === 135;
+      const t = f.properties?.type;
+      const isSmallSensitive = t === 135;
       // Sensitive site circles (~100 m) are invisible sub-pixel dots when zoomed out past ~2.5°.
       if (isSmallSensitive && span > 2.5) return false;
+      // Minor private aerodromes (131) & heliports (132) are sub-pixel when viewing an entire country (> 5°).
+      if ((t === 131 || t === 132) && span > 5) return false;
       return touchesBox(f.geometry, south, west, north, east, isSmallSensitive ? 0.15 : 0.5);
     })
     .map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));
@@ -232,13 +235,18 @@ export async function GET(req: NextRequest) {
       return await tryFallback(live.status);
     }
 
-    // Colombia: the Aerocivil's zones replace OpenAIP's prohibited,
-    // restricted and danger areas; OpenAIP still gives CTR, TMA and the rest.
-    const ac = await acPromise;
+    // Colombia (Aerocivil) and countries with official ENR 5.1 AIPs (HN, MX):
+    // official prohibited, restricted and danger areas replace OpenAIP's copies;
+    // OpenAIP still gives CTR, TMA and the rest.
+    const [ac, aipZones] = await Promise.all([
+      acPromise,
+      getAipInBox(south, west, north, east),
+    ]);
     const aerocivil = Array.isArray(ac) ? ac : null;
+    const hasOfficialRdp = Boolean(aerocivil) || aipZones.length > 0;
     const features = live.items
       .filter((item) => touchesBox(item.geometry, south, west, north, east))
-      .filter((item) => !aerocivil || ![1, 2, 3].includes((item as { type?: number }).type ?? -1))
+      .filter((item) => !hasOfficialRdp || ![1, 2, 3].includes((item as { type?: number }).type ?? -1))
       .map((item) => ({
         type: "Feature",
         properties: normalizeAirspaceProps({
@@ -253,8 +261,8 @@ export async function GET(req: NextRequest) {
         geometry: item.geometry
       }));
 
-    const all = [...(aerocivil ?? []), ...(await adPromise), ...features];
-    return NextResponse.json({ type: "FeatureCollection", features: all, total: all.length, source: aerocivil ? "aerocivil+openaip" : "openaip", openaip: "ok", aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
+    const all = [...(aerocivil ?? []), ...(await adPromise), ...aipZones, ...features];
+    return NextResponse.json({ type: "FeatureCollection", features: all, total: all.length, aipZones: aipZones.length, source: aerocivil ? "aerocivil+openaip" : aipZones.length > 0 ? "aip+openaip" : "openaip", openaip: "ok", aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   } catch (err) {
     console.error("Airspaces API error:", err);
     return await tryFallback("error");

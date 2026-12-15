@@ -36,9 +36,9 @@ const TYPE_LABEL: Record<number, string> = {
   22: 'TRP', 23: 'TIZ', 24: 'TIA', 25: 'Área de entrenamiento militar', 26: 'CTA', 27: 'ACC',
   28: 'Actividad deportiva o recreativa', 29: 'Restricción de sobrevuelo bajo', 30: 'MRT',
   31: 'TFR', 32: 'Sector VFR', 33: 'Sector FIS', 34: 'LTA', 35: 'UTA', 36: 'MCTR',
-  130: 'No vuelo drones · 5 km del aeropuerto', 131: 'No vuelo drones · 3 km del aeródromo',
-  132: 'No vuelo drones · 1 km del helipuerto', 133: 'Reserva biológica · no vuelo drones',
-  134: 'Área protegida · precaución', 135: 'Sitio sensible · no vuelo drones',
+  130: 'No vuelo drones · aeropuerto', 131: 'No vuelo drones · aeródromo',
+  132: 'No vuelo drones · helipuerto', 133: 'Reserva biológica · no vuelo drones',
+  134: 'Zona de precaución / Área protegida', 135: 'Sitio sensible · no vuelo drones',
 };
 
 const MILITARY_TYPES = new Set([14, 16, 25, 36]);

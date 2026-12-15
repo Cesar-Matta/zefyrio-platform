@@ -4,8 +4,8 @@
 // the drones (the same list the log uses) and the app settings.
 // Everything is private to the pilot: rows and files are only theirs.
 
-import { useState, type ReactNode } from 'react';
-import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2, ShieldCheck, BatteryCharging, Bookmark, Award, Calculator, GraduationCap } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
@@ -17,14 +17,21 @@ import { usePilotData, usePilotSettings, patchPilotData, stateMessage } from './
 import { DRONE_LIMITS } from '@/lib/limits';
 import { fromKmh, toKmh, WIND_UNIT_LABEL, type WindUnit } from '@/lib/units';
 import DroneManager from './DroneManager';
+import BatteryManager from './BatteryManager';
+import InspectionWallet from './InspectionWallet';
+import SpotsManager, { type SpotLocation } from './SpotsManager';
+import PilotPassport from './PilotPassport';
+import QuoteCalculator from './QuoteCalculator';
+import CoursesManager from './CoursesManager';
 import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useStore } from '@/store/useStore';
 import { OPERATION_TYPES, AUTHORITIES } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
 
-export type ProfileView = 'home' | 'datos' | 'docs' | 'drones' | 'config';
+export type ProfileView = 'home' | 'wallet' | 'datos' | 'docs' | 'courses' | 'drones' | 'batteries' | 'spots' | 'passport' | 'quotes' | 'config';
 
 const COUNTRIES = [
   ['CO', 'Colombia'], ['HN', 'Honduras'], ['US', 'Estados Unidos'], ['MX', 'México'], ['GT', 'Guatemala'],
@@ -45,29 +52,76 @@ const DOC_HINTS: Partial<Record<DocKind, string>> = {
 };
 
 /** Mount it only while open (with a key per start view) so it starts fresh each time. */
-export default function ProfileSheet({ open, onClose, startView = 'home' }: { open: boolean; onClose: () => void; startView?: ProfileView }) {
+export default function ProfileSheet({
+  open,
+  onClose,
+  startView = 'home',
+  currentLocation,
+  onSelectSpot,
+}: {
+  open: boolean;
+  onClose: () => void;
+  startView?: ProfileView;
+  currentLocation?: SpotLocation | null;
+  onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
+}) {
+  const { tr } = useTranslation();
   const [view, setView] = useState<ProfileView>(startView);
   const [editingDoc, setEditingDoc] = useState<Omit<PilotDocument, 'user_id'> | null>(null);
 
 
   const titles: Record<ProfileView, string> = {
-    home: 'Mi perfil', datos: 'Datos personales', docs: 'Licencias y certificados', drones: 'Mis drones', config: 'Configuración',
+    home: tr('Mi perfil', 'My Profile', 'Meu perfil'),
+    wallet: tr('Carnet de inspección', 'Inspection ID Pass', 'Carteirinha de inspeção'),
+    datos: tr('Datos personales', 'Personal Details', 'Dados pessoais'),
+    docs: tr('Licencias y certificados', 'Licenses & Certificates', 'Licenças e certificados'),
+    courses: tr('Cursos y Hoja de Vida', 'Courses & Resume', 'Cursos e Currículo'),
+    drones: tr('Mis drones', 'My Drones', 'Meus drones'),
+    batteries: tr('Baterías y mantenimiento', 'Batteries & Maintenance', 'Baterias e manutenção'),
+    spots: tr('Mis Spots y resumen', 'My Spots & Briefing', 'Meus Spots e resumo'),
+    passport: tr('Pasaporte de piloto', 'Pilot Passport', 'Passaporte de piloto'),
+    quotes: tr('Cotizador e ingresos', 'Quotes & Income', 'Orçamentos e receita'),
+    config: tr('Configuración', 'Settings', 'Configurações'),
   };
-  const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView('home')) : null;
+  const backTarget: ProfileView = startView === 'wallet' && view !== 'home' ? 'home' : 'home';
+  const backLabel = editingDoc ? tr('Licencias y certificados', 'Licenses & Certificates', 'Licenças e certificados') : tr('Mi perfil', 'My Profile', 'Meu perfil');
+  const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView(backTarget)) : null;
+
+  const subtitleMap: Partial<Record<ProfileView, string>> = {
+    home: tr('Identidad, equipo, operación y ajustes', 'Identity, gear, operations & settings', 'Identidade, equipamento, operação e ajustes'),
+    wallet: tr('Anverso y reverso listos para inspección o impresión', 'Front & back ready for field inspection or print', 'Frente e verso prontos para inspeção ou impressão'),
+    courses: tr('Especializaciones en drones y Hoja de Vida en PDF', 'Drone specializations & PDF Pilot Resume', 'Especializações em drones e Currículo em PDF'),
+    batteries: tr('Ciclos LiPo (-1 / +1) y mantenimiento administrable', 'LiPo cycles (-1 / +1) & manageable maintenance', 'Ciclos LiPo (-1 / +1) e manutenção gerenciável'),
+    spots: tr('Tus sitios favoritos de vuelo y aviso matutino', 'Favorite flying spots & morning briefing', 'Seus locais favoritos de voo e aviso matinal'),
+    passport: tr('Rangos, logros y tarjeta compartible', 'Ranks, achievements & shareable card', 'Patentes, conquistas e cartão compartilhável'),
+    quotes: tr('Cotizaciones en PDF y control de ingresos mensuales', 'PDF quotes & monthly income tracking', 'Orçamentos em PDF e controle de receita mensal'),
+    config: tr('Unidades, límites de vuelo y satélites GNSS', 'Units, flight limits & GNSS satellites', 'Unidades, limites de voo e satélites GNSS'),
+  };
 
   return (
     <Sheet open={open} onClose={onClose} fullScreen title={editingDoc ? DOC_KIND_LABEL[editingDoc.kind] : titles[view]}
-      subtitle={view === 'home' ? 'Solo tú puedes ver estos datos' : view === 'config' ? 'Unidades, límites de vuelo y satélites GNSS' : undefined}>
+      subtitle={editingDoc ? undefined : subtitleMap[view]}>
       {back && (
         <button type="button" onClick={back} className="self-start text-[15px] -mt-1" style={{ color: 'var(--z-cyan)' }}>
-          ‹ {editingDoc ? 'Licencias y certificados' : 'Mi perfil'}
+          ‹ {backLabel}
         </button>
       )}
       {view === 'home' && <Home go={setView} />}
+      {view === 'wallet' && <InspectionWallet onEdit={() => setView('home')} />}
       {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : 'home')} />}
       {view === 'docs' && !editingDoc && <DocsList onEdit={setEditingDoc} />}
       {view === 'docs' && editingDoc && <DocEditor initial={editingDoc} onDone={() => setEditingDoc(null)} />}
+      {view === 'courses' && <CoursesManager />}
       {view === 'drones' && <DroneManager />}
+      {view === 'batteries' && <BatteryManager />}
+      {view === 'spots' && (
+        <SpotsManager
+          currentLocation={currentLocation}
+          onSelectSpot={onSelectSpot ? (spot, tab) => { onSelectSpot(spot, tab); onClose(); } : undefined}
+        />
+      )}
+      {view === 'passport' && <PilotPassport />}
+      {view === 'quotes' && <QuoteCalculator />}
       {view === 'config' && <ConfigForm />}
     </Sheet>
   );
@@ -75,7 +129,11 @@ export default function ProfileSheet({ open, onClose, startView = 'home' }: { op
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 function Home({ go }: { go: (v: ProfileView) => void }) {
-  const { profile, documents, drones, state, userId } = usePilotData();
+  const { tr } = useTranslation();
+  const { profile, documents, drones, state, userId, reload } = usePilotData();
+  useEffect(() => {
+    void reload();
+  }, [reload]);
   const blocked = stateMessage(state);
   const warn = expiringItems(documents, drones, profile?.settings?.warnDays ?? 30);
   const country = COUNTRIES.find(([c]) => c === profile?.country)?.[1];
@@ -123,11 +181,26 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
         </Group>
       )}
 
-      <Group>
-        <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
-        <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
-        <NavRow icon={<DroneIcon className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
-        <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración" onClick={() => go('config')} />
+      <Group title={tr('Credenciales del piloto', 'Pilot Credentials', 'Credenciais do piloto')}>
+        <NavRow icon={<User className="w-4 h-4" />} label={tr('Datos personales', 'Personal details', 'Dados pessoais')} detail={profile?.full_name ? undefined : tr('Pendiente', 'Pending', 'Pendente')} onClick={() => go('datos')} />
+        <NavRow icon={<FileBadge className="w-4 h-4" />} label={tr('Licencias y certificados', 'Licenses & certificates', 'Licenças e certificados')} detail={String(documents.length)} onClick={() => go('docs')} />
+        <NavRow icon={<GraduationCap className="w-4 h-4" />} label={tr('Cursos y Hoja de Vida PDF', 'Courses & Resume PDF', 'Cursos e Currículo PDF')} detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label={tr('Carnet de inspección', 'Inspection ID Pass', 'Carteirinha de inspeção')} detail={tr('Anverso / Reverso', 'Front / Back', 'Frente / Verso')} onClick={() => go('wallet')} />
+        <NavRow icon={<Award className="w-4 h-4" />} label={tr('Pasaporte de piloto', 'Pilot Passport', 'Passaporte de piloto')} detail={tr('Rangos', 'Ranks', 'Patentes')} onClick={() => go('passport')} />
+      </Group>
+
+      <Group title={tr('Mi equipo', 'My Gear', 'Meu equipamento')}>
+        <NavRow icon={<DroneIcon className="w-4 h-4" />} label={tr('Mis drones', 'My drones', 'Meus drones')} detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
+        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label={tr('Baterías y mantenimiento', 'Batteries & maintenance', 'Baterias e manutenção')} detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
+      </Group>
+
+      <Group title={tr('Operación y negocio', 'Operations & Business', 'Operação e negócio')}>
+        <NavRow icon={<Bookmark className="w-4 h-4" />} label={tr('Mis Spots y resumen', 'My Spots & briefing', 'Meus Spots e resumo')} detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
+        <NavRow icon={<Calculator className="w-4 h-4" />} label={tr('Cotizador e ingresos', 'Quotes & income', 'Orçamentos e receita')} detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
+      </Group>
+
+      <Group title={tr('Preferencias', 'Preferences', 'Preferências')}>
+        <NavRow icon={<Settings className="w-4 h-4" />} label={tr('Configuración y límites', 'Settings & limits', 'Configurações e limites')} onClick={() => go('config')} />
       </Group>
     </div>
   );
@@ -346,13 +419,14 @@ const THRESHOLD_PRESETS: Array<{ id: string; label: string; sub: string; patch: 
 ];
 
 function ConfigForm() {
-  const { state, drones } = usePilotData();
+  const { state, profileState, drones } = usePilotData();
   const effectiveSettings = usePilotSettings();
   const [p, setP] = useDraftProfile();
   const [draft, setDraft] = useState<PilotSettings>(() => ({ ...effectiveSettings }));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const { isDark, toggleTheme } = useTheme();
+  const { tr } = useTranslation();
   const locale = useStore((s) => s.locale);
   const setLocale = useStore((s) => s.setLocale);
 
@@ -417,72 +491,96 @@ function ConfigForm() {
       maxTempC: Math.max(20, Math.min(55, Math.round(maxT))),
     };
     setDraft(finalSettings);
-    setSaving(true);
     setMsg(null);
-    // Apply immediately on this device (updates units, limits and GNSS live)
-    patchPilotData({ localSettings: finalSettings });
-    if (p && state === 'live') {
+    // With an account the settings live there only: a copy kept on the device
+    // while offline could later be lost or overwrite newer ones.
+    if (p) {
+      if (profileState === 'loading') {
+        setMsg({ tone: 'error', text: 'Todavía estamos cargando tu cuenta. Inténtalo en un momento.' });
+        return;
+      }
+      if (profileState === 'offline') {
+        setMsg({ tone: 'error', text: 'Sin conexión con tu cuenta: no se guardó. Inténtalo cuando vuelva la conexión.' });
+        return;
+      }
+      if (profileState !== 'live') {
+        // The account can't store settings right now (not set up or failing):
+        // apply them here so the GO / NO-GO uses them meanwhile.
+        patchPilotData({ localSettings: finalSettings });
+        setMsg({ tone: 'error', text: `Aplicada solo en este equipo. ${stateMessage(profileState) ?? ''}`.trim() });
+        return;
+      }
+      setSaving(true);
       const res = await saveProfile({ ...p, settings: finalSettings });
       setSaving(false);
       if (res.data) {
         patchPilotData({ profile: res.data });
-        setMsg({ tone: 'ok', text: 'Configuración guardada y sincronizada en tu cuenta.' });
+        setMsg({ tone: 'ok', text: 'Configuración guardada en tu cuenta.' });
       } else {
-        setMsg({ tone: 'ok', text: 'Aplicada en este equipo (pendiente de sincronizar en la nube).' });
+        setMsg({ tone: 'error', text: 'No se pudo guardar en tu cuenta. Inténtalo de nuevo.' });
       }
       return;
     }
-    setSaving(false);
-    setMsg({ tone: 'ok', text: 'Configuración aplicada y guardada en este equipo.' });
+    patchPilotData({ localSettings: finalSettings });
+    setMsg({ tone: 'ok', text: 'Configuración guardada en este equipo.' });
   };
 
   return (
     <div className="flex flex-col gap-4 pb-6">
       {/* Screen & language */}
-      <Group title="Pantalla e idioma" footer="El tema y el idioma se aplican al momento.">
-        <Row label="Modo oscuro">
+      <Group title={tr('Pantalla e idioma', 'Display & Language', 'Tela e idioma')} footer={tr('El tema y el idioma se aplican al momento.', 'Theme and language apply immediately.', 'Tema e idioma são aplicados na hora.')}>
+        <Row label={tr('Modo oscuro', 'Dark mode', 'Modo escuro')}>
           <input type="checkbox" className="ml-auto w-5 h-5 accent-[var(--z-cyan)]" checked={isDark} onChange={toggleTheme} />
         </Row>
-        <SelectRow label="Idioma" value={locale} onChange={(v) => v && setLocale(v)} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
+        <SelectRow
+          label={tr('Idioma', 'Language', 'Idioma')}
+          value={locale}
+          onChange={(v) => v && setLocale(v)}
+          options={[
+            { value: 'es', label: '🇨🇴 Español' },
+            { value: 'en', label: '🇺🇸 English' },
+            { value: 'pt', label: '🇧🇷 Português (Brasil)' },
+          ]}
+        />
       </Group>
 
       {/* Units */}
-      <Group title="Unidades de medida" footer="Se aplican en Vuelo, Clima, Bitácora y Reportes PDF.">
+      <Group title={tr('Unidades de medida', 'Units', 'Unidades de medida')} footer={tr('Se aplican en Vuelo, Clima, Bitácora y Reportes PDF.', 'Applied across Flight, Weather, Logbook and PDF Reports.', 'Aplicadas em Voo, Clima, Diário e Relatórios PDF.')}>
         <SelectRow
-          label="Viento"
+          label={tr('Viento', 'Wind', 'Vento')}
           value={windUnit}
           onChange={(v) => upS({ windUnit: (v || 'kt') as WindUnit }, true)}
           options={[
-            { value: 'kt', label: 'Nudos (kt)' },
+            { value: 'kt', label: tr('Nudos (kt)', 'Knots (kt)', 'Nós (kt)') },
             { value: 'kmh', label: 'km/h' },
             { value: 'ms', label: 'm/s' },
             { value: 'mph', label: 'mph' },
           ]}
         />
         <SelectRow
-          label="Temperatura"
+          label={tr('Temperatura', 'Temperature', 'Temperatura')}
           value={draft.tempUnit ?? 'c'}
           onChange={(v) => upS({ tempUnit: (v || 'c') as 'c' | 'f' })}
           options={[{ value: 'c', label: 'Celsius (°C)' }, { value: 'f', label: 'Fahrenheit (°F)' }]}
         />
         <SelectRow
-          label="Altura"
+          label={tr('Altura', 'Altitude', 'Altitude')}
           value={draft.altitudeUnit ?? 'ft'}
           onChange={(v) => upS({ altitudeUnit: (v || 'ft') as 'ft' | 'm' })}
-          options={[{ value: 'ft', label: 'Pies (ft)' }, { value: 'm', label: 'Metros (m)' }]}
+          options={[{ value: 'ft', label: tr('Pies (ft)', 'Feet (ft)', 'Pés (ft)') }, { value: 'm', label: tr('Metros (m)', 'Meters (m)', 'Metros (m)') }]}
         />
         <SelectRow
-          label="Distancia / visibilidad"
+          label={tr('Distancia / visibilidad', 'Distance / visibility', 'Distância / visibilidade')}
           value={distUnit}
           onChange={(v) => upS({ distanceUnit: (v || 'km') as 'km' | 'mi' })}
-          options={[{ value: 'km', label: 'Kilómetros (km)' }, { value: 'mi', label: 'Millas (mi)' }]}
+          options={[{ value: 'km', label: tr('Kilómetros (km)', 'Kilometers (km)', 'Quilômetros (km)') }, { value: 'mi', label: tr('Millas (mi)', 'Miles (mi)', 'Milhas (mi)') }]}
         />
       </Group>
 
       {/* One-tap drone threshold presets */}
       <div className="flex flex-col gap-1.5">
         <p className="text-[11px] font-semibold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-          Perfiles rápidos de límites
+          {tr('Perfiles rápidos de límites', 'Quick limit presets', 'Perfis rápidos de limites')}
         </p>
         <div className="grid grid-cols-3 gap-2">
           {THRESHOLD_PRESETS.map((preset) => (
@@ -625,8 +723,8 @@ function ConfigForm() {
         />
         <div className="px-3.5 py-3 flex flex-col gap-2">
           <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>
-            Constelaciones sin dron elegido
-            <span className="block text-[11px]" style={{ color: 'var(--z-muted)' }}>Cada dron guarda las suyas en Mis drones.</span>
+            {tr('Constelaciones sin dron elegido', 'Constellations with no drone picked', 'Constelações sem drone escolhido')}
+            <span className="block text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('Cada dron guarda las suyas en Mis drones.', 'Each drone keeps its own in My drones.', 'Cada drone guarda as suas em Meus drones.')}</span>
           </span>
           <div className="grid grid-cols-4 gap-1.5">
             {ALL_CONSTELLATIONS.map((c) => {
@@ -677,16 +775,16 @@ function ConfigForm() {
             gnssConstellations: [...ALL_CONSTELLATIONS],
           }, true)}
         >
-          Restablecer
+          {tr('Restablecer', 'Reset', 'Redefinir')}
         </Button>
         <div className="flex-1">
-          <Button full onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar configuración'}</Button>
+          <Button full onClick={save} disabled={saving}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar configuración', 'Save settings', 'Salvar configurações')}</Button>
         </div>
       </div>
 
-      {stateMessage(state) && (
+      {!p && (
         <p className="text-[11px] text-center px-2" style={{ color: 'var(--z-muted)' }}>
-          Tus preferencias de unidades y límites también se guardan en este equipo aunque no hayas iniciado sesión.
+          {tr('Sin cuenta, tus preferencias de unidades y límites se guardan solo en este equipo.', 'Without an account, your unit and limit preferences are saved only on this device.', 'Sem conta, suas preferências de unidades e limites ficam salvas apenas neste aparelho.')}
         </p>
       )}
     </div>

@@ -8,6 +8,10 @@
 // instead of pretending.
 
 import { createClient } from '@/lib/supabase/client';
+import type { DroneBattery, MaintenanceRecord, MaintenanceTask, MaintenanceLogEntry } from '@/lib/batteries';
+import type { FavoriteSpot, MorningBriefPref } from '@/lib/spots';
+import type { MissionQuote } from '@/lib/quotes';
+import type { PilotCourse } from '@/lib/courses';
 import { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem } from '@/lib/pilotExpiry';
 
 export { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem };
@@ -47,6 +51,22 @@ export interface PilotSettings {
   warnDays?: number;
   defaultOperation?: string;
   defaultDroneId?: string | null;
+
+  // Battery health & drone maintenance records
+  batteries?: DroneBattery[];
+  maintenance?: MaintenanceRecord[];
+  maintenanceTasks?: MaintenanceTask[];
+  maintenanceLog?: MaintenanceLogEntry[];
+
+  // Drone courses & specializations for RPAS CV
+  courses?: PilotCourse[];
+
+  // Favorite spots & morning briefing (Fase 4)
+  favoriteSpots?: FavoriteSpot[];
+  morningBrief?: MorningBriefPref;
+
+  // Mission quotes & monthly income tracking (Fase 6)
+  quotes?: MissionQuote[];
 }
 
 const LOCAL_SETTINGS_KEY = 'zefyrio_pilot_settings_v1';
@@ -61,11 +81,22 @@ export function readLocalSettings(): PilotSettings {
   }
 }
 
-export function writeLocalSettings(settings: PilotSettings): void {
+// Set when the device copy was saved without an account. Only such settings may
+// move to an account on first sign-in; a mirror of another pilot's account never.
+const LOCAL_SETTINGS_ANON_KEY = 'zefyrio_pilot_settings_anon_v1';
+
+export function writeLocalSettings(settings: PilotSettings, anonymous = false): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(settings));
+    if (anonymous) window.localStorage.setItem(LOCAL_SETTINGS_ANON_KEY, '1');
+    else window.localStorage.removeItem(LOCAL_SETTINGS_ANON_KEY);
   } catch {}
+}
+
+export function localSettingsAreAnonymous(): boolean {
+  if (typeof window === 'undefined') return false;
+  try { return window.localStorage.getItem(LOCAL_SETTINGS_ANON_KEY) === '1'; } catch { return false; }
 }
 
 export interface PilotProfile {
@@ -176,8 +207,14 @@ function stateFromError(err: PgError | null): DataState {
 
 async function currentUserId(): Promise<string | null> {
   try {
-    const { data } = await createClient().auth.getUser();
-    const uid = data.user?.id ?? null;
+    const sb = createClient();
+    // Read local hydrated session first (instant, avoids 3 parallel /auth/v1/user races on mobile)
+    const { data: sessionData } = await sb.auth.getSession();
+    let uid = sessionData.session?.user?.id ?? null;
+    if (!uid) {
+      const { data } = await sb.auth.getUser();
+      uid = data.user?.id ?? null;
+    }
     if (uid && typeof window !== 'undefined') {
       try { localStorage.setItem(LAST_UID, uid); } catch {}
     }

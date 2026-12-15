@@ -170,7 +170,13 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
       const dropped = initial.photo_paths.filter((p) => !d.photo_paths.includes(p));
       if (dropped.length) removeFiles(dropped);
       patchPilotData({ drones: [...drones.filter((x) => x.id !== res.data!.id), res.data] });
-      if (gnssPick) await savePilotSettings({ ...settings, droneGnss: { ...(settings.droneGnss ?? {}), [res.data.id]: gnssPick } });
+      if (gnssPick) {
+        const where = await savePilotSettings({ ...settings, droneGnss: { ...(settings.droneGnss ?? {}), [res.data.id]: gnssPick } });
+        if (where === 'not_saved') {
+          setError('El dron se guardó, pero los satélites no: no hay conexión con tu cuenta. Vuelve a guardar en un momento.');
+          return;
+        }
+      }
       onDone();
     } else {
       setError(stateMessage(res.state) ?? 'No se pudo guardar el dron.');

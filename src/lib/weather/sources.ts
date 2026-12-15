@@ -51,13 +51,15 @@ export interface WeatherNow {
   fills: FieldFill[];          // values taken from another source or calculated
   ageMin: number | null;       // set when the whole reading is an older saved one
   rainNow: boolean | null;     // METAR reports rain/drizzle/storm now (no amount)
+  elevationM?: number | null;  // terrain elevation (m MSL)
+  pressureHpa?: number | null; // sea-level pressure QNH (hPa)
 }
 
 const n = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
 export const OPEN_METEO_PARAMS =
-  'current=temperature_2m,apparent_temperature,dew_point_2m,precipitation,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
+  'current=temperature_2m,apparent_temperature,dew_point_2m,precipitation,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl' +
   '&hourly=wind_speed_10m,wind_speed_80m,wind_speed_120m,wind_direction_10m,wind_gusts_10m,precipitation,precipitation_probability,visibility' +
   '&daily=sunrise,sunset&timezone=auto&forecast_days=3';
 
@@ -130,6 +132,8 @@ export function parseOpenMeteo(d: any): WeatherNow | null {
     fills: [],
     ageMin: null,
     rainNow: null,
+    elevationM: n(d?.elevation),
+    pressureHpa: n(c.pressure_msl),
   };
 }
 
@@ -195,6 +199,8 @@ export function parseMetNo(d: any, now: Date = new Date()): WeatherNow | null {
     fills: [],
     ageMin: null,
     rainNow: null,
+    elevationM: n(d?.geometry?.coordinates?.[2]),
+    pressureHpa: n(det.air_pressure_at_sea_level),
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

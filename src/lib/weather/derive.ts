@@ -58,3 +58,75 @@ export const WIND_ALOFT_EXPONENT = 0.2;
 export function windAtHeight(wind10Kmh: number, heightM: number): number {
   return wind10Kmh * Math.pow(heightM / 10, WIND_ALOFT_EXPONENT);
 }
+
+/**
+ * Standard aviation ISA Density Altitude (ft) from terrain elevation (m MSL),
+ * outside air temperature (°C) and sea-level pressure QNH (hPa).
+ */
+export function densityAltitudeFt(elevationM: number, tempC: number, pressureHpa: number | null): number {
+  const elevFt = elevationM * 3.28084;
+  const paFt = pressureHpa != null ? elevFt + (1013.25 - pressureHpa) * 30 : elevFt;
+  const isaTempC = 15 - 1.98 * (paFt / 1000);
+  return Math.round(paFt + 120 * (tempC - isaTempC));
+}
+
+/** Optical fog / lens & propeller condensation risk from temperature - dew point spread. */
+export function condensationRisk(tempC: number, dewC: number | null): {
+  spreadC: number;
+  level: 'high' | 'moderate' | 'low';
+  label: string;
+  tip: string;
+} | null {
+  if (dewC === null) return null;
+  const spreadC = Math.round((tempC - dewC) * 10) / 10;
+  if (spreadC <= 1.5) {
+    return {
+      spreadC,
+      level: 'high',
+      label: tempC <= 4 ? 'Riesgo de hielo / niebla' : 'Alto riesgo de condensación',
+      tip: tempC <= 4
+        ? 'Riesgo de escarcha en hélices y niebla repentina.'
+        : 'Probable empañamiento en cámara/sensores y neblina baja.',
+    };
+  }
+  if (spreadC <= 3.0) {
+    return {
+      spreadC,
+      level: 'moderate',
+      label: 'Condensación moderada',
+      tip: 'Aclimata el dron 2–3 min antes de volar para evitar empañamiento.',
+    };
+  }
+  return {
+    spreadC,
+    level: 'low',
+    label: 'Aire seco para óptica',
+    tip: 'Sin riesgo de empañamiento en cámara ni hélices.',
+  };
+}
+
+/**
+ * Practical usable flight time per battery (minutes) after:
+ *  - 20% mandatory RTH battery reserve
+ *  - ~2.8% rotor efficiency loss per 1,000 ft of positive density altitude
+ *  - Wind-fighting penalty when wind/gusts exceed 14 km/h
+ */
+export function estimatedFlightMinutes(
+  nominalMin: number,
+  daFt: number | null,
+  windKmh: number,
+): { usableMin: number; lossPct: number; reason: string } {
+  const daPenalty = daFt != null && daFt > 0 ? Math.min(0.28, (daFt / 1000) * 0.028) : 0;
+  const windPenalty = windKmh > 14 ? Math.min(0.25, ((windKmh - 14) / 30) * 0.22) : 0;
+  const totalEnvLoss = Math.min(0.45, daPenalty + windPenalty);
+  // 0.80 keeps 20% RTH landing reserve.
+  const usableMin = Math.max(5, Math.round(nominalMin * 0.8 * (1 - totalEnvLoss)));
+  const lossPct = Math.round(totalEnvLoss * 100);
+  const parts: string[] = [];
+  if (daPenalty >= 0.05) parts.push('aire menos denso por altura/calor');
+  if (windPenalty >= 0.05) parts.push('viento en contra');
+  const reason = parts.length
+    ? `Incluye 20% de reserva RTH y ~${lossPct}% de consumo extra por ${parts.join(' y ')}.`
+    : 'Incluye 20% de reserva de batería para retorno seguro (RTH).';
+  return { usableMin, lossPct, reason };
+}

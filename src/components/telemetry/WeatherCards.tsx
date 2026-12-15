@@ -15,25 +15,37 @@ interface WeatherCardsProps {
 }
 
 export default function WeatherCards({ temperature, feelsLike, precipMm, clouds }: WeatherCardsProps) {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const settings = usePilotSettings();
   const tUnit = settings.tempUnit ?? 'c';
   const isHot = temperature >= 28;
   const isWarm = temperature >= 18 && temperature < 28;
   const isCold = temperature < 12;
   const tempAccent = isHot ? '#ff5722' : isWarm ? '#ff9500' : isCold ? '#38bdf8' : '#007aff';
-  const tempLabel = isHot ? 'Calor intenso' : isWarm ? 'Cálido / templado' : isCold ? 'Frío' : 'Fresco';
+  const tempLabel = isHot
+    ? tr('Calor intenso', 'Hot', 'Calor intenso')
+    : isWarm
+      ? tr('Cálido / templado', 'Warm / mild', 'Ameno / quente')
+      : isCold
+        ? tr('Frío', 'Cold', 'Frio')
+        : tr('Fresco', 'Cool', 'Fresco');
   const tempTip = temperature > 33
-    ? 'Vigila temperatura de baterías'
+    ? tr('Vigila temperatura de baterías', 'Watch battery temperature', 'Monitore a temperatura das baterias')
     : temperature < 8
-      ? 'Precalienta baterías antes de volar'
-      : 'Rango térmico cómodo para el dron';
+      ? tr('Precalienta baterías antes de volar', 'Pre-warm batteries before flying', 'Pré-aqueça as baterias antes de voar')
+      : tr('Rango térmico cómodo para el dron', 'Comfortable thermal range for drone', 'Faixa térmica confortável para o drone');
   const tempBarPct = Math.max(5, Math.min(100, ((temperature + 5) / 45) * 100));
 
   const raining = precipMm !== null && precipMm > 0;
   const heavyRain = precipMm !== null && precipMm >= 2;
   const rainColor = precipMm === null ? 'var(--color-system-orange)' : raining ? '#3b82f6' : 'var(--color-system-green)';
-  const rainLabel = precipMm === null ? 'Sin dato' : heavyRain ? 'Lluvia fuerte' : raining ? 'Llovizna / lluvia' : 'Sin lluvia';
+  const rainLabel = precipMm === null
+    ? tr('Sin dato', 'No data', 'Sem dado')
+    : heavyRain
+      ? tr('Lluvia fuerte', 'Heavy rain', 'Chuva forte')
+      : raining
+        ? tr('Llovizna / lluvia', 'Drizzle / rain', 'Garoa / chuva')
+        : tr('Sin lluvia', 'No rain', 'Sem chuva');
 
   return (
     <div className="grid grid-cols-2 gap-3 w-full">

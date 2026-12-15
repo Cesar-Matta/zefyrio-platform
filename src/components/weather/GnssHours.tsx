@@ -41,8 +41,8 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
       ? { ...settings, droneGnss: { ...(settings.droneGnss ?? {}), [drone.id]: next } }
       : { ...settings, gnssConstellations: next };
     setSaveNote(null);
-    const cloud = await savePilotSettings(nextSettings);
-    setSaveNote(cloud ? 'Guardado en tu cuenta.' : 'Guardado en este equipo.');
+    const where = await savePilotSettings(nextSettings);
+    setSaveNote(where === 'account' ? 'Guardado en tu cuenta.' : where === 'device' ? 'Guardado en este equipo.' : 'No se guardó: sin conexión con tu cuenta. Inténtalo en un momento.');
   };
 
   const [mask, setMask] = useState<number>(settings.gnssMaskDeg ?? 5);

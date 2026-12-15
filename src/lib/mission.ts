@@ -47,6 +47,9 @@ export const PREFLIGHT_ITEMS: ChecklistItem[] = [
   { id: 'briefing', label: 'Briefing de seguridad',    hint: 'Roles, comunicaciones y emergencia claros con el equipo' },
 ];
 
+/** Pre-flight items about the aircraft itself: all of them make the log's "dron revisado". */
+export const DRONE_CHECKS = ['airframe', 'batteries', 'storage', 'rth'] as const;
+
 export const POSTFLIGHT_ITEMS: ChecklistItem[] = [
   { id: 'airframe_post',  label: 'Revisión post-vuelo',   hint: 'Sin daños en hélices, chasis ni sobrecalentamiento' },
   { id: 'batteries_post', label: 'Estado de baterías',    hint: 'Nivel final y temperatura revisados antes de guardar' },

@@ -4,7 +4,7 @@ import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sou
 import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 import { kt } from "@/lib/units";
 import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
-import { feelsLike, sunTimes, windAtHeight } from "@/lib/weather/derive";
+import { feelsLike, sunTimes, windAtHeight, densityAltitudeFt } from "@/lib/weather/derive";
 
 // Utils
 function degToCompass(num: number): string {
@@ -178,15 +178,17 @@ export async function fetchLiveTelemetry(
     let status: 'GO' | 'CAUTION' | 'NO-GO' = 'GO';
     let message = "Condiciones dentro de tus límites: viento, lluvia, visibilidad, temperatura y Kp en rango.";
 
-    if ((precip !== null && precip > limits.maxPrecipMm) || (w.rainNow === true && limits.maxPrecipMm === 0)) {
+    // rainNow comes from the airport report only when the model has no amount
+    // (lib/weather/metar.ts), so its intensity is unknown: treat it as NO-GO.
+    if ((precip !== null && precip > limits.maxPrecipMm) || w.rainNow === true) {
         status = 'NO-GO';
         message = w.rainNow === true && !(precip !== null && precip > limits.maxPrecipMm)
-          ? "Lluvia reportada en el aeropuerto más cercano. Riesgo de daño en motores y electrónica."
+          ? "Precipitación o tormenta reportada en el aeropuerto más cercano. Riesgo de daño en motores y electrónica."
           : `Precipitación detectada (${precip?.toFixed(1)} mm/h). Supera tu límite de lluvia.`;
     } else if (gusts !== null && gusts > limits.gustsKmh) {
         status = 'NO-GO';
         message = `Ráfagas extremas (${kt(gusts)} kt) en superficie. Superan tu límite configurado (${kt(limits.gustsKmh)} kt).`;
-    } else if ((precip !== null && precip > 0) || w.rainNow === true) {
+    } else if (precip !== null && precip > 0) {
         status = 'CAUTION';
         message = `Llovizna ligera detectada dentro de tu tolerancia (${limits.maxPrecipMm} mm/h). Requiere dron sellado IP54+.`;
     } else if (refAloft !== null && refAloft > limits.wind120mKmh && limits.windAltitudeM !== 10) {
@@ -340,6 +342,9 @@ export async function fetchLiveTelemetry(
       feelsLike: w.feelsC,
       dewPoint: w.dewC,
       cloudBase: cloudBaseFt,
+      elevationM: w.elevationM ?? null,
+      pressureHpa: w.pressureHpa ?? null,
+      densityAltitudeFt: w.elevationM != null ? densityAltitudeFt(w.elevationM, w.tempC, w.pressureHpa ?? null) : null,
       precipMm: precip,
       clouds: w.cloudPct,
       weatherSource: w.source,

@@ -5,6 +5,7 @@
 // and a dashed line to the nearest edge of the closest zones with the distance.
 // No shape is made up: a zone without an outline is not drawn here.
 
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -53,6 +54,7 @@ function Fit({ lat, lon, zones, picked }: { lat: number; lon: number; zones: Zon
 }
 
 export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) {
+  const { tr, locale } = useTranslation();
   const la = Math.round(lat * 1000) / 1000;
   const lo = Math.round(lon * 1000) / 1000;
   const key = `${la},${lo}`;
@@ -76,7 +78,7 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
           if (!hit || hit.distanceNm > MAP_RADIUS_NM) return;
           zones.push({
             key: `${f.properties._id ?? f.properties.name ?? 'z'}-${i}`,
-            name: f.properties.name || style.label,
+            name: f.properties.name || style.label.es,
             style, feature: f, distanceNm: hit.distanceNm, inside: hit.inside, edge: hit.edge,
           });
         });
@@ -94,17 +96,21 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
   const outside = zones.filter((z) => !z.inside);
 
   return (
-    <section className="z-card rounded-[22px] p-3 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label="Mapa de zonas cercanas">
+    <section className="z-card rounded-[22px] p-3 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label={tr('Mapa de zonas cercanas', 'Map of nearby zones', 'Mapa de zonas próximas')}>
       <div className="px-1">
-        <h3 className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>Mapa de zonas</h3>
+        <h3 className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Mapa de zonas', 'Zone map', 'Mapa de zonas')}</h3>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
-          Tu punto y las zonas a {MAP_RADIUS_NM} NM, con la distancia hasta el borde de cada una.
+          {tr(
+            `Tu punto y las zonas a ${MAP_RADIUS_NM} NM, con la distancia hasta el borde de cada una.`,
+            `Your position and zones within ${MAP_RADIUS_NM} NM, with the distance to each edge.`,
+            `Sua posição e as zonas a ${MAP_RADIUS_NM} NM, com a distância até a borda de cada uma.`,
+          )}
         </p>
       </div>
 
       {insideZones.length > 0 && (
         <div className="rounded-xl px-3 py-2 text-[13px] font-semibold" style={{ background: 'color-mix(in srgb, var(--color-system-red) 14%, transparent)', color: 'var(--color-system-red)' }}>
-          Estás dentro de {insideZones.map((z) => z.name).join(', ')}.
+          {tr('Estás dentro de', "You're inside", 'Você está dentro de')} {insideZones.map((z) => z.name).join(', ')}.
         </div>
       )}
 
@@ -120,7 +126,7 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
                 style={{ color: z.style.color, weight: on ? 3 : 1.5, fillColor: z.style.color, fillOpacity: on ? 0.35 : 0.18 }}
                 eventHandlers={{ click: () => setPickedKey(on ? null : z.key) }}
               >
-                <Tooltip sticky>{`${z.name} · ${z.style.label}`}</Tooltip>
+                <Tooltip sticky>{`${z.name} · ${z.style.label[locale]}`}</Tooltip>
               </GeoJSON>
             );
           })}
@@ -132,24 +138,32 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
             </Polyline>
           ))}
           <CircleMarker center={[la, lo]} radius={8} pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#0A84FF', fillOpacity: 1 }}>
-            <Tooltip direction="top" offset={[0, -8]}>Tu punto</Tooltip>
+            <Tooltip direction="top" offset={[0, -8]}>{tr('Tu punto', 'You', 'Você')}</Tooltip>
           </CircleMarker>
           {!loading && <Fit lat={la} lon={lo} zones={outside} picked={picked} />}
         </MapContainer>
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center text-[12px]" style={{ background: 'color-mix(in srgb, var(--z-card) 60%, transparent)', color: 'var(--z-muted)', zIndex: 500 }}>
-            Cargando zonas…
+            {tr('Cargando zonas…', 'Loading zones…', 'Carregando zonas…')}
           </div>
         )}
       </div>
 
       {loading ? null : load?.failed ? (
         <p className="text-[12px] px-1" style={{ color: 'var(--color-system-orange)' }}>
-          No pudimos cargar las formas de las zonas ahora. La lista de abajo sigue siendo válida.
+          {tr(
+            'No pudimos cargar las formas de las zonas ahora. La lista de abajo sigue siendo válida.',
+            "We couldn't load the zone shapes right now. The list below is still valid.",
+            'Não foi possível carregar as formas das zonas agora. A lista abaixo continua válida.',
+          )}
         </p>
       ) : zones.length === 0 ? (
         <p className="text-[12px] px-1" style={{ color: 'var(--z-muted)' }}>
-          No hay zonas con forma publicada a {MAP_RADIUS_NM} NM de tu punto.
+          {tr(
+            `No hay zonas con forma publicada a ${MAP_RADIUS_NM} NM de tu punto.`,
+            `No zones with a published shape within ${MAP_RADIUS_NM} NM of you.`,
+            `Não há zonas com forma publicada a ${MAP_RADIUS_NM} NM de você.`,
+          )}
         </p>
       ) : (
         <ul className="flex flex-col">
@@ -167,10 +181,10 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
                   <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: z.style.color }} />
                   <span className="flex-1 min-w-0">
                     <span className="block text-[13px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{z.name}</span>
-                    <span className="block text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{z.style.label}</span>
+                    <span className="block text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{z.style.label[locale]}</span>
                   </span>
                   <span className="text-[12px] font-semibold shrink-0 tabular-nums" style={{ color: z.inside ? 'var(--color-system-red)' : 'var(--z-text)' }}>
-                    {distanceText(z.distanceNm, z.inside)}
+                    {distanceText(z.distanceNm, z.inside, locale)}
                   </span>
                 </button>
               </li>
@@ -179,7 +193,11 @@ export default function AirspaceMap({ lat, lon }: { lat: number; lon: number }) 
         </ul>
       )}
       <p className="text-[11px] px-1" style={{ color: 'var(--z-muted)' }}>
-        Formas tomadas del AIP oficial, OpenAIP o la Aerocivil. La distancia es en línea recta desde tu punto hasta el borde más cercano.
+        {tr(
+          'Formas tomadas de las fuentes oficiales de cada país (AIP, Aerocivil, ANAC) u OpenAIP. La distancia es en línea recta desde tu punto hasta el borde más cercano.',
+          "Shapes from each country's official sources (AIP, Aerocivil, ANAC) or OpenAIP. Distance is a straight line from you to the nearest edge.",
+          'Formas das fontes oficiais de cada país (AIP, Aerocivil, ANAC) ou OpenAIP. A distância é em linha reta da sua posição até a borda mais próxima.',
+        )}
       </p>
     </section>
   );

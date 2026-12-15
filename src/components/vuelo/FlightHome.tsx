@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, type WindUnit } from '@/lib/units';
 import { usePilotSettings } from '@/components/profile/usePilotData';
 import { DRONE_LIMITS } from '@/lib/limits';
@@ -32,6 +33,7 @@ import NoFlyZones from '@/components/telemetry/NoFlyZones';
 import NotamAlert from '@/components/telemetry/NotamAlert';
 import WeatherCards from '@/components/telemetry/WeatherCards';
 import AtmosphereCards from '@/components/telemetry/AtmosphereCards';
+import FlightPerformanceCards from '@/components/telemetry/FlightPerformanceCards';
 import FlightWindow from '@/components/telemetry/FlightWindow';
 import dynamic from 'next/dynamic';
 
@@ -62,7 +64,7 @@ function ageText(min: number): string {
 }
 
 export default function FlightHome({ data, lat, lon, profileLabel, online }: FlightHomeProps) {
-  const { t } = useTranslation();
+  const { t, tr, locale } = useTranslation();
   const settings = usePilotSettings();
   const windUnit: WindUnit = settings.windUnit ?? 'kt';
   const tempUnit = settings.tempUnit ?? 'c';
@@ -100,29 +102,29 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Airspace ──
   const as = airspace.summary;
   let airValue = '…';
-  let airDetail = 'Revisando zonas cercanas';
+  let airDetail = tr('Revisando zonas cercanas', 'Checking nearby zones', 'Verificando zonas próximas');
   let airTone: Tone = 'neutral';
-  if (lat === null) { airValue = '—'; airDetail = 'Falta tu ubicación'; }
-  else if (airspace.error) { airValue = 'Sin verificar'; airDetail = 'No respondió el servicio'; airTone = 'warn'; }
+  if (lat === null) { airValue = '—'; airDetail = tr('Falta tu ubicación', 'Location needed', 'Falta sua localização'); }
+  else if (airspace.error) { airValue = tr('Sin verificar', 'Unverified', 'Não verificado'); airDetail = tr('No respondió el servicio', 'Service did not respond', 'Serviço não respondeu'); airTone = 'warn'; }
   else if (as) {
-    // When OpenAIP is down the server answers from the country's official
-    // AIP; say so, with the edition date, so the pilot knows what "Libre" rests on.
-    // A zone the pilot is inside comes first, even if a worse one is farther away.
     const insideZone = as.zones
       .filter((z) => z.distanceNm === 0 && AIRSPACE_SEVERITY[z.type])
       .sort((a, b) => AIRSPACE_SEVERITY[a.type].priority - AIRSPACE_SEVERITY[b.type].priority)[0];
     if (insideZone) {
       const sev = AIRSPACE_SEVERITY[insideZone.type];
-      // "Dentro" fits the card; the zone and its kind go in the line under it.
-      airValue = 'Dentro';
-      airDetail = `${insideZone.name} (${sev.label.toLowerCase()})`;
+      airValue = tr('Dentro', 'Inside', 'Dentro');
+      airDetail = `${insideZone.name} (${localizeText(sev.label, locale).toLowerCase()})`;
       airTone = AIRSPACE_TONE[sev.tone] ?? 'warn';
     }
-    else if (!as.verified) { airValue = 'Sin verificar'; airDetail = 'Revisa el mapa oficial de tu país'; airTone = 'warn'; }
-    else if (as.count === 0 || !as.worst) { airValue = 'Libre'; airDetail = 'Sin zonas a 15 NM'; airTone = 'good'; }
+    else if (!as.verified) { airValue = tr('Sin verificar', 'Unverified', 'Não verificado'); airDetail = tr('Revisa el mapa oficial de tu país', 'Check your country official map', 'Consulte o mapa oficial do seu país'); airTone = 'warn'; }
+    else if (as.count === 0 || !as.worst) { airValue = tr('Libre', 'Clear', 'Livre'); airDetail = tr('Sin zonas a 15 NM', 'No zones within 15 NM', 'Sem zonas em 15 NM'); airTone = 'good'; }
     else {
-      airValue = as.worst.label;
-      airDetail = `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'estás dentro' : as.worst.distanceNm < 0.1 ? 'a menos de 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`;
+      airValue = localizeText(as.worst.label, locale);
+      airDetail = tr(
+        `${as.count} zona${as.count === 1 ? '' : 's'} cerca${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'estás dentro' : as.worst.distanceNm < 0.1 ? 'a menos de 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
+        `${as.count} zone${as.count === 1 ? '' : 's'} nearby${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'inside' : as.worst.distanceNm < 0.1 ? '< 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
+        `${as.count} zona${as.count === 1 ? '' : 's'} próxima${as.count === 1 ? '' : 's'}${as.worst.distanceNm != null ? ` · ${as.worst.distanceNm === 0 ? 'você está dentro' : as.worst.distanceNm < 0.1 ? '< 0.1 NM' : `${as.worst.distanceNm.toFixed(1)} NM`}` : ''}`,
+      );
       airTone = AIRSPACE_TONE[as.worst.tone] ?? 'warn';
     }
   }
@@ -144,8 +146,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Conditions ──
   const visKm = data.visibility === null ? null : parseFloat(data.visibility);
   const condDetail = [
-    visKm !== null && Number.isFinite(visKm) ? `Visibilidad ${formatDistKm(visKm, distUnit)}` : 'Visibilidad sin dato',
-    data.clouds !== null ? `nubes ${Math.round(data.clouds)}%` : null,
+    visKm !== null && Number.isFinite(visKm) ? `${tr('Visibilidad', 'Visibility', 'Visibilidade')} ${formatDistKm(visKm, distUnit)}` : tr('Visibilidad sin dato', 'Visibility N/A', 'Visibilidade N/D'),
+    data.clouds !== null ? `${tr('nubes', 'clouds', 'nuvens')} ${Math.round(data.clouds)}%` : null,
   ].filter(Boolean).join(' · ');
   const rainNow = data.precipMm !== null && data.precipMm > 0;
 
@@ -155,42 +157,42 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
       <div className="grid grid-cols-2 gap-3">
         <SummaryCard
-          icon={Wind} title="Viento"
+          icon={Wind} title={tr('Viento', 'Wind', 'Vento')}
           value={windKnown ? String(fromKmh(windKmh, windUnit)) : '—'} unit={windKnown ? WIND_UNIT_LABEL[windUnit] : undefined}
-          detail={sample ? 'Buscando…' : gustKnown ? `Ráfagas ${fromKmh(gustKmh as number, windUnit)} ${WIND_UNIT_LABEL[windUnit]} · ${data.surfaceWind.direction}` : 'Ráfagas sin dato'}
+          detail={sample ? tr('Buscando…', 'Loading…', 'Carregando…') : gustKnown ? `${tr('Ráfagas', 'Gusts', 'Rajadas')} ${fromKmh(gustKmh as number, windUnit)} ${WIND_UNIT_LABEL[windUnit]} · ${data.surfaceWind.direction}` : tr('Ráfagas sin dato', 'Gusts N/A', 'Rajadas N/D')}
           tone={windTone} onClick={() => setSheet('wind')}
         />
         <SummaryCard
-          icon={Activity} title="Índice Kp"
+          icon={Activity} title={tr('Índice Kp', 'Kp Index', 'Índice Kp')}
           value={kp === null ? '—' : kp.toFixed(1)}
-          detail={kp === null ? 'Sin dato: revisa antes de volar' : [data.kpSource?.includes('guardada') ? 'Última lectura guardada' : '', data.kpTime ? formatKpBlock(data.kpTime) : ''].filter(Boolean).join(' · ')}
+          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime).replace(/^Hoy\b/, tr('Hoy', 'Today', 'Hoje')).replace(/^Ayer\b/, tr('Ayer', 'Yesterday', 'Ontem')) : ''].filter(Boolean).join(' · ')}
           tone={kpTone} onClick={() => setSheet('kp')}
         />
         <SummaryCard
           icon={RadioTower} title="METAR"
-          value={nearest ? nearest.icaoId : lat === null ? '—' : metar.loading ? '…' : 'Ninguno'}
+          value={nearest ? nearest.icaoId : lat === null ? '—' : metar.loading ? '…' : tr('Ninguno', 'None', 'Nenhum')}
           unit={nearest?.fltcat}
           detail={nearest
-            ? (nearest.distanceKm != null ? `A ${formatDistKm(nearest.distanceKm, distUnit)} de ti` : nearest.name ?? '')
-            : metar.loading ? 'Buscando estaciones' : metar.error ? 'No respondió el servicio' : 'Sin aeropuerto con METAR cerca'}
+            ? (nearest.distanceKm != null ? tr(`A ${formatDistKm(nearest.distanceKm, distUnit)} de ti`, `${formatDistKm(nearest.distanceKm, distUnit)} away`, `A ${formatDistKm(nearest.distanceKm, distUnit)} de você`) : nearest.name ?? '')
+            : metar.loading ? tr('Buscando estaciones', 'Searching stations', 'Buscando estações') : metar.error ? tr('No respondió el servicio', 'Service unavailable', 'Serviço indisponível') : tr('Sin aeropuerto con METAR cerca', 'No nearby METAR station', 'Sem aeroporto com METAR próximo')}
           tone={fltcatTone(nearest?.fltcat)} onClick={() => setSheet('metar')}
         />
         <SummaryCard
-          icon={AirspaceIcon} title="Espacio aéreo"
+          icon={AirspaceIcon} title={tr('Espacio aéreo', 'Airspace', 'Espaço aéreo')}
           value={airValue} detail={airDetail} tone={airTone}
           onClick={() => setSheet('airspace')}
         />
         <SummaryCard
-          icon={Thermometer} title="Condiciones"
+          icon={Thermometer} title={tr('Condiciones', 'Conditions', 'Condições')}
           value={sample ? '—' : `${fromC(data.temperature, tempUnit)}${tempUnitLabel(tempUnit)}`}
-          detail={sample ? 'Buscando…' : rainNow ? `Lloviendo · ${condDetail}` : condDetail}
+          detail={sample ? tr('Buscando…', 'Loading…', 'Carregando…') : rainNow ? `${tr('Lloviendo', 'Raining', 'Chovendo')} · ${condDetail}` : condDetail}
           tone={sample ? 'neutral' : rainNow ? 'bad' : 'neutral'}
           onClick={() => setSheet('conditions')}
         />
         <SummaryCard
-          icon={Sunrise} title="Luz del día"
+          icon={Sunrise} title={tr('Luz del día', 'Daylight', 'Luz do dia')}
           value={!sample && data.sun.sunset ? data.sun.sunset : '—'}
-          detail={!sample && data.sun.sunrise ? `Atardecer · amanece ${data.sun.sunrise}` : 'Sin dato de sol'}
+          detail={!sample && data.sun.sunrise ? tr(`Atardecer · amanece ${data.sun.sunrise}`, `Sunset · sunrise ${data.sun.sunrise}`, `Pôr do sol · nasce ${data.sun.sunrise}`) : tr('Sin dato de sol', 'Sun data N/A', 'Sem dado solar')}
           onClick={() => setSheet('sun')}
         />
       </div>
@@ -205,8 +207,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         >
           <Satellite className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
           <div className="flex-1 min-w-0">
-            <p className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>Satélites GNSS</p>
-            <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>Recepción satelital y señal GPS por horas</p>
+            <p className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>{tr('Satélites GNSS', 'GNSS Satellites', 'Satélites GNSS')}</p>
+            <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{tr('Recepción satelital y señal GPS por horas', 'Hourly satellite reception & GPS lock', 'Recepção de satélites e sinal GPS por hora')}</p>
           </div>
           <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
         </button>
@@ -221,7 +223,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       )}
 
-      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title="Viento" subtitle={`Velocidad, ráfagas y perfil vertical en ${WIND_UNIT_LABEL[windUnit]}`}>
+      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title={tr('Viento', 'Wind')} subtitle={tr(`Velocidad, ráfagas y perfil vertical en ${WIND_UNIT_LABEL[windUnit]}`, `Speed, gusts and vertical profile in ${WIND_UNIT_LABEL[windUnit]}`)}>
         {sample ? <Searching /> : (
           <>
             <WindHeroCard
@@ -242,20 +244,21 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'kp'} onClose={close} fullScreen title="Índice Kp" subtitle="Verificación geomagnética en varias redes">
+      <Sheet open={sheet === 'kp'} onClose={close} fullScreen title={tr('Índice Kp', 'Kp Index')} subtitle={tr('Verificación geomagnética en varias redes', 'Geomagnetic verification across networks')}>
         <KpMultiSourcePanel
           kpIndex={kp}
           kpTime={data.kpTime}
           kpSource={data.kpSource}
           kpForecast={data.kpForecast}
+          limits={L}
         />
       </Sheet>
 
-      <Sheet open={sheet === 'metar'} onClose={close} fullScreen title="METAR cercano" subtitle="Observaciones aeronáuticas oficiales cerca de ti">
+      <Sheet open={sheet === 'metar'} onClose={close} fullScreen title={tr('METAR cercano', 'Nearby METAR')} subtitle={tr('Observaciones aeronáuticas oficiales cerca de ti', 'Official aviation observations near you')}>
         <MetarDetail stations={metar.stations} loading={metar.loading} error={metar.error} />
       </Sheet>
 
-      <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title="Espacio aéreo" subtitle="Zonas y avisos a 15 NM de tu punto">
+      <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title={tr('Espacio aéreo', 'Airspace')} subtitle={tr('Zonas y avisos a 15 NM de tu punto', 'Zones and notices within 15 NM')}>
         {lat !== null && lon !== null ? (
           <>
             <AirspaceMap lat={lat} lon={lon} />
@@ -264,24 +267,32 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
             <NotamAlert lat={lat} lon={lon} />
             <OfficialMaps lat={lat} lon={lon} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
-        ) : <Note tone="warn">Necesitamos tu ubicación para revisar las zonas cercanas.</Note>}
+        ) : <Note tone="warn">{tr('Necesitamos tu ubicación para revisar las zonas cercanas.', 'Location is needed to check nearby airspace.')}</Note>}
       </Sheet>
 
-      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title="Condiciones" subtitle="Temperatura, lluvia, visibilidad y techo de nubes">
+      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title={tr('Condiciones', 'Conditions')} subtitle={tr('Temperatura, lluvia, visibilidad, rocío y altitud de densidad', 'Temperature, rain, visibility, dew point & density altitude')}>
         {sample ? <Searching /> : (
           <>
             <WeatherCards temperature={data.temperature} feelsLike={data.feelsLike} precipMm={data.precipMm} clouds={data.clouds} />
             <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} clouds={data.clouds} />
+            <FlightPerformanceCards
+              temperature={data.temperature}
+              dewPoint={data.dewPoint}
+              elevationM={data.elevationM ?? null}
+              pressureHpa={data.pressureHpa ?? null}
+              densityAltitudeFt={data.densityAltitudeFt ?? null}
+              windKmh={windKnown ? windKmh : 0}
+            />
             <SourceNotes data={data} />
           </>
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'sun'} onClose={close} title="Luz del día" subtitle="Horas de vuelo con luz natural">
+      <Sheet open={sheet === 'sun'} onClose={close} title={tr('Luz del día', 'Daylight')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window')}>
         {sample ? <Searching /> : <FlightWindow sun={data.sun} />}
       </Sheet>
 
-      <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title="Satélites GNSS" subtitle="Calidad de señal satelital y ventanas óptimas">
+      <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title={tr('Satélites GNSS', 'GNSS Satellites')} subtitle={tr('Calidad de señal satelital y ventanas óptimas', 'Satellite signal quality & optimal windows')}>
         {lat !== null && lon !== null ? (
           <GnssHours lat={lat} lon={lon} />
         ) : (
@@ -309,6 +320,7 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
   t: ReturnType<typeof useTranslation>['t'];
   onOpen: () => void;
 }) {
+  const { tr, locale } = useTranslation();
   if (data.isSample) {
     return (
       <div role="status" className="z-card rounded-[22px] px-4 py-3.5" style={{ border: '1px solid var(--z-border)' }}>
@@ -318,7 +330,9 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
             {t('status_nodata')}
           </h2>
         </div>
-        <p className="text-[13px] leading-snug mt-1.5 line-clamp-3" style={{ color: 'var(--z-text)' }}>{data.aiMessage}</p>
+        <p className="text-[13px] leading-snug mt-1.5 line-clamp-3" style={{ color: 'var(--z-text)' }}>
+          {localizeText(data.aiMessage, locale)}
+        </p>
       </div>
     );
   }
@@ -329,7 +343,9 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
   }[status];
   const color = TONE_COLOR[cfg.tone];
   // While the airspace is still being checked, the weather alone can't authorize.
-  const heading = verdict.pending && data.status === 'GO' ? 'REVISANDO EL ESPACIO AÉREO' : t(cfg.key);
+  const heading = verdict.pending && data.status === 'GO'
+    ? tr('REVISANDO EL ESPACIO AÉREO', 'CHECKING AIRSPACE', 'VERIFICANDO O ESPAÇO AÉREO')
+    : t(cfg.key);
   return (
     <button
       onClick={onOpen}
@@ -339,15 +355,23 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
       <div className="flex items-center gap-2.5">
         <cfg.Icon className="w-7 h-7 shrink-0" style={{ color }} strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
-          <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>Condiciones de vuelo</p>
+          <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>
+            {tr('Condiciones de vuelo', 'Flight conditions', 'Condições de voo')}
+          </p>
           <h2 className="text-[20px] font-semibold leading-tight" style={{ color }}>{heading}</h2>
         </div>
         <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
       </div>
-      <p className="text-[13px] leading-snug mt-2 line-clamp-3" style={{ color: 'var(--z-text)' }}>{statusMessage(data, verdict)}</p>
+      <p className="text-[13px] leading-snug mt-2 line-clamp-3" style={{ color: 'var(--z-text)' }}>
+        {localizeText(statusMessage(data, verdict), locale)}
+      </p>
       {data.weatherAgeMin != null && (
         <p className="text-[11px] mt-1.5" style={{ color: 'var(--color-system-orange)' }}>
-          Sin conexión con las fuentes: es la última lectura guardada, de hace {ageText(data.weatherAgeMin)}.
+          {tr(
+            `Sin conexión con las fuentes: es la última lectura guardada, de hace ${ageText(data.weatherAgeMin)}.`,
+            `Offline from weather sources: last saved reading from ${ageText(data.weatherAgeMin)} ago.`,
+            `Sem conexão com as fontes: última leitura salva há ${ageText(data.weatherAgeMin)}.`
+          )}
         </p>
       )}
     </button>
@@ -365,13 +389,20 @@ function WindHeroCard({
   tone: Tone;
   windUnit: WindUnit;
 }) {
+  const { tr } = useTranslation();
   const color = TONE_COLOR[tone];
   const uLabel = WIND_UNIT_LABEL[windUnit];
   const windDisp = windKmh !== null ? fromKmh(windKmh, windUnit) : null;
   const gustDisp = gustKmh !== null ? fromKmh(gustKmh, windUnit) : null;
   const limitDisp = fromKmh(limitGustKmh, windUnit);
   const ratio = gustKmh !== null && limitGustKmh > 0 ? Math.min(100, Math.round((gustKmh / limitGustKmh) * 100)) : 0;
-  const verdictLabel = tone === 'good' ? 'Viento estable para volar' : tone === 'warn' ? 'Ráfagas moderadas · precaución' : tone === 'bad' ? 'Supera límite seguro de ráfagas' : 'Sin lectura';
+  const verdictLabel = tone === 'good'
+    ? tr('Viento estable para volar', 'Steady wind for flying', 'Vento estável para voar')
+    : tone === 'warn'
+      ? tr('Ráfagas moderadas · precaución', 'Moderate gusts · caution', 'Rajadas moderadas · atenção')
+      : tone === 'bad'
+        ? tr('Supera límite seguro de ráfagas', 'Exceeds safe gust limit', 'Acima do limite seguro de rajadas')
+        : tr('Sin lectura', 'No reading', 'Sem leitura');
 
   return (
     <section
@@ -385,7 +416,7 @@ function WindHeroCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Viento en superficie
+            {tr('Viento en superficie', 'Surface wind', 'Vento na superfície')}
           </p>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: 'var(--z-text)' }}>
@@ -399,15 +430,15 @@ function WindHeroCard({
             {verdictLabel}
           </span>
           <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>
-            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> Dirección {direction || '—'}
+            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> {tr('Dirección', 'Direction', 'Direção')} {direction || '—'}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Mini label="Ráfagas" value={gustDisp !== null ? `${gustDisp} ${uLabel}` : '—'} color={color} />
-        <Mini label="Límite dron" value={`${limitDisp} ${uLabel}`} />
-        <Mini label="Margen" value={gustDisp !== null ? `${Math.max(0, Math.round((limitDisp - gustDisp) * 10) / 10)} ${uLabel}` : '—'} color={gustDisp !== null && gustDisp <= limitDisp ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
+        <Mini label={tr('Ráfagas', 'Gusts', 'Rajadas')} value={gustDisp !== null ? `${gustDisp} ${uLabel}` : '—'} color={color} />
+        <Mini label={tr('Límite dron', 'Drone limit', 'Limite drone')} value={`${limitDisp} ${uLabel}`} />
+        <Mini label={tr('Margen', 'Margin', 'Margem')} value={gustDisp !== null ? `${Math.max(0, Math.round((limitDisp - gustDisp) * 10) / 10)} ${uLabel}` : '—'} color={gustDisp !== null && gustDisp <= limitDisp ? 'var(--color-system-green)' : 'var(--color-system-red)'} />
       </div>
 
       {gustKmh !== null && (

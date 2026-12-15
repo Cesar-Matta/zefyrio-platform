@@ -7,6 +7,7 @@ import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, ChevronRight, type Lu
 import type { ForecastResponse, HourlyForecast } from "@/app/api/forecast/route";
 import { kt } from '@/lib/units';
 import Sheet from '@/components/ui/Sheet';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export type ForecastMetric = "wind" | "precipitation" | "visibility" | "uv" | "humidity" | "temperature";
 
@@ -217,6 +218,16 @@ function ForecastCard({
     };
   }, [hourly, cfg]);
 
+  const { tr } = useTranslation();
+  const metricLabel: Record<ForecastMetric, string> = {
+    wind: tr("Viento por horas", "Hourly Wind", "Vento por hora"),
+    precipitation: tr("Lluvia por hora", "Hourly Rain", "Chuva por hora"),
+    temperature: tr("Temperatura", "Temperature", "Temperatura"),
+    uv: tr("Índice UV", "UV Index", "Índice UV"),
+    humidity: tr("Humedad", "Humidity", "Umidade"),
+    visibility: tr("Visibilidad", "Visibility", "Visibilidade"),
+  };
+
   const fmt = cfg.format ?? ((v: number) => v.toFixed(1));
 
   if (loading) {
@@ -224,7 +235,7 @@ function ForecastCard({
       <div className="rounded-[22px] p-4 border animate-pulse" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
         <div className="flex items-center gap-2 mb-3">
           <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent }} />
-          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{cfg.label}</span>
+          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{metricLabel[metric]}</span>
         </div>
         <div className="h-14 rounded-xl" style={{ background: "var(--z-surface)" }} />
       </div>
@@ -236,10 +247,12 @@ function ForecastCard({
       <div className="rounded-[22px] p-4 border" style={{ background: "var(--z-card)", borderColor: "var(--z-border)" }}>
         <div className="flex items-center gap-2 mb-2">
           <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent }} />
-          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{cfg.label}</span>
+          <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{metricLabel[metric]}</span>
         </div>
         <p className="text-[11px]" style={{ color: "var(--z-muted)" }}>
-          {hasForecast ? 'Este pronóstico no incluye este dato por hora.' : 'Buscando el pronóstico…'}
+          {hasForecast
+            ? tr('Este pronóstico no incluye este dato por hora.', 'This forecast does not include hourly data for this metric.', 'Esta previsão não inclui este dado por hora.')
+            : tr('Buscando el pronóstico…', 'Loading forecast…', 'Carregando previsão…')}
         </p>
       </div>
     );
@@ -255,7 +268,7 @@ function ForecastCard({
       <div className="flex items-center gap-1.5 w-full">
         <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.accent }} />
         <span className="text-[10px] font-bold tracking-tight truncate" style={{ color: "var(--z-muted)" }}>
-          {cfg.label}
+          {metricLabel[metric]}
         </span>
         <ChevronRight className="w-3.5 h-3.5 ml-auto shrink-0" style={{ color: "var(--z-muted)", opacity: 0.7 }} />
       </div>
@@ -273,7 +286,7 @@ function ForecastCard({
           className="text-[9px] font-bold px-2 py-0.5 rounded-full"
           style={{ background: `${TIER_COLOR[currentTier]}1c`, color: TIER_COLOR[currentTier] }}
         >
-          {current === null ? "—" : currentTier === "ok" ? "BIEN" : currentTier === "warn" ? "ATENCIÓN" : "RIESGO"}
+          {current === null ? "—" : currentTier === "ok" ? tr("BIEN", "GOOD", "BOM") : currentTier === "warn" ? tr("ATENCIÓN", "CAUTION", "ATENÇÃO") : tr("RIESGO", "RISK", "RISCO")}
         </span>
       </div>
 
@@ -282,7 +295,7 @@ function ForecastCard({
       </div>
 
       <div className="flex items-center justify-between gap-1 text-[10px] w-full" style={{ color: "var(--z-muted)" }}>
-        <span className="truncate">Pico {peak === null ? "—" : `${fmt(peak)}${cfg.unit ? ` ${cfg.unit}` : ''}`} · {peakHour}</span>
+        <span className="truncate">{tr("Pico", "Peak", "Pico")} {peak === null ? "—" : `${fmt(peak)}${cfg.unit ? ` ${cfg.unit}` : ''}`} · {peakHour}</span>
       </div>
     </button>
   );

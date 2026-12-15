@@ -5,10 +5,9 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
-  saveProfile,
   loadDrones, loadProfile, loadDocuments,
   cachedDrones, cachedProfile, cachedDocuments,
-  readLocalSettings, writeLocalSettings,
+  readLocalSettings, writeLocalSettings, localSettingsAreAnonymous, saveProfile,
   type Drone, type PilotDocument, type PilotProfile, type PilotSettings, type DataState,
 } from '@/lib/api/pilot';
 import { createClient } from '@/lib/supabase/client';
@@ -19,10 +18,12 @@ interface PilotSnapshot {
   documents: PilotDocument[];
   localSettings: PilotSettings;
   state: DataState | 'loading';
+  /** State of the profile load alone (settings are saved there). */
+  profileState: DataState | 'loading';
   userId: string | null;
 }
 
-let snap: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', userId: null };
+let snap: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', profileState: 'loading', userId: null };
 let primed = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -33,41 +34,82 @@ function set(next: Partial<PilotSnapshot>) {
 }
 
 let inflight: Promise<void> | null = null;
+// Bumped on sign-in / sign-out: a reload started before must not write the
+// previous pilot's data back.
+let authGen = 0;
+// Bumped on every local save: a reload that read the account before the save
+// must not put the old profile or settings back.
+let dataGen = 0;
+let rerun = false;
 export function reloadPilotData(): Promise<void> {
   if (inflight) return inflight;
-  inflight = (async () => {
+  const gen = authGen;
+  const startData = dataGen;
+  const run = (async () => {
     const [d, p, docs] = await Promise.all([loadDrones(), loadProfile(), loadDocuments()]);
+    if (gen !== authGen) return;
     // The worst state wins, so a missing table isn't hidden by one that works.
     const order: DataState[] = ['needs-setup', 'signed-out', 'error', 'offline', 'live'];
     const state = order.find((s) => [d.state, p.state, docs.state].includes(s)) ?? 'live';
-    set({ drones: d.data, profile: p.data, documents: docs.data, state, userId: d.userId ?? p.userId });
-  })().finally(() => { inflight = null; });
-  return inflight;
+    const userId = d.userId ?? p.userId;
+    // A save happened meanwhile: this answer may be older, so fetch again.
+    if (dataGen !== startData) { rerun = true; return; }
+    let profile = p.data;
+    let localSettings = snap.localSettings;
+    if (p.state === 'live') {
+      const hasCloud = profile?.settings && Object.keys(profile.settings).length > 0;
+      if (profile && !hasCloud && Object.keys(localSettings).length > 0 && localSettingsAreAnonymous()) {
+        // First sign-in with settings made on this device: move them to the account.
+        const saved = await saveProfile({ ...profile, settings: localSettings });
+        if (gen !== authGen || dataGen !== startData) { rerun = true; return; }
+        if (saved.data) { profile = saved.data; writeLocalSettings(localSettings); }
+      } else if (profile) {
+        // Signed in, the account's settings are the ones that count, so another
+        // pilot's limits on a shared device never judge GO / NO-GO.
+        localSettings = profile.settings ?? {};
+        writeLocalSettings(localSettings);
+      }
+    }
+    set({ drones: d.data, profile, documents: docs.data, localSettings, state, profileState: p.state, userId });
+  })().finally(() => {
+    if (inflight === run) inflight = null;
+    if (rerun) { rerun = false; void reloadPilotData(); }
+  });
+  inflight = run;
+  return run;
 }
 
 /** Update one list right away after a save, without waiting for a reload. */
 export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'profile' | 'documents' | 'localSettings'>>) {
+  dataGen++;
   if (next.profile?.settings) {
     writeLocalSettings(next.profile.settings);
     next = { ...next, localSettings: next.profile.settings };
   } else if (next.localSettings) {
-    writeLocalSettings(next.localSettings);
+    writeLocalSettings(next.localSettings, !snap.userId);
   }
   set(next);
 }
 
 /**
- * Applies new settings on this device at once and, when the pilot's account is
- * reachable, saves them to the profile too. Resolves to true when the cloud copy
- * was saved, false when they stay on this device only.
+ * Saves new settings the same way Configuración does. With an account they are
+ * kept there; while the account is loading or offline nothing is saved, so an
+ * old copy on the device can't later overwrite newer ones. Without an account,
+ * or when it can't store settings, they stay on this device.
  */
-export async function savePilotSettings(next: PilotSettings): Promise<boolean> {
-  patchPilotData({ localSettings: next });
+export async function savePilotSettings(next: PilotSettings): Promise<'account' | 'device' | 'not_saved'> {
   const p = snap.profile;
-  if (!p || snap.state !== 'live') return false;
-  const res = await saveProfile({ ...p, settings: next });
-  if (res.data) { patchPilotData({ profile: res.data }); return true; }
-  return false;
+  if (p) {
+    if (snap.profileState === 'loading' || snap.profileState === 'offline') return 'not_saved';
+    if (snap.profileState === 'live') {
+      const res = await saveProfile({ ...p, settings: next });
+      if (!res.data) return 'not_saved';
+      patchPilotData({ profile: res.data });
+      return 'account';
+    }
+  }
+  patchPilotData({ localSettings: next });
+  return 'device';
 }
 
 function subscribe(cb: () => void) {
@@ -84,15 +126,30 @@ function subscribe(cb: () => void) {
       localSettings: Object.keys(localSettings).length ? localSettings : (p?.settings ?? {}),
     };
     reloadPilotData();
-    createClient().auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') reloadPilotData();
+    createClient().auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        authGen++;
+        inflight = null;
+        writeLocalSettings({});
+        set({ localSettings: {}, userId: null, state: 'signed-out', profileState: 'signed-out' });
+        reloadPilotData();
+        return;
+      }
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+        const nextUid = session?.user?.id ?? null;
+        if (event === 'SIGNED_IN' || (nextUid && nextUid !== snap.userId)) {
+          authGen++;
+          inflight = null;
+          reloadPilotData();
+        }
+      }
     });
   }
   return () => { listeners.delete(cb); };
 }
 
 const getSnapshot = () => snap;
-const serverSnapshot: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', userId: null };
+const serverSnapshot: PilotSnapshot = { drones: [], profile: null, documents: [], localSettings: {}, state: 'loading', profileState: 'loading', userId: null };
 
 export function usePilotData() {
   const data = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
@@ -129,7 +186,7 @@ export function stateMessage(state: DataState | 'loading'): string | null {
   switch (state) {
     case 'needs-setup': return 'Falta activar esta parte en la base de datos. Hasta entonces no se guarda nada aquí.';
     case 'signed-out': return 'Inicia sesión para guardar tu perfil y tus drones.';
-    case 'offline': return 'Sin conexión. Ves lo último guardado en este equipo; los cambios se guardan cuando vuelva la conexión.';
+    case 'offline': return 'Sin conexión. Ves lo último guardado en este equipo; para guardar cambios hace falta conexión.';
     case 'error': return 'La base de datos respondió con un error. Ves lo último guardado en este equipo.';
     default: return null;
   }

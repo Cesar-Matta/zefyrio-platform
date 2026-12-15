@@ -197,9 +197,35 @@ html, body, * {
 .z-anim-cloud-slow { animation: z-cloud-drift 7.5s ease-in-out infinite reverse; }
 .z-anim-mist { animation: z-mist-drift 4.2s ease-in-out infinite; }
 
-/* ── Clean report printing (works reliably on iOS Safari, Android Chrome & Desktop) ── */
-#zefyrio-print-root {
-  display: none;
+/* ── Clean report preview & printing (works reliably on iOS Safari, Android Chrome, PWA & Desktop) ── */
+#zefyrio-print-root.zpr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #f1f5f9;
+  color: #0f172a;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+}
+#zefyrio-print-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e2e8f0;
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+}
+#zefyrio-print-root .zpr-doc {
+  background: #ffffff;
+  width: 100%;
+  max-width: 860px;
+  margin: 12px auto 32px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
 }
 @media print {
   html, body {
@@ -213,10 +239,23 @@ html, body, * {
   body > *:not(#zefyrio-print-root) {
     display: none !important;
   }
-  #zefyrio-print-root {
+  #zefyrio-print-toolbar {
+    display: none !important;
+  }
+  #zefyrio-print-root,
+  #zefyrio-print-root.zpr-overlay {
     display: block !important;
     position: static !important;
+    inset: auto !important;
     width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
+  }
+  #zefyrio-print-root .zpr-doc {
+    margin: 0 !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
   }
 }

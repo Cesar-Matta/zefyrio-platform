@@ -12,6 +12,7 @@ const GoogleIcon = () => (
   </svg>
 );
 import { createClient } from '@/lib/supabase/client';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 // Passwordless only: Google or a one-time code sent by email. Zefyrio stores
 // no passwords, so there is nothing to leak or to check against breach lists.
@@ -27,6 +28,7 @@ function codeError(message: string): string {
 }
 
 export default function LoginPage() {
+  const { tr, locale, setLocale } = useTranslation();
   const [loading, setLoading] = useState<'google' | 'send' | 'verify' | null>(null);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -105,14 +107,39 @@ export default function LoginPage() {
 
         <div className="w-full h-full px-8 py-12 flex flex-col relative z-10">
 
+          {/* Compact 3-flag language switcher */}
+          <div className="flex justify-end gap-1">
+            {([
+              { id: 'es' as const, flag: '🇨🇴', label: 'ES' },
+              { id: 'en' as const, flag: '🇺🇸', label: 'EN' },
+              { id: 'pt' as const, flag: '🇧🇷', label: 'PT' },
+            ]).map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => setLocale(l.id)}
+                className="px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition"
+                style={{
+                  background: locale === l.id ? 'rgba(0,122,255,0.28)' : 'rgba(255,255,255,0.06)',
+                  color: locale === l.id ? '#ffffff' : '#9ca3af',
+                  border: `1px solid ${locale === l.id ? 'rgba(0,122,255,0.6)' : 'rgba(255,255,255,0.08)'}`,
+                }}
+              >
+                <span>{l.flag}</span><span>{l.label}</span>
+              </button>
+            ))}
+          </div>
+
           {/* Logo */}
-          <div className="flex flex-col items-center justify-center mt-12 mb-10">
+          <div className="flex flex-col items-center justify-center mt-8 mb-10">
             <div className="w-20 h-20 rounded-full bg-gradient-to-br from-system-blue/20 to-transparent border border-[var(--z-border)]/30 flex items-center justify-center mb-6 relative shadow-[0_0_30px_rgba(0,240,255,0.15)]">
               <img src="/logo-dark.png" alt="Zefyrio Logo" className="w-12 h-12 relative z-10 object-contain" />
               <div className="absolute inset-0 rounded-full bg-[var(--z-surface)]/10 animate-ping duration-3000" />
             </div>
             <h1 className="text-4xl font-black text-white tracking-tighter">ZEFYRIO</h1>
-            <p className="text-[10px] font-medium text-gray-400 tracking-widest mt-2 uppercase text-center">Centro de Operaciones para Pilotos de Drones</p>
+            <p className="text-[10px] font-medium text-gray-400 tracking-widest mt-2 uppercase text-center">
+              {tr('Centro de Operaciones para Pilotos de Drones', 'Drone Pilot Operations Center', 'Central de Operações para Pilotos de Drones')}
+            </p>
           </div>
 
           <div className="flex flex-col gap-4 w-full">
@@ -125,12 +152,12 @@ export default function LoginPage() {
               className="w-full bg-white text-dark-bg font-semibold rounded-xl py-3.5 flex items-center justify-center gap-3 hover:bg-gray-200 transition-colors disabled:opacity-50 text-sm"
             >
               {loading === 'google' ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
-              Continuar con Google
+              {tr('Continuar con Google', 'Continue with Google', 'Continuar com o Google')}
             </button>
 
             <div className="flex items-center gap-4">
               <div className="flex-1 h-px bg-white/5" />
-              <span className="text-[10px] text-gray-600 font-medium">O CON TU CORREO</span>
+              <span className="text-[10px] text-gray-600 font-medium">{tr('O CON TU CORREO', 'OR WITH EMAIL', 'OU COM SEU E-MAIL')}</span>
               <div className="flex-1 h-px bg-white/5" />
             </div>
 
@@ -143,8 +170,8 @@ export default function LoginPage() {
                   inputMode="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
-                  aria-label="Correo"
+                  placeholder={tr('tu@correo.com', 'you@email.com', 'voce@email.com')}
+                  aria-label={tr('Correo', 'Email', 'E-mail')}
                   className={inputClass}
                 />
                 <button
@@ -153,14 +180,15 @@ export default function LoginPage() {
                   className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-2 hover:bg-[#252a3a] transition-colors disabled:opacity-50 text-sm"
                 >
                   {loading === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-                  Enviarme un código
+                  {tr('Enviarme un código', 'Send me a code', 'Enviar código')}
                 </button>
               </form>
             ) : (
               <form onSubmit={verifyCode} className="flex flex-col gap-3">
                 <p className="text-xs text-gray-400 text-center leading-relaxed">
-                  Te enviamos un código a <span className="text-white font-semibold break-all">{email.trim()}</span>.
-                  Si no llega, revisa la carpeta de spam.
+                  {tr('Te enviamos un código a', 'We sent a code to', 'Enviamos um código para')}{' '}
+                  <span className="text-white font-semibold break-all">{email.trim()}</span>.{' '}
+                  {tr('Si no llega, revisa la carpeta de spam.', 'Check spam if you do not see it.', 'Se não chegar, verifique o spam.')}
                 </p>
                 <input
                   type="text"

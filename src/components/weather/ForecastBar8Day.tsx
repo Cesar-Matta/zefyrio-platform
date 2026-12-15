@@ -9,6 +9,7 @@ import {
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 import { openMeteoDailyUrl, parseOpenMeteoDaily, type DailyResult, type DayForecast, type SkyKind } from '@/lib/weather/daily';
 import { kt } from '@/lib/units';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }> = {
   clear:   { Icon: Sun,            color: 'var(--color-system-orange)', label: 'Despejado' },
@@ -96,6 +97,8 @@ async function loadDaily(lat: number, lon: number): Promise<Loaded | null> {
 }
 
 export default function ForecastBar8Day({ lat, lon, locationName }: { lat: number; lon: number; locationName?: string }) {
+  const { tr, locale } = useTranslation();
+  const dateLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es-ES';
   const [result, setResult] = useState<Loaded | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -149,10 +152,10 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Pronóstico de {days.length || 8} días
+              {tr(`Pronóstico de ${days.length || 8} días`, `${days.length || 8}-day forecast`, `Previsão de ${days.length || 8} dias`)}
             </p>
             <h3 className="text-[18px] font-bold tracking-tight truncate mt-0.5" style={{ color: 'var(--z-text)' }}>
-              {locationName || 'Mi ubicación'}
+              {locationName || tr('Mi ubicación', 'My location', 'Minha localização')}
             </h3>
           </div>
           <button
@@ -161,8 +164,8 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
             disabled={isLoading}
             className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition active:scale-95 disabled:opacity-50"
             style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}
-            title="Actualizar pronóstico"
-            aria-label="Actualizar pronóstico"
+            title={tr('Actualizar pronóstico', 'Refresh forecast', 'Atualizar previsão')}
+            aria-label={tr('Actualizar pronóstico', 'Refresh forecast', 'Atualizar previsão')}
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} style={{ color: 'var(--z-cyan)' }} />
           </button>
@@ -171,23 +174,23 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
         {summary && (
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Días aptos</span>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Días aptos', 'Good days', 'Dias aptos')}</span>
               <span className="text-[16px] font-bold tabular-nums" style={{ color: 'var(--color-system-green)' }}>
                 {summary.goDays} / {days.length}
               </span>
             </div>
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Rango temp.</span>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Rango temp.', 'Temp. range', 'Faixa temp.')}</span>
               <span className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--z-text)' }}>
                 {Math.round(summary.weekMin)}° – {Math.round(summary.weekMax)}°
               </span>
             </div>
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
-              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Mejor día</span>
+              <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Mejor día', 'Best day', 'Melhor dia')}</span>
               <span className="text-[14px] font-bold capitalize truncate block" style={{ color: 'var(--z-cyan)' }}>
                 {summary.bestDay.date === days[0]?.date
-                  ? 'Hoy'
-                  : new Date(summary.bestDay.date + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}
+                  ? tr('Hoy', 'Today', 'Hoje')
+                  : new Date(summary.bestDay.date + 'T12:00:00Z').toLocaleDateString(dateLocale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}
               </span>
             </div>
           </div>
@@ -196,7 +199,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
       {failed && !isLoading && (
         <div className="rounded-[20px] p-4 text-[13px]" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}>
-          No se pudo cargar el pronóstico de 8 días ahora. Toca el botón de actualizar en unos minutos.
+          {tr('No se pudo cargar el pronóstico de 8 días ahora. Toca el botón de actualizar en unos minutos.', 'Could not load the 8-day forecast right now. Tap refresh in a few minutes.', 'Não foi possível carregar a previsão de 8 dias agora. Toque em atualizar em alguns minutos.')}
         </div>
       )}
 

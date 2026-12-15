@@ -7,6 +7,8 @@ import Sheet from '@/components/ui/Sheet';
 import type { FlightStatus, TelemetryData } from '@/store/useStore';
 import { computeFactors, type FactorTier } from '@/lib/api/factors';
 import type { AirspaceVerdict } from '@/lib/airspaceDecision';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 const STATUS_CONFIG: Record<FlightStatus, { label: string; color: string; icon: LucideIcon }> = {
   'GO':      { label: 'Se puede volar', color: 'var(--color-system-green)', icon: ShieldCheck },
@@ -35,41 +37,52 @@ interface StatusFactorsModalProps {
 const AIR_TIER: Record<AirspaceVerdict['level'], FactorTier> = { GO: 'good', CAUTION: 'warn', 'NO-GO': 'bad' };
 
 export default function StatusFactorsModal({ open, onClose, status, aiMessage, profileLabel, data, airspace }: StatusFactorsModalProps) {
+  const { tr, locale } = useTranslation();
   if (!open) return null;
   const cfg = STATUS_CONFIG[status];
+  const statusLabel = status === 'GO'
+    ? tr('Se puede volar', 'Safe to fly', 'Pode voar')
+    : status === 'CAUTION'
+      ? tr('Precaución', 'Caution', 'Atenção')
+      : tr('No volar', 'Do not fly', 'Não voar');
   const factors = computeFactors(data);
   if (airspace) {
-    factors.unshift({ label: 'Espacio aéreo', value: airspace.short, threshold: 'Fuera de zonas', tier: AIR_TIER[airspace.level] });
+    factors.unshift({
+      label: tr('Espacio aéreo', 'Airspace', 'Espaço aéreo'),
+      value: localizeText(airspace.short, locale),
+      threshold: tr('Fuera de zonas', 'Outside zones', 'Fora de zonas'),
+      tier: AIR_TIER[airspace.level],
+    });
   }
   const StatusIcon = cfg.icon;
 
   return (
     <Sheet
-      open={open} onClose={onClose} title={cfg.label} subtitle={`Análisis · ${profileLabel}`} accent={cfg.color}
+      open={open} onClose={onClose} title={statusLabel} subtitle={`${tr('Análisis', 'Analysis', 'Análise')} · ${profileLabel}`} accent={cfg.color}
       icon={<StatusIcon className="w-7 h-7" style={{ color: cfg.color }} strokeWidth={2.4} />}
     >
           {/* AI explanation */}
           <section>
             <h3 className="text-[10px] font-bold tracking-tight mb-2" style={{ color: 'var(--z-text)' }}>
-              Explicación
+              {tr('Explicación', 'Summary', 'Resumo')}
             </h3>
             <p className="text-[12px] leading-relaxed" style={{ color: 'var(--z-text)' }}>
-              {aiMessage}
+              {localizeText(aiMessage, locale)}
             </p>
           </section>
 
           {/* Factors table */}
           <section>
             <h3 className="text-[10px] font-bold tracking-tight mb-2" style={{ color: 'var(--z-text)' }}>
-              Factores
+              {tr('Factores', 'Factors', 'Fatores')}
             </h3>
             <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--z-border)' }}>
               {/* Header row */}
               <div className="grid grid-cols-[1.4fr_1fr_0.9fr_0.4fr] gap-2 px-3 py-2 text-[9px] font-bold tracking-tight"
                 style={{ background: 'var(--z-card)', color: 'var(--z-muted)' }}>
-                <span>Factor</span>
-                <span className="text-right">Valor</span>
-                <span className="text-right">Límite</span>
+                <span>{tr('Factor', 'Factor', 'Fator')}</span>
+                <span className="text-right">{tr('Valor', 'Value', 'Valor')}</span>
+                <span className="text-right">{tr('Límite', 'Limit', 'Limite')}</span>
                 <span className="text-center">OK</span>
               </div>
               {factors.map((f, i) => {

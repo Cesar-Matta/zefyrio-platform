@@ -3,7 +3,7 @@ import type { DroneLimits } from '@/lib/limits';
 
 // Drone-only HUD — single profile for now. Type kept for future expansion.
 export type PilotProfile = 'dron';
-export type Locale = 'en' | 'es';
+export type Locale = 'en' | 'es' | 'pt';
 
 export type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
@@ -70,6 +70,9 @@ export interface TelemetryData {
   feelsLike: number | null;
   dewPoint: number | null;    // °C — fog/condensation risk
   cloudBase: number | null;   // ft AGL, ESTIMATED from temp/dew point (Espy), not observed
+  elevationM?: number | null; // terrain elevation (m MSL)
+  pressureHpa?: number | null;// sea-level pressure QNH (hPa)
+  densityAltitudeFt?: number | null; // calculated ISA density altitude (ft)
   precipMm: number | null;    // rain amount in the current hour, mm
   clouds: number | null;      // % sky covered
   weatherSource?: string | null; // 'Open-Meteo' | 'MET Norway' | 'METAR'
@@ -128,5 +131,11 @@ export const useStore = create<AppState>((set) => ({
   setOfflineMode: (status) => set({ isOfflineMode: status }),
 
   locale: 'es',
-  setLocale: (locale) => set({ locale }),
+  setLocale: (locale) => {
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.setItem('zefyrio_locale_v1', locale); } catch {}
+      document.documentElement.lang = locale;
+    }
+    set({ locale });
+  },
 }));

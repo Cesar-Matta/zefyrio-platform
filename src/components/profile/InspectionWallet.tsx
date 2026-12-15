@@ -1,0 +1,261 @@
+"use client";
+// InspectionWallet — Minimal, automatic two-sided RPAS Pilot ID Card (Anverso + Reverso
+// both visible on screen) with only "Editar" (goes to Mi perfil) and "Imprimir PDF".
+
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ShieldCheck, ShieldAlert, ShieldX, FileBadge, User, WifiOff, Pencil, Printer,
+} from 'lucide-react';
+import { usePilotData } from './usePilotData';
+import { daysUntil, droneLabel, signedUrls, type DocKind } from '@/lib/api/pilot';
+import { computeTotals, formatHours } from '@/lib/flightTotals';
+import { loadCachedSessions } from '@/lib/api/sessions';
+import { printCarnetPdf } from '@/lib/carnetPrint';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+
+const DOC_ORDER: DocKind[] = ['license', 'medical', 'insurance', 'operator', 'id', 'other'];
+
+function expiryLevel(date: string | null | undefined, warnDays: number): 'ok' | 'warn' | 'expired' | 'none' {
+  if (!date) return 'none';
+  const d = daysUntil(date);
+  if (d === null) return 'none';
+  if (d <= 0) return 'expired';
+  if (d <= warnDays) return 'warn';
+  return 'ok';
+}
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const t = Date.parse(iso + 'T12:00:00');
+  if (!Number.isFinite(t)) return iso;
+  return new Date(t).toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
+  const { tr } = useTranslation();
+  const { profile, documents, drones, state } = usePilotData();
+  const warnDays = profile?.settings?.warnDays ?? 30;
+  const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
+  const defaultDroneId = profile?.settings?.defaultDroneId ?? activeDrones[0]?.id ?? '';
+  const selectedDrone = activeDrones.find((d) => d.id === defaultDroneId) ?? activeDrones[0] ?? null;
+
+  const sortedDocs = useMemo(
+    () => [...documents].sort((a, b) => DOC_ORDER.indexOf(a.kind) - DOC_ORDER.indexOf(b.kind)),
+    [documents],
+  );
+
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const photoPath = profile?.photo_path ?? null;
+
+  useEffect(() => {
+    if (!photoPath || state !== 'live') return;
+    let alive = true;
+    signedUrls([photoPath])
+      .then((u) => { if (alive) setUrls(u); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [photoPath, state]);
+
+  const totals = useMemo(
+    () => computeTotals(loadCachedSessions(), { priorHours: profile?.prior_hours ?? 0 }),
+    [profile?.prior_hours],
+  );
+
+  const compliance = useMemo(() => {
+    const levels = [
+      ...sortedDocs.map((d) => expiryLevel(d.expires_on, warnDays)),
+      ...(selectedDrone?.registration_expires ? [expiryLevel(selectedDrone.registration_expires, warnDays)] : []),
+    ];
+    if (levels.includes('expired')) return { label: 'Documento vencido', color: 'var(--color-system-red)', Icon: ShieldX };
+    if (levels.includes('warn')) return { label: 'Próximo a vencer', color: 'var(--color-system-orange)', Icon: ShieldAlert };
+    if (sortedDocs.length === 0) return { label: 'Sin documentos', color: 'var(--z-muted)', Icon: FileBadge };
+    return { label: 'Documentación al día', color: 'var(--color-system-green)', Icon: ShieldCheck };
+  }, [sortedDocs, selectedDrone, warnDays]);
+
+  const avatarUrl = photoPath ? (urls[photoPath] ?? null) : null;
+  const licenseDoc = sortedDocs.find((d) => d.kind === 'license') ?? null;
+  const medicalDoc = sortedDocs.find((d) => d.kind === 'medical') ?? null;
+  const insuranceDoc = sortedDocs.find((d) => d.kind === 'insurance') ?? null;
+  const hoursLabel = `${formatHours(totals.seconds + totals.priorHours * 3600)} voladas`;
+
+  const handlePrint = () => {
+    printCarnetPdf({
+      profile,
+      avatarUrl,
+      hoursLabel,
+      complianceLabel: compliance.label,
+      licenseDoc,
+      medicalDoc,
+      insuranceDoc,
+      selectedDrone,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-4 pb-6">
+      {state === 'offline' && (
+        <div
+          className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2 text-[12px]"
+          style={{ background: 'rgba(255,149,0,0.12)', border: '1px solid rgba(255,149,0,0.35)', color: 'var(--color-system-orange)' }}
+        >
+          <WifiOff className="w-4 h-4 shrink-0" />
+          <span>{tr('Modo sin conexión: mostrando tu carnet guardado en este equipo.', 'Offline mode: showing your cached ID pass on this device.', 'Modo offline: exibindo sua carteirinha salva neste aparelho.')}</span>
+        </div>
+      )}
+
+      {/* Clean 2-button action bar: Editar (goes to Mi perfil) + Imprimir PDF */}
+      <div className="flex gap-2">
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex-1 h-10 rounded-2xl text-[13px] font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+            style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+          >
+            <Pencil className="w-4 h-4" /> {tr('Editar datos', 'Edit info', 'Editar dados')}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="flex-1 h-10 rounded-2xl text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+          style={{ background: 'var(--z-cyan)' }}
+        >
+          <Printer className="w-4 h-4" /> {tr('Imprimir PDF', 'Print PDF', 'Imprimir PDF')}
+        </button>
+      </div>
+
+      {/* ANVERSO (Frente) */}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
+          {tr('Anverso (Frente)', 'Front', 'Frente')}
+        </span>
+        <section
+          className="rounded-[26px] p-5 text-white relative overflow-hidden shadow-xl"
+          style={{
+            background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 52%, #0c4a6e 100%)',
+            border: '1px solid rgba(255,255,255,0.14)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-dark.png" alt="Zefyrio" className="h-5 w-auto object-contain" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-200">
+                Carnet de Piloto RPAS
+              </span>
+            </div>
+            <span
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold"
+              style={{ background: 'rgba(255,255,255,0.12)', color: compliance.color === 'var(--z-muted)' ? '#e2e8f0' : compliance.color }}
+            >
+              <compliance.Icon className="w-3.5 h-3.5" />
+              {compliance.label}
+            </span>
+          </div>
+
+          <div className="flex items-start gap-3.5">
+            <div
+              className="w-[74px] h-[94px] rounded-2xl overflow-hidden flex items-center justify-center shrink-0"
+              style={{ background: 'rgba(255,255,255,0.1)', border: '1.5px solid rgba(255,255,255,0.28)' }}
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt={profile?.full_name || 'Piloto'} className="w-full h-full object-cover" />
+              ) : (
+                <User className="w-8 h-8 text-white/70" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[20px] font-bold leading-tight truncate">
+                {profile?.full_name || 'Piloto sin nombre'}
+              </h3>
+              <p className="text-[12px] text-slate-300 truncate mt-0.5">
+                {[profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || 'Sin documento registrado'}
+              </p>
+              <p className="text-[11px] text-sky-200/90 truncate mt-0.5">
+                {[profile?.city, profile?.country].filter(Boolean).join(', ') || 'Ubicación no registrada'}
+              </p>
+              <p className="text-[11px] font-data text-slate-300 mt-1">{hoursLabel}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 mt-4 pt-3.5 border-t border-white/15 text-[11px]">
+            <div>
+              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">Licencia RPAS</p>
+              <p className="font-bold font-data text-[13px] truncate mt-0.5">{licenseDoc?.number || 'No registrada'}</p>
+              <p className="text-slate-300 text-[10px] truncate">
+                {[licenseDoc?.authority, licenseDoc?.category].filter(Boolean).join(' · ') || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">Vence / Operador</p>
+              <p className="font-bold font-data text-[13px] truncate mt-0.5">{fmtDate(licenseDoc?.expires_on)}</p>
+              <p className="text-slate-300 text-[10px] truncate">{profile?.operator_name || 'Independiente'}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* REVERSO (Dorso) — Always visible right below Anverso */}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
+          Reverso (Dorso)
+        </span>
+        <section
+          className="rounded-[26px] p-5 relative overflow-hidden shadow-xl flex flex-col gap-3"
+          style={{
+            background: 'var(--z-card)',
+            border: '1.5px solid var(--z-border)',
+            color: 'var(--z-text)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em]" style={{ color: 'var(--z-cyan)' }}>
+              Datos operativos y credenciales
+            </span>
+            <span className="text-[11px] font-bold" style={{ color: 'var(--z-muted)' }}>Zefyrio RPAS</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-[12px]">
+            <div className="col-span-2 rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Aeronave principal</p>
+              <p className="text-[14px] font-bold mt-0.5">{selectedDrone ? droneLabel(selectedDrone) : 'Sin dron registrado'}</p>
+              <p className="text-[11px] font-data mt-0.5" style={{ color: 'var(--z-muted)' }}>
+                Matrícula: {selectedDrone?.registration || '—'} · Serie: {selectedDrone?.serial_number || '—'}
+                {selectedDrone?.mtow_g != null ? ` · ${selectedDrone.mtow_g} g` : ''}
+              </p>
+            </div>
+
+            <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Certificado médico</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{medicalDoc?.number || 'No registrado'}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>Vence: {fmtDate(medicalDoc?.expires_on)}</p>
+            </div>
+
+            <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Seguro RC</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{insuranceDoc?.number || 'No registrado'}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>Vence: {fmtDate(insuranceDoc?.expires_on)}</p>
+            </div>
+
+            <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Teléfono / Emergencia</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{profile?.phone || 'No registrado'}</p>
+            </div>
+
+            <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Reg. Operador</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{profile?.operator_number || '—'}</p>
+            </div>
+          </div>
+
+          <p className="text-[10px] pt-1 text-center" style={{ color: 'var(--z-muted)' }}>
+            Generado automáticamente desde Mi perfil · Imprime en tamaño credencial CR80 (85.6 × 54 mm)
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}

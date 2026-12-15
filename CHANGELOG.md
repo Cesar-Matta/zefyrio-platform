@@ -17,6 +17,144 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 - **Texto honesto:** la vista aclara que los satélites salen de las órbitas públicas de CelesTrak (los que pasan sobre el horizonte), no de lo que recibe el teléfono.
 - **Pruebas:** 9 pruebas nuevas (modelos, orden de elección, distancia al borde), `tsc` y `eslint` limpios.
 
+### 15 de diciembre de 2026 · En copia de prueba · Auditoría Forense de Traducción (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) — 0 fugas en veredictos y tarjetas
+
+- **Traductor dinámico instantáneo ([localizeDynamic.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/i18n/localizeDynamic.ts)):** traduce al instante (sin recargar APIs) todos los mensajes generados por `telemetry.ts`, `airspaceDecision.ts`, `derive.ts` y `bestHours.ts` (incluyendo frases combinadas de espacio aéreo + clima como *«Condiciones dentro de tus límites…»*).
+- **Correcciones forenses (`FlightHome.tsx`, `StatusFactorsModal.tsx`, `WeatherCards.tsx`, `FlightPerformanceCards.tsx`, `InteractiveMapView.tsx`, `BestHours.tsx`, `page.tsx`):** traducidas las 32 capas del menú del Mapa, tarjeta de estado (`Condiciones de vuelo` / `Revisando el espacio aéreo`), `Hoy`/`Ayer` en el índice Kp, `Mi posición`, `HELIPORT`/`HELIPONTO`, autonomía real de batería y modal de factores.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), barrido forense Playwright móvil `390×844` en EN y PT-BR (**0 fugas detectadas**, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Mapa Oficial de Brasil (DECEA ICA 100-40/2026 + ANAC + CNUC/MMA)
+
+- **8,047 zonas oficiales generadas (`scripts/aip/build-br-zones.mjs`, `public/data/aip/br*.geojson`, `br-airports.json`, `aipBackup.ts`, `airspaces/route.ts`, `InteractiveMapView.tsx`):**
+  - **541 zonas oficiales `ENR 5.1` de DECEA** (`br.geojson`, 311 KB — AMDT 23/2026 vigente 26-NOV-2026): prohibidas (`SBP`), restringidas (`SBR`) y peligrosas (`SBD`) con límites verticales y arcos reales.
+  - **6,485 zonas de aeródromos y helipontos de ANAC** (`br-ad.geojson`, ICA 100-40/2026): 465 aeródromos públicos cadastrados con círculo NO-GO ZEA (`1,740 m`) + anillo escalonado de precaución ZEA (`1,740–3,570 m`, 100–300 ft AGL / SARPAS), 3,935 aeródromos privados (`1,740 m`) y 1,620 helipontos (`1,130 m` VFR / `1,740 m` IFR).
+  - **1,021 Unidades de Conservación de Protección Integral** (`br-pa.geojson`, 914 KB — CNUC/MMA ago-2025, licencia CC-BY; simplificadas desde 46 MB a 914 KB).
+  - **465 marcadores de aeropuertos públicos de Brasil** cargados en el mapa desde `br-airports.json` (solo 39 KB).
+  - Las carpetas `scripts/aip/sources/*/raw/` (90 MB de archivos crudos de MX y BR) siguen excluidas en `.gitignore` y nunca se suben a Git.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: Playwright móvil `390×844` en São Paulo (**827 polígonos** de espacio aéreo y **27 marcadores** de aeropuertos, 0 errores) + API en vivo (São Paulo: 648 zonas; Río de Janeiro: 291 zonas) + `tsc --noEmit` (0) + `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Traducción Trilingüe (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Sub-pantallas del Centro de Piloto
+
+- **Sub-pantallas traducidas (`BatteryManager.tsx`, `QuoteCalculator.tsx`, `PilotPassport.tsx`, `SpotsManager.tsx`, `CoursesManager.tsx`, `ProfileSheet.tsx`):** Baterías, Cotizador e Ingresos, Pasaporte de Piloto, Mis Spots, Cursos y Hoja de Vida PDF, y Configuración y Límites (incluyendo `🇧🇷 Português (Brasil)` en el selector de idioma dentro de Configuración).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Traducción Trilingüe Completa (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Clima, Mapa, Bitácora, Analítica, Carnet y Login
+
+- **Clima (`ForecastCards.tsx`, `ForecastBar8Day.tsx`, `WindForecastTable.tsx`, `BestHours.tsx`):** tarjetas horarias, pronóstico de 8 días (con fechas localizadas), tabla de viento 24 h y mejores horas para volar traducidos a español, inglés y portugués de Brasil.
+- **Mapa (`InteractiveMapView.tsx`):** grupos del menú de capas (*Zonas dron*, *Espacio aéreo*, *Tráfico y aeropuertos*, *Mapa y clima*) traducidos a los 3 idiomas.
+- **Bitácora y Analítica (`FlightLog.tsx`, `FlightAnalytics.tsx`):** botones de misión (*Iniciar misión*, *Registrar vuelo*, *Terminar y hacer post-vuelo*), estado vacío, horas acumuladas, evolución Día/Mes/Año y botones de compartir/PDF traducidos a ES/EN/PT-BR.
+- **Carnet y Login (`InspectionWallet.tsx`, `login/page.tsx`):** Carnet de inspección y pantalla de inicio de sesión traducidos a los 3 idiomas, con selector compacto de 3 banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) visible desde el Login.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Buscador estilo Meteoblue, Aeropuertos de México en el Mapa y Selector de 3 Idiomas con Banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`)
+
+- **Aeropuertos y etiquetas de México en el mapa (`InteractiveMapView.tsx`, `openaip.ts`):**
+  - El mapa ahora carga los **69 aeropuertos principales** y los **494 aeródromos vigentes de México** (`/data/aip/mx-ad.geojson`) directamente como marcadores clicables, además de Colombia y Honduras.
+  - Los aeropuertos principales se muestran desde `zoom >= 5` (y todos los aeródromos desde `zoom >= 8`), resolviendo la ausencia de aeropuertos en el norte de México cuando no hay reporte METAR en vivo.
+  - Se generalizaron las etiquetas de zonas de aeropuerto/aeródromo/helipuerto en `openaip.ts` para no mostrar distancias fijas de Honduras sobre las zonas de México (que muestran su regla `9.2 km NOM-107`).
+- **Buscador interactivo estilo Meteoblue (`LocationSearchSheet.tsx`, `page.tsx`):**
+  - Al escribir (desde 2 letras), despliega una lista en tiempo real de hasta 30 lugares coincidentes con **bandera del país**, **nombre**, **región/distrito**, **elevación (`m s.n.m.`)**, **coordenadas (Lat/Lon)** y **paginación** (8 por página), además de detectar códigos de aeropuerto OACI de 4 letras en la primera fila.
+- **Portugués de Brasil (`pt`) y selector de 3 banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) (`pt.ts`, `useStore.ts`, `useTranslation.ts`, `UserMenu.tsx`, `page.tsx`, `FlightHome.tsx`, `FlightPerformanceCards.tsx`, `ProfileSheet.tsx`, `BestHours.tsx`, `FlightLog.tsx`):**
+  - Botón prominente de 3 banderas en el menú principal justo debajo de *Secciones*, *Centro de Piloto* y *Configuración y límites*, persistente en el dispositivo y con traducción en español, inglés y portugués de Brasil.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` en `/demo` (3 banderas visibles, cambio ES/EN/PT-BR, buscador «la palma» con múltiples resultados y elevación, mapa en Monterrey México con **59 polígonos** de espacio aéreo y **26 marcadores** de aeropuertos, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK).
+
+### 15 de diciembre de 2026 · En copia de prueba · Traducción ES / EN (Fase 1: idioma persistente, Menú, Pestañas, Buscador, Vuelo y Mi Perfil)
+
+- **Selector `ES | EN` funcional y persistente (`useStore.ts`, `useTranslation.ts`, `UserMenu.tsx`):** nuevo botón `ES | EN` dentro del menú principal que guarda el idioma en el dispositivo (`localStorage`) y actualiza `html[lang]`.
+- **Pantallas traducidas en Fase 1 (`page.tsx`, `UserMenu.tsx`, `FlightHome.tsx`, `FlightPerformanceCards.tsx`, `ProfileSheet.tsx`):** navegación principal, tarjetas 2×2 del Centro de Piloto, buscador, pestañas de Clima y Bitácora, pantalla completa de Vuelo (tarjetas de Viento, Kp, METAR, Espacio aéreo, Condiciones, Luz del día, Satélites GNSS y títulos de hojas), tarjetas de Punto de Rocío / Altitud de Densidad y menú de Mi Perfil.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (cambio ES→EN, traducción de Menú + Vuelo y persistencia tras recargar, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Mapa Oficial de México (NOM-107), Menú en tarjetas 2×2 sin scroll, Carnet minimalista, Baterías (-1/+1) + Mantenimiento administrable y Cursos/Hoja de Vida PDF
+
+- **Mapa Oficial de México (`scripts/aip/build-mx-zones.mjs`, `public/data/aip/mx*.geojson`, `aipBackup.ts`, `airspaces/route.ts`):**
+  - **1,208 zonas oficiales (solo 1.4 MB total)** según **NOM-107-SCT3-2019**: 145 zonas `ENR 5.1` de SENEAM (Zócalo, Marte, Santa Fe, reclusorios, Laguna Verde), 69 aeropuertos principales `AD 2` con radio NO-GO de 9.2 km + **anillo de PRECAUCIÓN 9.2–18.5 km (máx. 100 m AGL)**, 494 aeródromos vigentes AFAC (9.2 km), 201 helipuertos vigentes AFAC (900 m) y 230 Áreas Naturales Protegidas CONANP 2024 (simplificadas de 20 MB a 338 KB).
+  - Las zonas oficiales `ENR 5.1` de México y Honduras ahora reemplazan siempre a las copias de OpenAIP en `/api/airspaces`.
+  - `.gitignore` excluye `scripts/aip/sources/*/raw/` para nunca subir archivos crudos de 20 MB a Git.
+- **Menú principal compacto en tarjetas 2×2 sin scroll (`UserMenu.tsx`):** tarjetas *Piloto*, *Equipo*, *Carnet* y *Cotizador* ordenadas por importancia + *Configuración y límites* afuera.
+- **Carnet de Inspección minimalista (`InspectionWallet.tsx`, `ProfileSheet.tsx`):** muestra **solo el Carnet** (Anverso y Reverso juntos en la misma pantalla) con únicamente **«Editar datos»** (te lleva a *Mi perfil*, único lugar para editar) e **«Imprimir PDF»**.
+- **Baterías y Mantenimiento Preventivo (`BatteryManager.tsx`, `batteries.ts`):** botones **`−1`** y **`+1` ciclo** en cada batería, y mantenimiento preventivo 100 % administrable (crear tareas con intervalo en horas, registrar revisiones con nota y ver historial por dron).
+- **Cursos RPAS y Hoja de Vida PDF (`CoursesManager.tsx`, `courses.ts`, `ProfileSheet.tsx`):** registro de 12 especializaciones con drones (fotogrametría, termografía, LiDAR, HSE, nocturno, BVLOS, agricultura, etc.) + exportación en 1 toque de **Hoja de Vida RPAS (PDF)** automática.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (Carnet minimalista, Cursos + Hoja de Vida PDF, Baterías -1/+1 + Mantenimiento con historial, 0 errores) y verificación en vivo de `/api/airspaces` en Ciudad de México (`181` zonas MX, Zócalo, Marte y 5 anillos 18.5 km activos). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Corrección de Impresión PDF móvil/PWA y sesión Google en Perfil/Carnet
+
+- **Impresión PDF confiable en celular y PWA (`printHtml.ts`, `globals.css`):** al tocar *Imprimir PDF* (en Carnet, Cotizador, Pasaporte o Reporte de Misión) ahora abre una **vista previa limpia en pantalla completa** con barra superior fija: **«Imprimir / PDF»** (100 % síncrono al toque para que Safari/Chrome móvil no lo bloquee) y **«Descargar»** (archivo HTML listo para abrir/compartir incluso si la app instalada bloquea `window.print()`).
+- **Sesión de Google en Perfil y subida de foto (`pilot.ts`, `usePilotData.ts`, `InspectionWallet.tsx`, `ProfileSheet.tsx`):** `currentUserId()` ahora lee primero la sesión hidratada local (`getSession()`) evitando carreras al abrir la app; `usePilotData` ahora escucha `INITIAL_SESSION` y `TOKEN_REFRESHED` (antes solo `SIGNED_IN`); al subir foto en el Carnet verifica la sesión real en vivo y muestra el motivo exacto si Storage falla.
+- **Compilación Next.js (`src/app/api/forecast/route.ts`):** quitado `export` innecesario de la función interna `parseMetNoHourly` para cumplir la regla estricta de rutas Next.js.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (OK: vista previa imprimible Anverso/Reverso, impresión síncrona, cierre y repetición 2x, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Carnet de Piloto RPAS doble cara (Anverso y Reverso) con foto directa e impresión PDF CR80
+
+- **Foto tipo carnet en 1 toque (`InspectionWallet.tsx`):** recuadro vertical 3:4 clickeable y botón «Subir / cambiar foto» directo dentro del Carnet (con vista previa instantánea y guardado en Supabase Storage).
+- **Dos caras en pantalla (`Anverso` | `Reverso`):** el Anverso muestra foto, nombre, documento, ciudad/país, horas y licencia RPAS con vencimiento; el Reverso muestra aeronave principal (matrícula, serie, MTOW), certificado médico, póliza de seguro RC, teléfono de emergencia y registro de operador.
+- **Impresión / PDF ambos lados (`carnetPrint.ts`):** botón «Imprimir PDF» que genera Anverso y Reverso a tamaño credencial estándar **CR80 (85.6 × 54 mm)** con línea punteada de recorte y espacio de firma, listo para imprimir y plastificar.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), Playwright móvil `390×844` (OK: foto, Anverso, Reverso y PDF doble cara verificados, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Mejoras UX: Cotizador claro + PDF repetible, Pasaporte por rangos (10 niveles / 18 hitos), Carnet editable y Mi Perfil organizado
+
+- **Cotizador e ingresos (`QuoteCalculator.tsx`, `printHtml.ts`, `quotes.ts`):** guardado instantáneo optimista con botón claro «Guardar cotización» y confirmación visual; botón «Editar» en cotizaciones guardadas; selector explícito de 4 etapas (`1. Borrador` → `2. Enviada` → `3. Aprobada` → `4. Pagada`, que suma al ingreso del mes al instante); exportación a PDF corregida para conservar el gesto táctil en móvil y permitir exportar cuantas veces se quiera.
+- **Pasaporte de Piloto gamificado (`passport.ts`, `PilotPassport.tsx`):** sistema de **10 rangos progresivos** (*Cadete RPAS → Piloto Rookie → Piloto Activo → Operador Avanzado → Especialista Aéreo → Capitán RPAS → Veterano Nivel I / II / III → Leyenda del Cielo*), barra de experiencia (XP), escalera desplegable de rangos y **18 hitos desbloqueables** organizados en 4 categorías.
+- **Carnet de Inspección (`InspectionWallet.tsx`, `ProfileSheet.tsx`):** añadida guía rápida con accesos directos («Mis datos», «Licencias y docs», «Mis drones») para llenar el carnet fácilmente; al volver desde esas pantallas regresa al Carnet sin sacar al usuario al inicio.
+- **Menú y Mi Perfil reorganizados (`UserMenu.tsx`, `ProfileSheet.tsx`):** eliminado el botón duplicado «Buscar aeropuerto o ciudad» del menú (ya está en la barra superior); «Mi perfil» y el menú divididos en 4 bloques limpios estilo Ajustes de iOS (*Credenciales del piloto*, *Mi equipo*, *Operación y negocio*, *Preferencias*).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), Playwright móvil `390×844` (5/5 escenarios OK, incluyendo doble exportación PDF y 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Panel Superadministrador (Fase B: Soporte, Auditoría y Salud del sistema)
+
+- **Acciones de soporte en 1 toque (`/api/admin/actions`):** guardar notas internas de soporte por usuario, enviar correo de recuperación de contraseña y reenviar correo de confirmación a cuentas pendientes, todo con registro automático en `admin_audit_logs`.
+- **Salud del sistema en vivo (`/api/admin/health`):** tarjeta en `/admin` con estado y latencia en tiempo real de Supabase DB, Open-Meteo, OpenAIP y Notificaciones Push (VAPID).
+- **Migración SQL (`src/lib/supabase/migrations/0008_admin_support.sql`):** crea `admin_user_notes` y `admin_audit_logs` con RLS activado sin políticas públicas (solo accesibles desde el servidor con `service_role`).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), prueba de bloqueo en vivo (`health=401`, `actions=401`, puerto 3019 limpio). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Panel Superadministrador (Fase A: Base segura y Directorio)
+
+- **Verificación estricta en servidor (`src/lib/admin/auth.ts`):** valida la sesión real de Supabase contra la variable privada `SUPERADMIN_EMAILS`. Ningún usuario sin permiso puede abrir `/admin` (redirige `307` a `/`) ni consultar `/api/admin/users` (`401`/`403`).
+- **Directorio de usuarios y KPIs (`/admin` y `/api/admin/users`):** muestra total de registrados, confirmados, activos en 7/30 días, cuentas sin completar perfil, total de vuelos y drones, buscador por correo/nombre/país/ciudad, filtros rápidos, botón de copiar correo, botón de soporte (`mailto:`) y exportación a CSV. Si falta `SUPABASE_SERVICE_ROLE_KEY` en Vercel, muestra una guía clara dentro del panel sin fallar.
+- **Acceso discreto:** la opción «Panel Superadmin» en el menú de usuario solo aparece si `/api/admin/me` confirma que la cuenta actual es Superadministrador (invisible para pilotos normales).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0, tras corregir pureza y efecto en `AdminDashboard.tsx`), `next build` (OK), prueba de bloqueo de seguridad contra servidor vivo (`me=200:{"isAdmin":false}`, `users=401`, `admin=307`). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Plan «Hábito Diario» (Fases 4–6) y Plan de Superadministrador
+
+- **Fase 4 · «Mis Spots» Favoritos y Resumen Matutino Automático:** nueva pantalla completa desde el menú de usuario y perfil para guardar lugares habituales de vuelo en 1 toque (con notas de obstáculos/permisos), saltar directo a su clima o mapa, y configurar el aviso matutino automático (hora y spot preferido) con activación directa de notificaciones Push.
+- **Fase 5 · «Pasaporte de Piloto»:** tarjeta compartible estilo Apple Fitness con horas acumuladas, vuelos, lugares volados y 8 logros desbloqueables automáticos, con exportación a PDF y texto listo para compartir (con ícono de dron).
+- **Fase 6 · Cotizador Rápido y Control de Ingresos:** calculadora en 30 segundos (cliente, proyecto, servicio, moneda COP/USD/MXN/HNL/EUR, horas, baterías, desplazamiento, edición, descuento e impuestos), estados (`Borrador`, `Enviada`, `Aprobada`, `Pagada`), exportación a PDF con membrete Zefyrio, copiado rápido para WhatsApp y resumen de ingresos del mes tanto en el Cotizador como en Bitácora → Totales.
+- **Plan de Superadministrador (`SUPERADMIN_PLAN.md`):** diseño de seguridad y fases listo para revisión antes de programar.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), prueba móvil Playwright `390×844` (OK: guardar spot, activar resumen matutino, abrir Pasaporte, crear cotización y marcar pagada actualizando ingresos del mes, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Plan «Hábito Diario» (Fases 1–3) y limpieza de aviso ADS-B
+
+- **Mapa limpio sin aviso flotante de tráfico aéreo:** retirado el cartel flotante de «TRÁFICO ADS-B NO DISPONIBLE / SIN TRÁFICO» (se conserva la protección contra respuestas viejas al mover el mapa). Si no hay aeronaves o el servicio no responde, el mapa simplemente permanece limpio.
+- **Fase 1 · Carnet de Inspección (estilo Apple Wallet):** pase digital de pantalla completa accesible desde el menú de usuario y el perfil, listo sin señal en campo, con credencial del piloto, estado de cumplimiento, dron activo (matrícula, serie, MTOW) y documentos priorizados con alertas de vencimiento y apertura directa de PDFs/escaneos.
+- **Fase 2 · Rendimiento de vuelo real (en tarjeta Condiciones):** cálculos en tiempo real de **Altitud de densidad**, **Punto de rocío y riesgo de condensación/empañamiento** y **Autonomía real estimada por batería** (descontando reserva RTH del 20 %, altura/calor y viento).
+- **Fase 3 · Control de Baterías LiPo y Mantenimiento Preventivo:** pantalla completa estilo Apple Battery desde el menú de usuario y perfil para numerar baterías por dron (`B1`, `B2`…), sumar ciclos en 1 toque (`+1 ciclo volado`), alternar `Cargada 100% ↔ Almacenamiento` con alerta automática tras 5 días cargada o 45 días sin uso, y barras de mantenimiento preventivo (hélices cada 50 h y servicio general cada 100 h).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0, tras corregir memoización en `InspectionWallet.tsx` y usar `profileState` en `BatteryManager.tsx`), `next build` (OK), pruebas unitarias de densidad/rocío/autonomía/baterías (OK) y prueba móvil Playwright `390×844` (OK, 0 errores de consola). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), revisión completa de diff sin código muerto.
+
+### 14 de diciembre de 2026 · Publicado · Revisión a fondo de los últimos 8 cambios
+
+Se revisó todo lo publicado desde el 14 de diciembre (zonas de Honduras, pantallas nuevas, bitácora guiada, importador, configuración del piloto). Se corrigió:
+
+- **Tráfico aéreo:** si el servicio falla, vuelve el aviso «no disponible» en vez de parecer un cielo vacío. Una respuesta vieja ya no reemplaza la de la zona nueva.
+- **Configuración del piloto:**
+  - Con cuenta, se guarda solo en la cuenta y la app avisa si no se pudo. Los límites de otro piloto ya no se quedan en una tablet compartida.
+  - Los límites hechos sin cuenta pasan a la cuenta nueva al entrar por primera vez.
+- **Importador de registros:**
+  - La altura máxima ya no confunde la altura sobre el mar con la del vuelo: fotos DJI, SRT, GPX y KML.
+  - Las horas UTC de AirData ya no salen desfasadas.
+- **Bitácora:**
+  - El aterrizaje es cuando se toca «Terminar», sin sumar el tiempo del checklist post-vuelo.
+  - «Dron revisado» exige los 4 puntos del dron. Al editar un vuelo antiguo se conservan sus respuestas.
+- **Lluvia:** si el aeropuerto cercano reporta lluvia o tormenta, la app dice VUELO CANCELADO aunque el modelo del clima no dé cantidad.
+- **Kp:** la pantalla de Kp muestra el mismo valor y usa el mismo límite del piloto que la tarjeta principal y la barra superior.
+- **Sitios sensibles de Honduras:** los sitios grandes mapeados como relaciones mantienen su contorno real, sin recortarse a un círculo de 300 m. Ningún contorno se descarta como duplicado.
+- **Auditoría:** 5 rondas de `/code-review high`. Ronda 1: 9 hallazgos importantes; ronda 2: 5; ronda 3: 6; ronda 4: 6; ronda 5: 3. Todos corregidos.
+  - Por la regla de máximo 5 rondas, los arreglos de la ronda 5 no tienen una sexta revisión.
+  - tsc, lint y build pasan.
+  - Se probó el importador con archivos de ejemplo y la app en Tegucigalpa: VUELO CANCELADO por Toncontín y la pantalla de Kp.
+- **Pendiente (menor):**
+  - Cambiar la unidad del viento antes de guardar borra lo escrito.
+  - La lluvia del aeropuerto cuenta igual aunque sea llovizna ligera o nieve arrastrada.
+  - Un vuelo antiguo editado muestra los 4 puntos del dron marcados si se guardó como «dron revisado».
+  - Los conteos por categoría de sitios sensibles cuentan cada parte por separado.
+
 ### 14 de diciembre de 2026 · Publicado · Nubes infrarrojas a colores y nuevo lema «Centro de Operaciones para Pilotos de Drones»
 
 - **Nubes infrarrojas a colores (ambos hemisferios):** cambiada la capa infrarroja de escala de grises (`globalir`) a infrarrojo realzado a colores (`globalir-ott`), que resalta en **azul, verde, amarillo, naranja y rojo** los topes nubosos fríos y núcleos de tormenta las 24 h (día y noche) en todo el planeta, con leyenda discreta `IR · Tormenta` en la esquina inferior izquierda cuando la capa está activa.
