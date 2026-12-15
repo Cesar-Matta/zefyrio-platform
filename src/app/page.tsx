@@ -364,7 +364,7 @@ export default function Home() {
                 onClick={() => setSearchOpen(true)}
                 className="w-[38px] h-[38px] rounded-full flex items-center justify-center transition active:scale-95 shrink-0"
                 style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-                aria-label="Buscar lugar"
+                aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
               >
                 <Search className="w-[18px] h-[18px]" style={{ color: 'var(--z-text)' }} />
               </button>
@@ -400,9 +400,9 @@ export default function Home() {
                   onClick={exitAirportView}
                   className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium"
                   style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '0.5px solid var(--z-border)' }}
-                  title="Volver a mi ubicación"
+                  title={tr('Volver a mi ubicación', 'Back to my location', 'Voltar à minha localização')}
                 >
-                  <X className="w-3.5 h-3.5" /> Mi ubicación
+                  <X className="w-3.5 h-3.5" /> {tr('Mi ubicación', 'My location', 'Minha posição')}
                 </button>
               )}
             </div>
@@ -454,7 +454,7 @@ export default function Home() {
                       onClick={() => setSearchOpen(true)}
                       className="w-[36px] h-[36px] rounded-full flex items-center justify-center transition active:scale-95 shrink-0"
                       style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-                      aria-label="Buscar lugar"
+                      aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
                     >
                       <Search className="w-[16px] h-[16px]" style={{ color: 'var(--z-text)' }} />
                     </button>
@@ -515,7 +515,7 @@ export default function Home() {
                         border: '0.5px solid var(--z-border)',
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
-                      aria-label="Buscar lugar"
+                      aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
                     >
                       <Search className="w-[17px] h-[17px]" style={{ color: 'var(--z-text)' }} />
                     </button>

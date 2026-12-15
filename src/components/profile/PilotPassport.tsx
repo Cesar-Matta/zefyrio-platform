@@ -22,7 +22,7 @@ function esc(s: string): string {
 }
 
 export default function PilotPassport() {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { profile } = usePilotData();
   const [copied, setCopied] = useState(false);
   const [showRanks, setShowRanks] = useState(false);
@@ -58,7 +58,7 @@ export default function PilotPassport() {
       .join('');
     const placesHtml = stats.places.length
       ? stats.places.slice(0, 18).map((p) => `<span style="display:inline-block;padding:4px 9px;border-radius:999px;background:#F3F4F6;color:#374151;font-size:11px;margin:2px;">📍 ${esc(p)}</span>`).join('')
-      : '<span style="color:#6B7280;font-size:12px;">Aún sin ubicaciones registradas.</span>';
+      : `<span style="color:#6B7280;font-size:12px;">${tr('Aún sin ubicaciones registradas.', 'No locations logged yet.', 'Nenhuma localização registrada ainda.')}</span>`;
 
     void printReportHtml({
       title: `Pasaporte_Piloto_${pilotName.replace(/\s+/g, '_')}`,
@@ -68,31 +68,31 @@ export default function PilotPassport() {
       <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:460px;margin:20px auto;border-radius:24px;border:1px solid #E5E7EB;overflow:hidden;color:#111827;">
         <div style="background:linear-gradient(135deg,#0B1324 0%,#12284C 60%,#0A84FF 100%);color:#fff;padding:24px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <span style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;opacity:0.85;">Pasaporte de Piloto RPAS</span>
+            <span style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;opacity:0.85;">${tr('Pasaporte de Piloto RPAS', 'RPAS Pilot Passport', 'Passaporte de Piloto RPAS')}</span>
             <span style="font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.18);">${esc(stats.rank.badgeText)}</span>
           </div>
           <div style="font-size:24px;font-weight:800;margin-bottom:2px;">${esc(pilotName)}</div>
-          <div style="font-size:13px;font-weight:700;color:#93C5FD;margin-bottom:4px;">${esc(stats.rank.title)} · ${stats.xp.toLocaleString('es')} XP</div>
-          <div style="font-size:12px;opacity:0.8;">${esc([profile?.city, profile?.country].filter(Boolean).join(', ') || 'Operador de drones · Zefyrio')}</div>
+          <div style="font-size:13px;font-weight:700;color:#93C5FD;margin-bottom:4px;">${esc(stats.rank.title)} · ${stats.xp.toLocaleString(locale)} XP</div>
+          <div style="font-size:12px;opacity:0.8;">${esc([profile?.city, profile?.country].filter(Boolean).join(', ') || tr('Operador de drones · Zefyrio', 'Drone operator · Zefyrio', 'Operador de drones · Zefyrio'))}</div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:18px;">
             <div style="background:rgba(255,255,255,0.12);border-radius:14px;padding:10px;">
               <div style="font-size:18px;font-weight:800;">${esc(formatHours(stats.totalSeconds))}</div>
-              <div style="font-size:10px;opacity:0.8;">Horas</div>
+              <div style="font-size:10px;opacity:0.8;">${tr('Horas', 'Hours', 'Horas')}</div>
             </div>
             <div style="background:rgba(255,255,255,0.12);border-radius:14px;padding:10px;">
               <div style="font-size:18px;font-weight:800;">${stats.totalFlights}</div>
-              <div style="font-size:10px;opacity:0.8;">Vuelos</div>
+              <div style="font-size:10px;opacity:0.8;">${tr('Vuelos', 'Flights', 'Voos')}</div>
             </div>
             <div style="background:rgba(255,255,255,0.12);border-radius:14px;padding:10px;">
               <div style="font-size:18px;font-weight:800;">${stats.places.length}</div>
-              <div style="font-size:10px;opacity:0.8;">Lugares</div>
+              <div style="font-size:10px;opacity:0.8;">${tr('Lugares', 'Places', 'Locais')}</div>
             </div>
           </div>
         </div>
         <div style="padding:20px;">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;margin-bottom:8px;">Hitos desbloqueados (${stats.unlockedCount}/${stats.badges.length})</div>
-          <div style="margin-bottom:16px;">${unlockedHtml || '<span style="color:#6B7280;font-size:12px;">Registra vuelos para desbloquear hitos.</span>'}</div>
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;margin-bottom:8px;">Lugares volados</div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;margin-bottom:8px;">${tr('Hitos desbloqueados', 'Unlocked milestones', 'Marcos desbloqueados')} (${stats.unlockedCount}/${stats.badges.length})</div>
+          <div style="margin-bottom:16px;">${unlockedHtml || `<span style="color:#6B7280;font-size:12px;">${tr('Registra vuelos para desbloquear hitos.', 'Log flights to unlock milestones.', 'Registre voos para desbloquear marcos.')}</span>`}</div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;margin-bottom:8px;">${tr('Lugares volados', 'Places flown', 'Locais voados')}</div>
           <div>${placesHtml}</div>
         </div>
       </div>
@@ -173,7 +173,7 @@ export default function PilotPassport() {
           </div>
           <div className="rounded-2xl p-2.5 bg-white/12 text-center">
             <p className="text-[15px] font-extrabold font-data leading-tight">{stats.activeDays}</p>
-            <p className="text-[9px] text-white/75 mt-0.5">Días</p>
+            <p className="text-[9px] text-white/75 mt-0.5">{tr('Días', 'Days', 'Dias')}</p>
           </div>
         </div>
 

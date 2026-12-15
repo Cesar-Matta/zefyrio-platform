@@ -200,8 +200,8 @@ export default function LoginPage() {
                   maxLength={10}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Código"
-                  aria-label="Código del correo"
+                  placeholder={tr('Código', 'Code', 'Código')}
+                  aria-label={tr('Código del correo', 'Email code', 'Código do e-mail')}
                   className={`${inputClass} text-center tracking-[0.4em] font-mono text-lg`}
                 />
                 <button

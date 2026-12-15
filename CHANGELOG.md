@@ -9,7 +9,28 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Auditoría Forense de Traducción (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) — 0 fugas en veredictos y tarjetas
+### 15 de diciembre de 2026 · En copia de prueba · Traducción 100 % Trilingüe + Veredictos Seguros + QA Críticos/Altos (`ZEF-01`–`ZEF-12`) + OpenAIP Global + Catálogo 92 Drones
+
+- **Traducción 100 % verificada (`scripts/i18n-audit.mjs`):** escáner automático que garantiza **0 componentes sin `useTranslation`** y **0 cadenas JSX/atributos en español sin traducir**.
+- **Nuevos veredictos legales y claros (`es.ts`, `en.ts`, `pt.ts`):** `APTO PARA VOLAR / NO VOLAR AQUÍ` (`GOOD TO FLY / DO NOT FLY HERE` · `APTO PARA VOAR / NÃO VOAR AQUI`) en reemplazo de *Despegue autorizado / Vuelo cancelado*.
+- **Correcciones Críticas del QA (`ZEF-01`–`ZEF-05`):**
+  - `ZEF-01` (`FlightHome.tsx`): estado de carga inmediato (`ACTUALIZANDO UBICACIÓN…`) al cambiar de ciudad; nunca se muestra el GO/NO-GO de la ciudad anterior.
+  - `ZEF-02` (`InspectionWallet.tsx`): el Carnet muestra `Documentación incompleta` (en naranja con la lista exacta de faltantes) si faltan nombre, licencia RPAS, certificado médico o seguro RC.
+  - `ZEF-03` (`api/aero/route.ts`): METAR y TAF desacoplados con `hours=3` y ampliación automática si no hay estación cercana; Bogotá devuelve `SKBO` en el panel igual que en el mapa.
+  - `ZEF-04` (`NoFlyZones.tsx`, `NotamAlert.tsx`): eliminados duplicados de zonas restringidas dentro de NOTAMs, orden monótono por distancia, leyenda de colores/candados, buscador, filtros (`Todas`/`Crítico`/`Precaución`) y paginación de 20 en 20.
+  - `ZEF-05` (`FlightHome.tsx`, `localizeDynamic.ts`): en puntos sin cobertura de espacio aéreo se aclara explícitamente que no se puede confirmar la legalidad del vuelo (sin frases que parezcan GO).
+- **Correcciones Altas del QA (`ZEF-06`–`ZEF-12`) + validaciones:**
+  - `ZEF-06` (`FlightLog.tsx`, `ProfileSheet.tsx`, `QuoteCalculator.tsx`): reemplazo de `window.confirm` por confirmación en 2 toques en pantalla para borrar vuelos, documentos y cotizaciones.
+  - `ZEF-07` (`PushNotificationManager.tsx`): límite de 8 s en Service Worker, suscripción push y API para que Activar alertas nunca se quede colgado.
+  - `ZEF-08` (`ProfileSheet.tsx`): validación que impide guardar documentos completamente vacíos.
+  - `ZEF-11` y `ZEF-12` (`LocationSearchSheet.tsx`, `InteractiveMapView.tsx`): ocultado dato centinela `-9,999 m`, búsqueda directa por coordenadas decimales (`4.6097, -74.0817`) y DMS, marcador del mapa siempre actualizado al punto seleccionado y aviso de zoom oculto cuando ya hay zonas visibles.
+  - Validación de rango `0–100 %` en descuentos del Cotizador y mensajes claros de rango en Bitácora (`FlightForm.tsx`).
+- **Mejoras de Producto (Fase A):** OpenAIP global paginado (hasta 6,000 zonas/país; Madrid devuelve 90 zonas sin `too_big`), capas `TMA` y `Militar` activas por defecto, catálogo de 92 drones con autocompletado (`droneCatalog.ts`, `DroneManager.tsx`), selector rápido de dron en 1 toque y brújula visual de viento (`FlightHome.tsx`), escala Beaufort (`units.ts`) y margen extra personalizable para zonas prohibidas (`airspaceDecision.ts`, `ProfileSheet.tsx`).
+- **Auditoría (2 rondas limpias consecutivas):**
+  - Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0), `next build --webpack` (OK).
+  - Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0) + Playwright móvil `390×844` en vivo (`ZEF-03 Bogotá METAR hasSKBO=true`, `OpenAIP Madrid total=90`, `EN/PT hasNewVerdict=true, homeLeak=NONE, windLeak=NONE`, `ZEF-12 Coords found=true`, `0 page errors`).
+
+### 15 de diciembre de 2026 · Publicado · Auditoría Forense de Traducción (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) — 0 fugas en veredictos y tarjetas
 
 - **Traductor dinámico instantáneo ([localizeDynamic.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/i18n/localizeDynamic.ts)):** traduce al instante (sin recargar APIs) todos los mensajes generados por `telemetry.ts`, `airspaceDecision.ts`, `derive.ts` y `bestHours.ts` (incluyendo frases combinadas de espacio aéreo + clima como *«Condiciones dentro de tus límites…»*).
 - **Correcciones forenses (`FlightHome.tsx`, `StatusFactorsModal.tsx`, `WeatherCards.tsx`, `FlightPerformanceCards.tsx`, `InteractiveMapView.tsx`, `BestHours.tsx`, `page.tsx`):** traducidas las 32 capas del menú del Mapa, tarjeta de estado (`Condiciones de vuelo` / `Revisando el espacio aéreo`), `Hoy`/`Ayer` en el índice Kp, `Mi posición`, `HELIPORT`/`HELIPONTO`, autonomía real de batería y modal de factores.

@@ -12,7 +12,9 @@ import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeText } from '@/lib/i18n/localizeDynamic';
 import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, type WindUnit } from '@/lib/units';
-import { usePilotSettings } from '@/components/profile/usePilotData';
+import { usePilotData, usePilotSettings, patchPilotData } from '@/components/profile/usePilotData';
+import { droneLabel, saveProfile } from '@/lib/api/pilot';
+import DroneIcon from '@/components/ui/DroneIcon';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { formatKpBlock } from '@/lib/kpFormat';
 import Sheet from '@/components/ui/Sheet';
@@ -61,7 +63,19 @@ function ageText(min: number): string {
 
 export default function FlightHome({ data, lat, lon, profileLabel, online }: FlightHomeProps) {
   const { t, tr, locale } = useTranslation();
+  const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
+  const activeDrones = drones.filter((d) => !d.retired);
+  const currentDroneId = settings.defaultDroneId ?? activeDrones[0]?.id ?? null;
+  const switchQuickDrone = (droneId: string) => {
+    const nextSettings = { ...settings, defaultDroneId: droneId };
+    if (profile && profileState === 'live') {
+      patchPilotData({ profile: { ...profile, settings: nextSettings } });
+      saveProfile({ ...profile, settings: nextSettings }).catch(() => {});
+    } else {
+      patchPilotData({ localSettings: nextSettings });
+    }
+  };
   const windUnit: WindUnit = settings.windUnit ?? 'kt';
   const tempUnit = settings.tempUnit ?? 'c';
   const distUnit = settings.distanceUnit ?? 'km';
@@ -74,6 +88,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
   // The Mapa button shows how many zones or notices are near; unknown = no badge.
   const setNearbyZones = useStore(s => s.setNearbyZones);
+  const isLoadingTelemetry = useStore(s => s.isLoadingTelemetry);
+  const switchingLocation = isLoadingTelemetry && !sample;
   const zoneCount = sample || airspace.loading || airspace.error ? null : airspace.summary?.count ?? null;
   useEffect(() => { setNearbyZones(zoneCount); }, [zoneCount, setNearbyZones]);
 
@@ -136,7 +152,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
     : airspace.error ? { kind: 'error' }
     : as ? { kind: 'ready', verified: as.verified, zones: as.zones }
     : { kind: 'loading' };
-  const verdict = airspaceVerdict(airInput);
+  const verdict = airspaceVerdict(airInput, settings.airspaceBufferKm ?? 0);
   const finalStatus: FlightStatus = worseStatus(data.status, verdict.level);
 
   // ── Conditions ──
@@ -149,9 +165,34 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
   return (
     <div className="flex flex-col gap-3 animate-in fade-in duration-300">
-      <StatusCard data={data} status={finalStatus} verdict={verdict} t={t} onOpen={() => setSheet('status')} />
+      {/* Quick 1-tap drone switcher (when pilot has 2+ active drones) */}
+      {activeDrones.length > 1 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {activeDrones.map((d) => {
+            const active = d.id === currentDroneId;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => switchQuickDrone(d.id)}
+                className="flex items-center gap-1.5 px-3 h-8 rounded-full text-[12px] font-semibold shrink-0 transition active:scale-95"
+                style={{
+                  background: active ? 'var(--z-cyan)' : 'var(--z-card)',
+                  color: active ? '#ffffff' : 'var(--z-text)',
+                  border: `1px solid ${active ? 'var(--z-cyan)' : 'var(--z-border)'}`,
+                }}
+              >
+                <DroneIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="max-w-[140px] truncate">{droneLabel(d)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <StatusCard data={data} status={finalStatus} verdict={verdict} t={t} loading={switchingLocation} onOpen={() => setSheet('status')} />
+
+      <div className={`grid grid-cols-2 gap-3 transition-opacity duration-200 ${switchingLocation ? 'opacity-45 pointer-events-none' : ''}`}>
         <SummaryCard
           icon={Wind} title={tr('Viento', 'Wind', 'Vento')}
           value={windKnown ? String(fromKmh(windKmh, windUnit)) : '—'} unit={windKnown ? WIND_UNIT_LABEL[windUnit] : undefined}
@@ -219,13 +260,14 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       )}
 
-      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title={tr('Viento', 'Wind')} subtitle={tr(`Velocidad, ráfagas y perfil vertical en ${WIND_UNIT_LABEL[windUnit]}`, `Speed, gusts and vertical profile in ${WIND_UNIT_LABEL[windUnit]}`)}>
+      <Sheet open={sheet === 'wind'} onClose={close} fullScreen title={tr('Viento', 'Wind', 'Vento')} subtitle={tr(`Velocidad, ráfagas y perfil vertical en ${WIND_UNIT_LABEL[windUnit]}`, `Speed, gusts and vertical profile in ${WIND_UNIT_LABEL[windUnit]}`, `Velocidade, rajadas e perfil vertical em ${WIND_UNIT_LABEL[windUnit]}`)}>
         {sample ? <Searching /> : (
           <>
             <WindHeroCard
               windKmh={windKnown ? windKmh : null}
               gustKmh={gustKnown ? (gustKmh as number) : null}
               direction={data.surfaceWind.direction}
+              angle={data.surfaceWind.angle}
               limitGustKmh={L.gustsKmh}
               tone={windTone}
               windUnit={windUnit}
@@ -240,7 +282,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'kp'} onClose={close} fullScreen title={tr('Índice Kp', 'Kp Index')} subtitle={tr('Verificación geomagnética en varias redes', 'Geomagnetic verification across networks')}>
+      <Sheet open={sheet === 'kp'} onClose={close} fullScreen title={tr('Índice Kp', 'Kp Index', 'Índice Kp')} subtitle={tr('Verificación geomagnética en varias redes', 'Geomagnetic verification across networks', 'Verificação geomagnética em várias redes')}>
         <KpMultiSourcePanel
           kpIndex={kp}
           kpTime={data.kpTime}
@@ -250,11 +292,11 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         />
       </Sheet>
 
-      <Sheet open={sheet === 'metar'} onClose={close} fullScreen title={tr('METAR cercano', 'Nearby METAR')} subtitle={tr('Observaciones aeronáuticas oficiales cerca de ti', 'Official aviation observations near you')}>
+      <Sheet open={sheet === 'metar'} onClose={close} fullScreen title={tr('METAR cercano', 'Nearby METAR', 'METAR próximo')} subtitle={tr('Observaciones aeronáuticas oficiales cerca de ti', 'Official aviation observations near you', 'Observações aeronáuticas oficiais perto de você')}>
         <MetarDetail stations={metar.stations} loading={metar.loading} error={metar.error} />
       </Sheet>
 
-      <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title={tr('Espacio aéreo', 'Airspace')} subtitle={tr('Zonas y avisos a 15 NM de tu punto', 'Zones and notices within 15 NM')}>
+      <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title={tr('Espacio aéreo', 'Airspace', 'Espaço aéreo')} subtitle={tr('Zonas y avisos a 15 NM de tu punto', 'Zones and notices within 15 NM', 'Zonas e avisos a 15 NM do seu ponto')}>
         {lat !== null && lon !== null ? (
           <>
             <NoFlyZones lat={lat} lon={lon} />
@@ -262,10 +304,10 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
             <NotamAlert lat={lat} lon={lon} />
             <OfficialMaps lat={lat} lon={lon} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
-        ) : <Note tone="warn">{tr('Necesitamos tu ubicación para revisar las zonas cercanas.', 'Location is needed to check nearby airspace.')}</Note>}
+        ) : <Note tone="warn">{tr('Necesitamos tu ubicación para revisar las zonas cercanas.', 'Location is needed to check nearby airspace.', 'Precisamos da sua localização para verificar o espaço aéreo.')}</Note>}
       </Sheet>
 
-      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title={tr('Condiciones', 'Conditions')} subtitle={tr('Temperatura, lluvia, visibilidad, rocío y altitud de densidad', 'Temperature, rain, visibility, dew point & density altitude')}>
+      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title={tr('Condiciones', 'Conditions', 'Condições')} subtitle={tr('Temperatura, lluvia, visibilidad, rocío y altitud de densidad', 'Temperature, rain, visibility, dew point & density altitude', 'Temperatura, chuva, visibilidade, orvalho e altitude densidade')}>
         {sample ? <Searching /> : (
           <>
             <WeatherCards temperature={data.temperature} feelsLike={data.feelsLike} precipMm={data.precipMm} clouds={data.clouds} />
@@ -283,15 +325,15 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'sun'} onClose={close} title={tr('Luz del día', 'Daylight')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window')}>
+      <Sheet open={sheet === 'sun'} onClose={close} title={tr('Luz del día', 'Daylight', 'Luz do dia')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window', 'Janela de voo com luz natural')}>
         {sample ? <Searching /> : <FlightWindow sun={data.sun} />}
       </Sheet>
 
-      <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title={tr('Satélites GNSS', 'GNSS Satellites')} subtitle={tr('Calidad de señal satelital y ventanas óptimas', 'Satellite signal quality & optimal windows')}>
+      <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title={tr('Satélites GNSS', 'GNSS Satellites', 'Satélites GNSS')} subtitle={tr('Calidad de señal satelital y ventanas óptimas', 'Satellite signal quality & optimal windows', 'Qualidade do sinal satelital e janelas ideais')}>
         {lat !== null && lon !== null ? (
           <GnssHours lat={lat} lon={lon} />
         ) : (
-          <Note tone="warn">Necesitamos tu ubicación para calcular la cobertura satelital.</Note>
+          <Note tone="warn">{tr('Necesitamos tu ubicación para calcular la cobertura satelital.', 'We need your location to compute satellite coverage.', 'Precisamos da sua localização para calcular a cobertura satelital.')}</Note>
         )}
       </Sheet>
     </div>
@@ -302,20 +344,46 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 /** The airspace sentence goes first when the airspace limits the flight at least as much as the weather. */
 function statusMessage(data: TelemetryData, verdict: AirspaceVerdict): string {
   if (verdict.level === 'GO' || !verdict.message) return data.aiMessage;
+  // ZEF-05: When airspace is unverified, never append a "dentro de tus límites" phrase that reads like GO.
+  if (verdict.short === 'Sin verificar' || verdict.short === 'Sin ubicación') {
+    return `${verdict.message} No podemos confirmar la legalidad del vuelo en este punto.`;
+  }
   const rank = { GO: 0, CAUTION: 1, 'NO-GO': 2 } as const;
   return rank[verdict.level] >= rank[data.status]
     ? `${verdict.message} ${data.aiMessage}`
     : `${data.aiMessage} ${verdict.message}`;
 }
 
-function StatusCard({ data, status, verdict, t, onOpen }: {
+function StatusCard({ data, status, verdict, t, loading, onOpen }: {
   data: TelemetryData;
   status: FlightStatus;
   verdict: AirspaceVerdict;
   t: ReturnType<typeof useTranslation>['t'];
+  loading?: boolean;
   onOpen: () => void;
 }) {
   const { tr, locale } = useTranslation();
+  // ZEF-01: Never show the previous city's GO / NO-GO decision while fetching a new location.
+  if (loading) {
+    return (
+      <div role="status" className="z-card rounded-[22px] px-4 py-3.5 animate-pulse" style={{ border: '1px solid var(--z-cyan)' }}>
+        <div className="flex items-center gap-2.5">
+          <ShieldAlert className="w-6 h-6 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>
+              {tr('Condiciones de vuelo', 'Flight conditions', 'Condições de voo')}
+            </p>
+            <h2 className="text-[19px] font-semibold leading-tight" style={{ color: 'var(--z-cyan)' }}>
+              {tr('ACTUALIZANDO UBICACIÓN…', 'UPDATING LOCATION…', 'ATUALIZANDO LOCALIZAÇÃO…')}
+            </h2>
+          </div>
+        </div>
+        <p className="text-[13px] leading-snug mt-1.5" style={{ color: 'var(--z-muted)' }}>
+          {tr('Consultando clima y espacio aéreo para este punto…', 'Fetching weather and airspace for this location…', 'Consultando clima e espaço aéreo para este ponto…')}
+        </p>
+      </div>
+    );
+  }
   if (data.isSample) {
     return (
       <div role="status" className="z-card rounded-[22px] px-4 py-3.5" style={{ border: '1px solid var(--z-border)' }}>
@@ -375,11 +443,12 @@ function StatusCard({ data, status, verdict, t, onOpen }: {
 
 // ─── Apple-style Wind Hero Card ──────────────────────────────────────────────
 function WindHeroCard({
-  windKmh, gustKmh, direction, limitGustKmh, tone, windUnit,
+  windKmh, gustKmh, direction, angle, limitGustKmh, tone, windUnit,
 }: {
   windKmh: number | null;
   gustKmh: number | null;
   direction: string;
+  angle?: number;
   limitGustKmh: number;
   tone: Tone;
   windUnit: WindUnit;
@@ -420,13 +489,26 @@ function WindHeroCard({
             <span className="text-[16px] font-semibold" style={{ color: 'var(--z-muted)' }}>{uLabel}</span>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <span className="px-3 py-1 rounded-full text-[12px] font-semibold" style={{ background: `${color}20`, color }}>
-            {verdictLabel}
-          </span>
-          <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>
-            <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> {tr('Dirección', 'Direction', 'Direção')} {direction || '—'}
-          </span>
+        <div className="flex items-center gap-3">
+          {/* Visual Wind Compass */}
+          <div className="w-16 h-16 rounded-full relative flex items-center justify-center shrink-0" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
+            <span className="absolute top-1 text-[8px] font-bold" style={{ color: 'var(--z-muted)' }}>N</span>
+            <span className="absolute bottom-1 text-[8px] font-bold" style={{ color: 'var(--z-muted)' }}>S</span>
+            <span className="absolute right-1.5 text-[8px] font-bold" style={{ color: 'var(--z-muted)' }}>E</span>
+            <span className="absolute left-1.5 text-[8px] font-bold" style={{ color: 'var(--z-muted)' }}>W</span>
+            <svg viewBox="0 0 40 40" className="w-9 h-9" style={{ transform: `rotate(${angle ?? 0}deg)` }}>
+              <polygon points="20,5 25,24 20,20 15,24" fill={color} />
+              <circle cx="20" cy="20" r="2.5" fill="var(--z-text)" />
+            </svg>
+          </div>
+          <div className="flex flex-col items-end gap-1.5">
+            <span className="px-3 py-1 rounded-full text-[12px] font-semibold" style={{ background: `${color}20`, color }}>
+              {verdictLabel}
+            </span>
+            <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>
+              <Compass className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> {tr('Dirección', 'Direction', 'Direção')} {direction || '—'} ({Math.round(angle ?? 0)}°)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -439,7 +521,7 @@ function WindHeroCard({
       {gustKmh !== null && (
         <div className="flex flex-col gap-1">
           <div className="flex justify-between text-[11px]" style={{ color: 'var(--z-muted)' }}>
-            <span>Uso del límite de ráfagas</span>
+            <span>{tr('Uso del límite de ráfagas', 'Gust limit usage', 'Uso do limite de rajadas')}</span>
             <span className="font-data font-semibold" style={{ color }}>{ratio}%</span>
           </div>
           <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
@@ -469,14 +551,18 @@ function parseMetarBits(raw?: string) {
 }
 
 function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; loading: boolean; error: boolean }) {
+  const { tr } = useTranslation();
   const [picked, setPicked] = useState<string | null>(null);
-  if (loading) return <Searching text="Buscando estaciones METAR cercanas…" />;
-  if (error) return <Note tone="warn">El servicio de METAR no respondió. Intenta de nuevo en unos minutos.</Note>;
+  if (loading) return <Searching text={tr('Buscando estaciones METAR cercanas…', 'Searching nearby METAR stations…', 'Buscando estações METAR próximas…')} />;
+  if (error) return <Note tone="warn">{tr('El servicio de METAR no respondió. Intenta de nuevo en unos minutos.', 'METAR service did not respond. Try again in a few minutes.', 'O serviço METAR não respondeu. Tente novamente em alguns minutos.')}</Note>;
   if (stations.length === 0) {
     return (
       <Note>
-        No hay aeropuertos con reporte METAR cerca de tu punto. El viento y el clima de la app vienen
-        de pronósticos para tu ubicación, no de una observación directa de aeropuerto.
+        {tr(
+          'No hay aeropuertos con reporte METAR cerca de tu punto. El viento y el clima de la app vienen de pronósticos para tu ubicación.',
+          'No airports with METAR reports near your location. Wind and weather come from local forecast models.',
+          'Sem aeroportos com reporte METAR próximo. O vento e o clima vêm de modelos de previsão local.'
+        )}
       </Note>
     );
   }
@@ -498,12 +584,12 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Estación seleccionada
+              {tr('Estación seleccionada', 'Selected station', 'Estação selecionada')}
             </p>
             <div className="flex items-baseline gap-2 mt-0.5">
               <span className="text-[34px] font-bold leading-none tracking-tight font-data" style={{ color: 'var(--z-text)' }}>{sel.icaoId}</span>
               {sel.distanceKm != null && (
-                <span className="text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>a {Math.round(sel.distanceKm)} km</span>
+                <span className="text-[12px] font-medium" style={{ color: 'var(--z-muted)' }}>{tr(`a ${Math.round(sel.distanceKm)} km`, `${Math.round(sel.distanceKm)} km away`, `a ${Math.round(sel.distanceKm)} km`)}</span>
               )}
             </div>
             {sel.name && <p className="text-[13px] mt-1 truncate" style={{ color: 'var(--z-muted)' }}>{sel.name}</p>}
@@ -517,15 +603,15 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <Mini label="Viento observado" value={bits.wind ?? '—'} />
-          <Mini label="Techo nubes" value={bases.length ? `${Math.min(...bases).toLocaleString('es')} ft` : 'Despejado'} />
-          <Mini label="Temp / Rocío" value={bits.tempDew ?? '—'} />
-          <Mini label="Presión (QNH)" value={bits.qnh ?? '—'} />
+          <Mini label={tr('Viento observado', 'Observed wind', 'Vento observado')} value={bits.wind ?? '—'} />
+          <Mini label={tr('Techo nubes', 'Cloud ceiling', 'Teto de nuvens')} value={bases.length ? `${Math.min(...bases).toLocaleString('es')} ft` : tr('Despejado', 'Clear', 'Céu limpo')} />
+          <Mini label={tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho')} value={bits.tempDew ?? '—'} />
+          <Mini label={tr('Presión (QNH)', 'Pressure (QNH)', 'Pressão (QNH)')} value={bits.qnh ?? '—'} />
         </div>
 
         {sel.rawOb && (
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Reporte METAR crudo</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Reporte METAR crudo', 'Raw METAR report', 'Reporte METAR original')}</span>
             <p className="text-[12px] leading-relaxed break-words rounded-2xl p-3.5 font-data"
               style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
               {sel.rawOb}

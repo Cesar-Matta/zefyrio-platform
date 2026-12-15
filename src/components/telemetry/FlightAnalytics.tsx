@@ -348,14 +348,14 @@ export default function FlightAnalytics() {
         <div className="rounded-[22px] p-3.5 flex flex-col justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <div className="flex items-center gap-1.5">
             <Award className="w-4 h-4" style={{ color: '#f59e0b' }} />
-            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Récords</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Récords', 'Records', 'Recordes')}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <p className="text-[16px] font-bold leading-tight tabular-nums" style={{ color: 'var(--z-text)' }}>
               {totals.longestFlightSeconds > 0 ? formatHours(totals.longestFlightSeconds) : '—'}
             </p>
             <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-              vuelo máx. · alt. {totals.maxAltitudeFt != null ? `${fromFt(totals.maxAltitudeFt, unit)} ${unit}` : '—'}
+              {tr('vuelo máx.', 'longest flight', 'voo máx.')} · alt. {totals.maxAltitudeFt != null ? `${fromFt(totals.maxAltitudeFt, unit)} ${unit}` : '—'}
             </p>
           </div>
         </div>
@@ -363,14 +363,14 @@ export default function FlightAnalytics() {
         <div className="rounded-[22px] p-3.5 flex flex-col justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <div className="flex items-center gap-1.5">
             <BatteryCharging className="w-4 h-4" style={{ color: '#a855f7' }} />
-            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Baterías y fotos</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Baterías y fotos', 'Batteries & photos', 'Baterias e fotos')}</span>
           </div>
           <div>
             <p className="text-[24px] font-bold leading-none tabular-nums" style={{ color: 'var(--z-text)' }}>
               {totals.totalBatteries}
             </p>
             <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
-              ciclos · {stats.totalPhotos} fotos · {totals.incidents} inc.
+              {tr('ciclos', 'cycles', 'ciclos')} · {stats.totalPhotos} {tr('fotos', 'photos', 'fotos')} · {totals.incidents} inc.
             </p>
           </div>
         </div>
@@ -384,11 +384,11 @@ export default function FlightAnalytics() {
         <div className="rounded-[22px] p-4 flex items-center gap-4" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <DonutRing go={stats.go} caution={stats.caution} nogo={stats.nogo} />
           <div className="flex-1 flex flex-col gap-1.5">
-            <p className="text-[12px] font-bold" style={{ color: 'var(--z-text)' }}>Condiciones al volar</p>
+            <p className="text-[12px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Condiciones al volar', 'Flight conditions', 'Condições ao voar')}</p>
             {[
-              { label: 'Óptimo', count: stats.go, color: 'var(--color-system-green)' },
-              { label: 'Precaución', count: stats.caution, color: 'var(--color-system-orange)' },
-              { label: 'No volar', count: stats.nogo, color: 'var(--color-system-red)' },
+              { label: tr('Óptimo', 'Optimal', 'Ótimo'), count: stats.go, color: 'var(--color-system-green)' },
+              { label: tr('Precaución', 'Caution', 'Atenção'), count: stats.caution, color: 'var(--color-system-orange)' },
+              { label: tr('No volar', 'No-Fly', 'Não voar'), count: stats.nogo, color: 'var(--color-system-red)' },
             ].map((s) => (
               <div key={s.label} className="flex items-center gap-2 text-[11px]">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
@@ -405,28 +405,28 @@ export default function FlightAnalytics() {
             <p className="text-[16px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
               {stats.avgTemp !== null ? `${stats.avgTemp.toFixed(0)}°` : '—'}
             </p>
-            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>Temp. prom.</p>
+            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{tr('Temp. prom.', 'Avg. temp.', 'Temp. méd.')}</p>
           </div>
           <div className="rounded-[20px] p-3 text-center" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
             <Wind className="w-4 h-4 mx-auto mb-1" style={{ color: 'var(--color-system-orange)' }} />
             <p className="text-[16px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
               {stats.avgWind !== null ? `${stats.avgWind.toFixed(0)} kt` : '—'}
             </p>
-            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>Viento prom.</p>
+            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{tr('Viento prom.', 'Avg. wind', 'Vento méd.')}</p>
           </div>
           <div className="rounded-[20px] p-3 text-center" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
             <Zap className="w-4 h-4 mx-auto mb-1" style={{ color: '#a855f7' }} />
             <p className="text-[16px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
               {stats.avgKp !== null ? stats.avgKp.toFixed(1) : '—'}
             </p>
-            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>Kp prom.</p>
+            <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{tr('Kp prom.', 'Avg. Kp', 'Kp méd.')}</p>
           </div>
         </div>
       </div>
 
       {/* Drone & Client breakdowns (no "Horas por piloto") */}
-      <HoursList title="Horas por dron" rows={totals.byDrone} />
-      <HoursList title="Horas por cliente o misión" rows={totals.byClient} />
+      <HoursList title={tr('Horas por dron', 'Hours by drone', 'Horas por drone')} rows={totals.byDrone} />
+      <HoursList title={tr('Horas por cliente o misión', 'Hours by client or mission', 'Horas por cliente ou missão')} rows={totals.byClient} />
 
       {/* Monthly income card from Cotizador */}
       {income.totalQuotes > 0 && (

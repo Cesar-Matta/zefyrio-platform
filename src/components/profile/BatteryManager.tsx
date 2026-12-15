@@ -426,18 +426,18 @@ export default function BatteryManager() {
             className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold shrink-0"
             style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)', border: '1px solid var(--z-border)' }}
           >
-            <Plus className="w-3.5 h-3.5" /> Nueva tarea
+            <Plus className="w-3.5 h-3.5" /> {tr('Nueva tarea', 'New task', 'Nova tarefa')}
           </button>
         </div>
 
         {addingTask && (
-          <Group title="Agregar tarea de mantenimiento">
-            <TextRow label="Tarea" value={taskTitle} onChange={setTaskTitle} placeholder="Ej. Limpieza de motores / Firmware" />
-            <TextRow label="Cada cuántas h" type="number" inputMode="numeric" value={taskInterval} onChange={setTaskInterval} />
+          <Group title={tr('Agregar tarea de mantenimiento', 'Add maintenance task', 'Adicionar tarefa de manutenção')}>
+            <TextRow label={tr('Tarea', 'Task', 'Tarefa')} value={taskTitle} onChange={setTaskTitle} placeholder={tr('Ej. Limpieza de motores / Firmware', 'e.g. Motor cleaning / Firmware', 'Ex: Limpeza de motores / Firmware')} />
+            <TextRow label={tr('Cada cuántas h', 'Every X hours', 'A cada quantas h')} type="number" inputMode="numeric" value={taskInterval} onChange={setTaskInterval} />
             <div className="flex gap-2 p-3">
-              <Button tone="plain" onClick={() => setAddingTask(false)}>Cancelar</Button>
+              <Button tone="plain" onClick={() => setAddingTask(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
               <div className="flex-1">
-                <Button full disabled={!taskTitle.trim()} onClick={addCustomTask}>Guardar tarea</Button>
+                <Button full disabled={!taskTitle.trim()} onClick={addCustomTask}>{tr('Guardar tarea', 'Save task', 'Salvar tarefa')}</Button>
               </div>
             </div>
           </Group>
@@ -497,7 +497,7 @@ export default function BatteryManager() {
                     <TextArea
                       value={serviceNote}
                       onChange={setServiceNote}
-                      placeholder="Nota opcional: ej. Cambié las 4 hélices originales, limpié motores…"
+                      placeholder={tr('Nota opcional: ej. Cambié las 4 hélices originales, limpié motores…', 'Optional note: e.g. Replaced 4 propellers, cleaned motors…', 'Nota opcional: ex. Troquei as 4 hélices, limpei motores…')}
                       rows={2}
                     />
                     <div className="flex gap-2">

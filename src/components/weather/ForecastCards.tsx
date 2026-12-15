@@ -303,6 +303,7 @@ function ForecastCard({
 
 // ─── Full-screen Hourly Breakdown Modal ─────────────────────────────────────
 function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: HourlyForecast[] }) {
+  const { tr } = useTranslation();
   const cfg = METRIC[metric];
   const fmt = cfg.format ?? ((v: number) => v.toFixed(1));
   const samples = hourly
@@ -313,7 +314,7 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
   if (!samples.length) {
     return (
       <p className="text-[13px] text-center py-8" style={{ color: "var(--z-muted)" }}>
-        No hay datos horarios disponibles para esta métrica ahora.
+        {tr('No hay datos horarios disponibles para esta métrica ahora.', 'No hourly data available for this metric right now.', 'Sem dados horários disponíveis para esta métrica agora.')}
       </p>
     );
   }
@@ -339,7 +340,7 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--z-muted)" }}>Ahora</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--z-muted)" }}>{tr('Ahora', 'Now', 'Agora')}</p>
             <div className="flex items-baseline gap-1.5 mt-1">
               <span className="text-[46px] font-bold tabular-nums leading-none tracking-tight" style={{ color: TIER_COLOR[currentTier] }}>
                 {fmt(current)}
@@ -357,15 +358,15 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
         <p className="text-[13px]" style={{ color: "var(--z-text)" }}>{cfg.tip(current)}</p>
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
-            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Mínimo</span>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>{tr('Mínimo', 'Min', 'Mínimo')}</span>
             <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-text)" }}>{fmt(minVal)} {cfg.unit}</span>
           </div>
           <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
-            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Máximo</span>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>{tr('Máximo', 'Max', 'Máximo')}</span>
             <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-text)" }}>{fmt(maxVal)} {cfg.unit}</span>
           </div>
           <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
-            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>Hora pico</span>
+            <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>{tr('Hora pico', 'Peak hour', 'Hora pico')}</span>
             <span className="text-[14px] font-bold font-data" style={{ color: "var(--z-cyan)" }}>{peakSample.hour}</span>
           </div>
         </div>

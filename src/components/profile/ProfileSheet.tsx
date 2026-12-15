@@ -227,11 +227,13 @@ function useDraftProfile() {
 }
 
 function PersonalForm({ onDone }: { onDone: () => void }) {
+  const { locale } = useTranslation();
+  const tr = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
   const { state } = usePilotData();
   const [p, setP] = useDraftProfile();
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  if (!p) return <Note tone="warn">{stateMessage(state) ?? 'Cargando…'}</Note>;
+  if (!p) return <Note tone="warn">{stateMessage(state) ?? tr('Cargando…', 'Loading…', 'Carregando…')}</Note>;
   const up = (patch: Partial<PilotProfile>) => setP({ ...p, ...patch });
   const txt = (v: string) => (v.trim() ? v : null);
 
@@ -239,37 +241,37 @@ function PersonalForm({ onDone }: { onDone: () => void }) {
     setSaving(true);
     const res = await saveProfile(p);
     setSaving(false);
-    if (res.data) { patchPilotData({ profile: res.data }); setMsg({ tone: 'ok', text: 'Guardado.' }); onDone(); }
-    else setMsg({ tone: 'error', text: stateMessage(res.state) ?? 'No se pudo guardar.' });
+    if (res.data) { patchPilotData({ profile: res.data }); setMsg({ tone: 'ok', text: tr('Guardado.', 'Saved.', 'Salvo.') }); onDone(); }
+    else setMsg({ tone: 'error', text: stateMessage(res.state) ?? tr('No se pudo guardar.', 'Could not save.', 'Não foi possível salvar.') });
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <Group title="Piloto">
-        <TextRow label="Nombre completo" value={p.full_name ?? ''} onChange={(v) => up({ full_name: txt(v) })} />
-        <TextRow label="Fecha de nacimiento" type="date" value={p.birth_date ?? ''} onChange={(v) => up({ birth_date: v || null })} />
-        <TextRow label="Teléfono" type="tel" inputMode="tel" value={p.phone ?? ''} onChange={(v) => up({ phone: txt(v) })} />
+      <Group title={tr('Piloto', 'Pilot', 'Piloto')}>
+        <TextRow label={tr('Nombre completo', 'Full name', 'Nome completo')} value={p.full_name ?? ''} onChange={(v) => up({ full_name: txt(v) })} />
+        <TextRow label={tr('Fecha de nacimiento', 'Date of birth', 'Data de nascimento')} type="date" value={p.birth_date ?? ''} onChange={(v) => up({ birth_date: v || null })} />
+        <TextRow label={tr('Teléfono', 'Phone', 'Telefone')} type="tel" inputMode="tel" value={p.phone ?? ''} onChange={(v) => up({ phone: txt(v) })} />
       </Group>
-      <Group title="Dónde operas">
-        <SelectRow label="País" value={p.country ?? ''} onChange={(v) => up({ country: v || null })}
-          options={[{ value: '', label: 'Elegir' }, ...COUNTRIES.map(([c, n]) => ({ value: c, label: n }))]} />
-        <TextRow label="Ciudad" value={p.city ?? ''} onChange={(v) => up({ city: txt(v) })} />
+      <Group title={tr('Dónde operas', 'Where you operate', 'Onde você opera')}>
+        <SelectRow label={tr('País', 'Country', 'País')} value={p.country ?? ''} onChange={(v) => up({ country: v || null })}
+          options={[{ value: '', label: tr('Elegir', 'Select', 'Selecionar') }, ...COUNTRIES.map(([c, n]) => ({ value: c, label: n }))]} />
+        <TextRow label={tr('Ciudad', 'City', 'Cidade')} value={p.city ?? ''} onChange={(v) => up({ city: txt(v) })} />
       </Group>
-      <Group title="Documento de identidad" footer="Puedes subir la foto del documento en Licencias y certificados.">
-        <SelectRow label="Tipo" value={p.doc_type ?? ''} onChange={(v) => up({ doc_type: v || null })}
-          options={[{ value: '', label: 'Elegir' }, ...DOC_TYPES.map((d) => ({ value: d, label: d }))]} />
-        <TextRow label="Número" value={p.doc_number ?? ''} onChange={(v) => up({ doc_number: txt(v) })} />
+      <Group title={tr('Documento de identidad', 'ID document', 'Documento de identidade')} footer={tr('Puedes subir la foto del documento en Licencias y certificados.', 'You can upload your ID photo in Licenses & certificates.', 'Você pode enviar a foto do documento em Licenças e certificados.')}>
+        <SelectRow label={tr('Tipo', 'Type', 'Tipo')} value={p.doc_type ?? ''} onChange={(v) => up({ doc_type: v || null })}
+          options={[{ value: '', label: tr('Elegir', 'Select', 'Selecionar') }, ...DOC_TYPES.map((d) => ({ value: d, label: d }))]} />
+        <TextRow label={tr('Número', 'Number', 'Número')} value={p.doc_number ?? ''} onChange={(v) => up({ doc_number: txt(v) })} />
       </Group>
-      <Group title="Operador o empresa" footer="Si vuelas para una empresa o escuela.">
-        <TextRow label="Nombre" value={p.operator_name ?? ''} onChange={(v) => up({ operator_name: txt(v) })} />
-        <TextRow label="Registro" value={p.operator_number ?? ''} onChange={(v) => up({ operator_number: txt(v) })} />
+      <Group title={tr('Operador o empresa', 'Operator or company', 'Operador ou empresa')} footer={tr('Si vuelas para una empresa o escuela.', 'If you fly for a company or school.', 'Se você voa para uma empresa ou escola.')}>
+        <TextRow label={tr('Nombre', 'Name', 'Nome')} value={p.operator_name ?? ''} onChange={(v) => up({ operator_name: txt(v) })} />
+        <TextRow label={tr('Registro', 'Registration', 'Registro')} value={p.operator_number ?? ''} onChange={(v) => up({ operator_number: txt(v) })} />
       </Group>
-      <Group title="Experiencia" footer="Horas que ya tenías antes de usar Zefyrio. Se suman a tus totales.">
-        <TextRow label="Horas anteriores" type="number" inputMode="decimal" value={p.prior_hours ? String(p.prior_hours) : ''}
+      <Group title={tr('Experiencia', 'Experience', 'Experiência')} footer={tr('Horas que ya tenías antes de usar Zefyrio. Se suman a tus totales.', 'Flight hours logged before Zefyrio. Added to your totals.', 'Horas anteriores ao Zefyrio. Somadas aos seus totais.')}>
+        <TextRow label={tr('Horas anteriores', 'Prior hours', 'Horas anteriores')} type="number" inputMode="decimal" value={p.prior_hours ? String(p.prior_hours) : ''}
           onChange={(v) => up({ prior_hours: Math.max(0, Number(v) || 0) })} />
       </Group>
       {msg && <Note tone={msg.tone}>{msg.text}</Note>}
-      <Button full onClick={save} disabled={saving || state !== 'live'}>{saving ? 'Guardando…' : 'Guardar'}</Button>
+      <Button full onClick={save} disabled={saving || state !== 'live'}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar', 'Save', 'Salvar')}</Button>
     </div>
   );
 }
@@ -324,19 +326,31 @@ function DocsList({ onEdit }: { onEdit: (d: Omit<PilotDocument, 'user_id'>) => v
 }
 
 function DocEditor({ initial, onDone }: { initial: Omit<PilotDocument, 'user_id'>; onDone: () => void }) {
+  const { locale } = useTranslation();
+  const tr = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
   const { documents, state } = usePilotData();
   const [d, setD] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const isNew = !documents.some((x) => x.id === initial.id);
   const up = (patch: Partial<PilotDocument>) => setD((prev) => ({ ...prev, ...patch }));
   const txt = (v: string) => (v.trim() ? v : null);
   const canSave = state === 'live';
-  const authorityOptions = [{ value: '', label: 'Elegir' }, ...AUTHORITIES.map((a) => ({ value: a, label: a }))];
+  const authorityOptions = [{ value: '', label: tr('Elegir', 'Select', 'Selecionar') }, ...AUTHORITIES.map((a) => ({ value: a, label: a }))];
   if (d.authority && !AUTHORITIES.includes(d.authority as typeof AUTHORITIES[number])) authorityOptions.push({ value: d.authority, label: d.authority });
 
   const save = async () => {
-    if (d.issued_on && d.expires_on && d.expires_on < d.issued_on) { setError('La fecha de vencimiento es anterior a la de expedición.'); return; }
+    // ZEF-08: Do not allow saving a completely empty document.
+    if (!d.number?.trim() && !d.title?.trim() && d.file_paths.length === 0) {
+      setError(tr(
+        'Ingresa al menos el número, el nombre o un archivo del documento antes de guardar.',
+        'Enter at least a document number, name, or file before saving.',
+        'Informe ao menos o número, nome ou um arquivo do documento antes de salvar.'
+      ));
+      return;
+    }
+    if (d.issued_on && d.expires_on && d.expires_on < d.issued_on) { setError(tr('La fecha de vencimiento es anterior a la de expedición.', 'Expiry date is before issue date.', 'A data de validade é anterior à de emissão.')); return; }
     setSaving(true);
     setError(null);
     const res = await saveDocument(d);
@@ -346,38 +360,52 @@ function DocEditor({ initial, onDone }: { initial: Omit<PilotDocument, 'user_id'
       if (dropped.length) removeFiles(dropped);
       patchPilotData({ documents: [...documents.filter((x) => x.id !== res.data!.id), res.data] });
       onDone();
-    } else setError(stateMessage(res.state) ?? 'No se pudo guardar.');
+    } else setError(stateMessage(res.state) ?? tr('No se pudo guardar.', 'Could not save.', 'Não foi possível salvar.'));
   };
 
   const remove = async () => {
-    if (!window.confirm('¿Borrar este documento y sus archivos?')) return;
+    setConfirmDelete(false);
     setSaving(true);
+    setError(null);
     const res = await deleteDocument({ ...d, file_paths: Array.from(new Set([...initial.file_paths, ...d.file_paths])), user_id: '' });
     setSaving(false);
     if (res.data) { patchPilotData({ documents: documents.filter((x) => x.id !== d.id) }); onDone(); }
-    else setError(stateMessage(res.state) ?? 'No se pudo borrar.');
+    else setError(stateMessage(res.state) ?? tr('No se pudo borrar.', 'Could not delete.', 'Não foi possível excluir.'));
   };
 
   return (
     <div className="flex flex-col gap-4">
       {DOC_HINTS[d.kind] && <Note>{DOC_HINTS[d.kind]}</Note>}
-      <Group title="Fotos o PDF" footer="Solo tú puedes abrir estos archivos.">
-        <PhotoStrip folder="documents" allowPdf max={4} label="Agregar archivo" paths={d.file_paths} onChange={(p) => up({ file_paths: p })} disabled={!canSave} />
+      <Group title={tr('Fotos o PDF', 'Photos or PDF', 'Fotos ou PDF')} footer={tr('Solo tú puedes abrir estos archivos.', 'Only you can open these files.', 'Somente você pode abrir estes arquivos.')}>
+        <PhotoStrip folder="documents" allowPdf max={4} label={tr('Agregar archivo', 'Add file', 'Adicionar arquivo')} paths={d.file_paths} onChange={(p) => up({ file_paths: p })} disabled={!canSave} />
       </Group>
-      <Group title="Datos">
-        <TextRow label="Nombre" value={d.title ?? ''} onChange={(v) => up({ title: txt(v) })} placeholder={DOC_KIND_LABEL[d.kind]} />
-        {d.kind !== 'id' && <SelectRow label="Autoridad" value={d.authority ?? ''} onChange={(v) => up({ authority: v || null })} options={authorityOptions} />}
+      <Group title={tr('Datos', 'Details', 'Dados')}>
+        <TextRow label={tr('Nombre', 'Name', 'Nome')} value={d.title ?? ''} onChange={(v) => up({ title: txt(v) })} placeholder={DOC_KIND_LABEL[d.kind]} />
+        {d.kind !== 'id' && <SelectRow label={tr('Autoridad', 'Authority', 'Autoridade')} value={d.authority ?? ''} onChange={(v) => up({ authority: v || null })} options={authorityOptions} />}
         {(d.kind === 'license' || d.kind === 'medical' || d.kind === 'operator') && (
-          <TextRow label={d.kind === 'medical' ? 'Clase' : 'Categoría'} value={d.category ?? ''} onChange={(v) => up({ category: txt(v) })} />
+          <TextRow label={d.kind === 'medical' ? tr('Clase', 'Class', 'Classe') : tr('Categoría', 'Category', 'Categoria')} value={d.category ?? ''} onChange={(v) => up({ category: txt(v) })} />
         )}
-        <TextRow label="Número" value={d.number ?? ''} onChange={(v) => up({ number: txt(v) })} />
-        <TextRow label="Expedición" type="date" value={d.issued_on ?? ''} onChange={(v) => up({ issued_on: v || null })} />
-        <TextRow label="Vencimiento" type="date" value={d.expires_on ?? ''} onChange={(v) => up({ expires_on: v || null })} />
+        <TextRow label={tr('Número', 'Number', 'Número')} value={d.number ?? ''} onChange={(v) => up({ number: txt(v) })} />
+        <TextRow label={tr('Expedición', 'Issue date', 'Emissão')} type="date" value={d.issued_on ?? ''} onChange={(v) => up({ issued_on: v || null })} />
+        <TextRow label={tr('Vencimiento', 'Expiry date', 'Validade')} type="date" value={d.expires_on ?? ''} onChange={(v) => up({ expires_on: v || null })} />
       </Group>
-      <Group title="Notas"><TextArea value={d.notes ?? ''} onChange={(v) => up({ notes: txt(v) })} /></Group>
+      <Group title={tr('Notas', 'Notes', 'Notas')}><TextArea value={d.notes ?? ''} onChange={(v) => up({ notes: txt(v) })} /></Group>
       {error && <Note tone="error">{error}</Note>}
-      <Button full onClick={save} disabled={saving || !canSave}>{saving ? 'Guardando…' : 'Guardar'}</Button>
-      {!isNew && <Button full tone="danger" onClick={remove} disabled={saving || !canSave}>Borrar documento</Button>}
+      <Button full onClick={save} disabled={saving || !canSave}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar', 'Save', 'Salvar')}</Button>
+      {!isNew && (confirmDelete ? (
+        <div className="flex gap-2">
+          <Button full tone="danger" onClick={remove} disabled={saving || !canSave}>
+            {tr('Sí, borrar documento', 'Yes, delete document', 'Sim, excluir documento')}
+          </Button>
+          <Button tone="plain" onClick={() => setConfirmDelete(false)} disabled={saving}>
+            {tr('Cancelar', 'Cancel', 'Cancelar')}
+          </Button>
+        </div>
+      ) : (
+        <Button full tone="danger" onClick={() => setConfirmDelete(true)} disabled={saving || !canSave}>
+          {tr('Borrar documento', 'Delete document', 'Excluir documento')}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -555,6 +583,7 @@ function ConfigForm() {
             { value: 'kmh', label: 'km/h' },
             { value: 'ms', label: 'm/s' },
             { value: 'mph', label: 'mph' },
+            { value: 'bft', label: tr('Escala Beaufort (Bft)', 'Beaufort Scale (Bft)', 'Escala Beaufort (Bft)') },
           ]}
         />
         <SelectRow
@@ -600,21 +629,25 @@ function ConfigForm() {
 
       {/* Wind & rain thresholds */}
       <Group
-        title={`Límites de viento (${wLabel}) y lluvia`}
-        footer="Estos umbrales definen el veredicto Apto / Precaución / No volar. Si un dron en «Mis drones» tiene sus propios límites de viento, esos mandan."
+        title={tr(`Límites de viento (${wLabel}) y lluvia`, `Wind (${wLabel}) & rain limits`, `Limites de vento (${wLabel}) e chuva`)}
+        footer={tr(
+          'Estos umbrales definen el veredicto Apto / Precaución / No volar. Si un dron en «Mis drones» tiene sus propios límites de viento, esos mandan.',
+          'These thresholds set the Go / Caution / No-Fly verdict. If a drone in "My drones" has its own wind limits, those take priority.',
+          'Estes limites definem o veredicto Apto / Atenção / Não voar. Se um drone em "Meus drones" tiver limites próprios, eles prevalecem.'
+        )}
       >
         <SelectRow
-          label="Altura de referencia"
+          label={tr('Altura de referencia', 'Reference altitude', 'Altitude de referência')}
           value={String(draft.windAltitudeM ?? DRONE_LIMITS.windAltitudeM)}
           onChange={(v) => upS({ windAltitudeM: Number(v) as 10 | 80 | 120 })}
           options={[
-            { value: '10', label: 'Superficie (10 m)' },
+            { value: '10', label: tr('Superficie (10 m)', 'Surface (10 m)', 'Superfície (10 m)') },
             { value: '80', label: '250 ft (80 m)' },
             { value: '120', label: '400 ft (120 m)' },
           ]}
         />
         <TextRow
-          label="Viento máx. superficie"
+          label={tr('Viento máx. superficie', 'Max surface wind', 'Vento máx. superfície')}
           hint={wLabel}
           type="number"
           inputMode="decimal"
@@ -622,7 +655,7 @@ function ConfigForm() {
           onChange={(v) => { setWindText(v); setMsg(null); }}
         />
         <TextRow
-          label="Ráfagas máx. (No volar)"
+          label={tr('Ráfagas máx. (No volar)', 'Max gusts (No-Fly)', 'Rajadas máx. (Não voar)')}
           hint={wLabel}
           type="number"
           inputMode="decimal"
@@ -630,7 +663,7 @@ function ConfigForm() {
           onChange={(v) => { setGustText(v); setMsg(null); }}
         />
         <TextRow
-          label="Viento máx. en altura"
+          label={tr('Viento máx. en altura', 'Max wind aloft', 'Vento máx. em altitude')}
           hint={wLabel}
           type="number"
           inputMode="decimal"
@@ -638,44 +671,44 @@ function ConfigForm() {
           onChange={(v) => { setAloftText(v); setMsg(null); }}
         />
         <SelectRow
-          label="Tolerancia de lluvia"
+          label={tr('Tolerancia de lluvia', 'Rain tolerance', 'Tolerância de chuva')}
           value={String(draft.maxPrecipMm ?? DRONE_LIMITS.maxPrecipMm)}
           onChange={(v) => upS({ maxPrecipMm: Number(v) })}
           options={[
-            { value: '0', label: 'Estricta · 0 mm/h (recomendado)' },
-            { value: '0.5', label: 'Llovizna ligera · hasta 0.5 mm/h (IP54+)' },
+            { value: '0', label: tr('Estricta · 0 mm/h (recomendado)', 'Strict · 0 mm/h (recommended)', 'Estrita · 0 mm/h (recomendado)') },
+            { value: '0.5', label: tr('Llovizna ligera · hasta 0.5 mm/h (IP54+)', 'Light drizzle · up to 0.5 mm/h (IP54+)', 'Garoa leve · até 0.5 mm/h (IP54+)') },
           ]}
         />
       </Group>
 
       {/* Atmosphere & geomagnetic thresholds */}
-      <Group title="Límites de Kp, visibilidad y temperatura">
+      <Group title={tr('Límites de Kp, visibilidad y temperatura', 'Kp, visibility & temperature limits', 'Limites de Kp, visibilidade e temperatura')}>
         <SelectRow
-          label="Índice Kp máximo"
+          label={tr('Índice Kp máximo', 'Max Kp index', 'Índice Kp máximo')}
           value={String(draft.maxKp ?? DRONE_LIMITS.kpStorm)}
           onChange={(v) => upS({ maxKp: Number(v) })}
           options={[
-            { value: '3.5', label: '3.5 (muy estricto)' },
-            { value: '4', label: '4.0 (conservador)' },
-            { value: '4.5', label: '4.5 (recomendado)' },
-            { value: '5', label: '5.0 (tormenta G1)' },
-            { value: '6', label: '6.0 (permisivo)' },
+            { value: '3.5', label: tr('3.5 (muy estricto)', '3.5 (very strict)', '3.5 (muito estrito)') },
+            { value: '4', label: tr('4.0 (conservador)', '4.0 (conservative)', '4.0 (conservador)') },
+            { value: '4.5', label: tr('4.5 (recomendado)', '4.5 (recommended)', '4.5 (recomendado)') },
+            { value: '5', label: tr('5.0 (tormenta G1)', '5.0 (G1 storm)', '5.0 (tempestade G1)') },
+            { value: '6', label: tr('6.0 (permisivo)', '6.0 (permissive)', '6.0 (permissivo)') },
           ]}
         />
         <SelectRow
-          label="Visibilidad mínima"
+          label={tr('Visibilidad mínima', 'Minimum visibility', 'Visibilidade mínima')}
           value={String(draft.minVisibilityKm ?? 3)}
           onChange={(v) => upS({ minVisibilityKm: Number(v) })}
           options={[
             { value: '1', label: distUnit === 'mi' ? '0.6 mi (1 km)' : '1 km' },
             { value: '2', label: distUnit === 'mi' ? '1.2 mi (2 km)' : '2 km' },
-            { value: '3', label: distUnit === 'mi' ? '1.9 mi (3 km · recomendado)' : '3 km (recomendado)' },
-            { value: '5', label: distUnit === 'mi' ? '3.1 mi (5 km · FAA)' : '5 km (estricto)' },
+            { value: '3', label: distUnit === 'mi' ? tr('1.9 mi (3 km · recomendado)', '1.9 mi (3 km · recommended)', '1.9 mi (3 km · recomendado)') : tr('3 km (recomendado)', '3 km (recommended)', '3 km (recomendado)') },
+            { value: '5', label: distUnit === 'mi' ? '3.1 mi (5 km · FAA)' : tr('5 km (estricto)', '5 km (strict)', '5 km (estrito)') },
             { value: '8', label: distUnit === 'mi' ? '5.0 mi (8 km)' : '8 km' },
           ]}
         />
         <TextRow
-          label="Temp. mínima batería"
+          label={tr('Temp. mínima batería', 'Min battery temp.', 'Temp. mínima bateria')}
           hint="°C"
           type="number"
           inputMode="numeric"
@@ -683,7 +716,7 @@ function ConfigForm() {
           onChange={(v) => { setMinTempText(v); setMsg(null); }}
         />
         <TextRow
-          label="Temp. máxima operativa"
+          label={tr('Temp. máxima operativa', 'Max operating temp.', 'Temp. máxima operacional')}
           hint="°C"
           type="number"
           inputMode="numeric"
@@ -691,38 +724,49 @@ function ConfigForm() {
           onChange={(v) => { setMaxTempText(v); setMsg(null); }}
         />
         <SelectRow
-          label="Cobertura máx. de nubes"
+          label={tr('Cobertura máx. de nubes', 'Max cloud cover', 'Cobertura máx. de nuvens')}
           value={String(draft.maxCloudCoverPct ?? 100)}
           onChange={(v) => upS({ maxCloudCoverPct: Number(v) })}
           options={[
-            { value: '100', label: 'Sin límite (100%)' },
+            { value: '100', label: tr('Sin límite (100%)', 'No limit (100%)', 'Sem limite (100%)') },
             { value: '90', label: '90%' },
             { value: '75', label: '75%' },
-            { value: '50', label: '50% (cielo abierto)' },
+            { value: '50', label: tr('50% (cielo abierto)', '50% (open sky)', '50% (céu aberto)') },
+          ]}
+        />
+        <SelectRow
+          label={tr('Margen extra zonas prohibidas', 'Extra no-fly zone buffer', 'Margem extra zonas proibidas')}
+          value={String(draft.airspaceBufferKm ?? 0)}
+          onChange={(v) => upS({ airspaceBufferKm: Number(v) || 0 })}
+          options={[
+            { value: '0', label: tr('Estándar (límite oficial)', 'Standard (official boundary)', 'Padrão (limite oficial)') },
+            { value: '0.5', label: '+500 m' },
+            { value: '1', label: '+1 km' },
+            { value: '2', label: '+2 km' },
           ]}
         />
       </Group>
 
       {/* Satellites / GNSS */}
-      <Group title="Satélites GNSS" footer="Se aplica en la vista de Satélites GNSS para marcar horas con baja cobertura.">
+      <Group title={tr('Satélites GNSS', 'GNSS Satellites', 'Satélites GNSS')} footer={tr('Se aplica en la vista de Satélites GNSS para marcar horas con baja cobertura.', 'Applied in the GNSS Satellites view to flag hours with low coverage.', 'Aplicado na tela de Satélites GNSS para marcar horas com baixa cobertura.')}>
         <SelectRow
-          label="Mínimo de satélites"
+          label={tr('Mínimo de satélites', 'Minimum satellites', 'Mínimo de satélites')}
           value={String(draft.minSatellites ?? 10)}
           onChange={(v) => upS({ minSatellites: Number(v) })}
-          options={[6, 8, 10, 12, 14, 16].map((n) => ({ value: String(n), label: `${n} satélites` }))}
+          options={[6, 8, 10, 12, 14, 16].map((n) => ({ value: String(n), label: `${n} ${tr('satélites', 'satellites', 'satélites')}` }))}
         />
         <SelectRow
-          label="Entorno por defecto"
+          label={tr('Entorno por defecto', 'Default environment', 'Ambiente padrão')}
           value={String(draft.gnssMaskDeg ?? 5)}
           onChange={(v) => upS({ gnssMaskDeg: Number(v) as 5 | 15 | 25 })}
           options={[
-            { value: '5', label: 'Cielo abierto (5°)' },
-            { value: '15', label: 'Con árboles (15°)' },
-            { value: '25', label: 'Entre edificios (25°)' },
+            { value: '5', label: tr('Cielo abierto (5°)', 'Open sky (5°)', 'Céu aberto (5°)') },
+            { value: '15', label: tr('Con árboles (15°)', 'With trees (15°)', 'Com árvores (15°)') },
+            { value: '25', label: tr('Entre edificios (25°)', 'Between buildings (25°)', 'Entre prédios (25°)') },
           ]}
         />
         <div className="px-3.5 py-3 flex flex-col gap-2">
-          <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>Constelaciones de tu dron</span>
+          <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>{tr('Constelaciones de tu dron', 'Your drone constellations', 'Constelações do seu drone')}</span>
           <div className="grid grid-cols-4 gap-1.5">
             {ALL_CONSTELLATIONS.map((c) => {
               const on = activeConsts.includes(c);
@@ -748,13 +792,13 @@ function ConfigForm() {
 
       {/* Log & Expiry reminders */}
       {p && (
-        <Group title="Bitácora y vencimientos">
-          <SelectRow label="Dron habitual" value={draft.defaultDroneId ?? ''} onChange={(v) => upS({ defaultDroneId: v || null })}
-            options={[{ value: '', label: 'Ninguno' }, ...drones.filter((d) => !d.retired).map((d) => ({ value: d.id, label: droneLabel(d) }))]} />
-          <SelectRow label="Operación habitual" value={draft.defaultOperation ?? ''} onChange={(v) => upS({ defaultOperation: v || undefined })}
-            options={[{ value: '', label: 'Ninguna' }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
-          <SelectRow label="Aviso de documentos" value={String(draft.warnDays ?? 30)} onChange={(v) => upS({ warnDays: Number(v) || 30 })}
-            options={[15, 30, 60, 90].map((n) => ({ value: String(n), label: `${n} días antes` }))} />
+        <Group title={tr('Bitácora y vencimientos', 'Logbook & expiry alerts', 'Diário e vencimentos')}>
+          <SelectRow label={tr('Dron habitual', 'Default drone', 'Drone padrão')} value={draft.defaultDroneId ?? ''} onChange={(v) => upS({ defaultDroneId: v || null })}
+            options={[{ value: '', label: tr('Ninguno', 'None', 'Nenhum') }, ...drones.filter((d) => !d.retired).map((d) => ({ value: d.id, label: droneLabel(d) }))]} />
+          <SelectRow label={tr('Operación habitual', 'Default operation', 'Operação padrão')} value={draft.defaultOperation ?? ''} onChange={(v) => upS({ defaultOperation: v || undefined })}
+            options={[{ value: '', label: tr('Ninguna', 'None', 'Nenhuma') }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
+          <SelectRow label={tr('Aviso de documentos', 'Document alert', 'Aviso de documentos')} value={String(draft.warnDays ?? 30)} onChange={(v) => upS({ warnDays: Number(v) || 30 })}
+            options={[15, 30, 60, 90].map((n) => ({ value: String(n), label: tr(`${n} días antes`, `${n} days before`, `${n} dias antes`) }))} />
         </Group>
       )}
 

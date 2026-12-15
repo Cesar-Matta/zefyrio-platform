@@ -5,6 +5,7 @@ import { useState } from "react";
 import { formatKpBlock, KP_KIND_LABEL } from '@/lib/kpFormat';
 import { KpForecastHour } from "@/store/useStore";
 import { Activity } from "lucide-react";
+import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface KpTimelineScrubberProps {
   kpForecast: KpForecastHour[];
@@ -16,13 +17,8 @@ function kpColor(kp: number): string {
   return 'var(--color-system-green)';
 }
 
-function kpLabel(kp: number): string {
-  if (kp >= 5) return 'Tormenta';
-  if (kp >= 4) return 'Activo';
-  return 'Normal';
-}
-
 export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberProps) {
+  const { tr } = useTranslation();
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   if (!kpForecast || kpForecast.length === 0) return null;
@@ -31,7 +27,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
   const currentData = kpForecast[safeIdx];
   const kp = currentData.kp;
   const color = kpColor(kp);
-  const statusText = kpLabel(kp);
+  const statusText = kp >= 5 ? tr('Tormenta', 'Storm', 'Tempestade') : kp >= 4 ? tr('Activo', 'Active', 'Ativo') : 'Normal';
   const blockStr = formatKpBlock(currentData.time);
   const kindStr = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
   const maxKp = Math.max(...kpForecast.map((k) => k.kp));
@@ -47,7 +43,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4" style={{ color }} />
           <div>
-            <h3 className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>Pronóstico de Kp</h3>
+            <h3 className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>{tr('Pronóstico de Kp', 'Kp Forecast', 'Previsão de Kp')}</h3>
             <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
               {blockStr}{kindStr ? ` · ${kindStr}` : ''}
             </p>
@@ -114,7 +110,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
 
         <div className="flex justify-between text-[10px] font-data" style={{ color: 'var(--z-muted)' }}>
           <span>Mín. {minKp.toFixed(1)}</span>
-          <span>Línea alerta: Kp 4.5</span>
+          <span>{tr('Línea alerta: Kp 4.5', 'Alert threshold: Kp 4.5', 'Linha de alerta: Kp 4.5')}</span>
           <span>Máx. {maxKp.toFixed(1)}</span>
         </div>
       </div>

@@ -5,6 +5,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X, type LucideIcon } from 'lucide-react';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface Field {
   label: string;
@@ -29,6 +30,7 @@ interface AlertDetailModalProps {
 export default function AlertDetailModal({
   open, onClose, icon: Icon, accent, badge, title, subtitle, body, fields, raw, footer,
 }: AlertDetailModalProps) {
+  const { tr } = useTranslation();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -104,7 +106,7 @@ export default function AlertDetailModal({
           {/* Main description */}
           <section>
             <h3 className="text-[10px] font-bold tracking-tight mb-2" style={{ color: 'var(--z-text)' }}>
-              Descripción
+              {tr('Descripción', 'Description', 'Descrição')}
             </h3>
             <p className="text-[12px] leading-relaxed font-medium" style={{ color: 'var(--z-text)' }}>
               {body}

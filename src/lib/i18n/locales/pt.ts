@@ -15,10 +15,10 @@ const pt = {
   profile_parachute: 'Paraquedismo',
 
   // Status
-  status_go: 'DECOLAGEM AUTORIZADA',
+  status_go: 'APTO PARA VOAR',
   status_nodata: 'BUSCANDO O CLIMA',
   status_caution: 'ATENÇÃO',
-  status_nogo: 'VOO CANCELADO',
+  status_nogo: 'NÃO VOAR AQUI',
   status_analysis: 'Análise',
 
   // GPS

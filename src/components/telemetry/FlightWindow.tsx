@@ -31,7 +31,7 @@ function fmtHm(totalMin: number): string {
 }
 
 export default function FlightWindow({ sun, className = "" }: FlightWindowProps) {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const known = sun.progressPercent !== null && sun.sunrise !== null && sun.sunset !== null;
   const pct = known ? Math.max(0, Math.min(100, sun.progressPercent as number)) : 0;
   const isDaytime = pct > 0 && pct < 100;
@@ -147,17 +147,17 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
               <span className="text-[15px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
                 {fmtHm(riseMin)} – {fmtHm(riseMin + 45)}
               </span>
-              <span className="text-[10px]" style={{ color: 'var(--z-muted)' }}>Luz cálida suave</span>
+              <span className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{tr('Luz cálida suave', 'Soft warm light', 'Luz quente suave')}</span>
             </div>
 
             <div className="rounded-xl p-3 flex flex-col gap-1" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
               <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: '#f97316' }}>
-                Golden Hour · Tarde
+                {tr('Golden Hour · Tarde', 'Golden Hour · Evening', 'Golden Hour · Tarde')}
               </span>
               <span className="text-[15px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
                 {fmtHm(setMin - 45)} – {fmtHm(setMin)}
               </span>
-              <span className="text-[10px]" style={{ color: 'var(--z-muted)' }}>Atardecer dorado</span>
+              <span className="text-[10px]" style={{ color: 'var(--z-muted)' }}>{tr('Atardecer dorado', 'Golden sunset', 'Pôr do sol dourado')}</span>
             </div>
 
             <div className="rounded-xl p-3 flex flex-col gap-1" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>

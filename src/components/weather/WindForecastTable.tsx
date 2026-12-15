@@ -162,7 +162,7 @@ export default function WindForecastTable() {
           {/* Row: Viento SFC */}
           <div className="flex items-stretch border-b border-[var(--z-border)]">
             <div className="sticky left-0 z-10 w-16 shrink-0 bg-[var(--z-card)] px-2 py-1 flex items-center border-r border-[var(--z-border)]">
-              <span className="text-[10px] font-medium" style={{ color: 'var(--z-text)' }}>Viento</span>
+              <span className="text-[10px] font-medium" style={{ color: 'var(--z-text)' }}>{tr('Viento', 'Wind', 'Vento')}</span>
             </div>
             {forecast.map((h, i) => {
               const cfg = getStateFromSpeed(h.speed10m);
@@ -179,7 +179,7 @@ export default function WindForecastTable() {
           {/* Row: Ráfagas SFC */}
           <div className="flex items-stretch border-b border-[var(--z-border)]">
             <div className="sticky left-0 z-10 w-16 shrink-0 bg-[var(--z-card)] px-2 py-1 flex items-center border-r border-[var(--z-border)]">
-              <span className="text-[10px] font-medium" style={{ color: 'var(--z-text)' }}>Ráfagas</span>
+              <span className="text-[10px] font-medium" style={{ color: 'var(--z-text)' }}>{tr('Ráfagas', 'Gusts', 'Rajadas')}</span>
             </div>
             {forecast.map((h, i) => {
               const cfg = getStateFromSpeed(h.gusts);

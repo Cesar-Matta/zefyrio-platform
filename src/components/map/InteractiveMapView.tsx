@@ -144,8 +144,8 @@ const POINT_ICON: Record<PointKind, string> = {
 
 const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
-  restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
-  military: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
+  restricted: true, danger: true, prohibited: true, ctr: true, tma: true, special: false,
+  military: true, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
   znvd: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, sensitiveSites: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
@@ -833,12 +833,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           </Marker>
         ))}
 
-        <Marker position={[initialLat, initialLon]} icon={L.divIcon({
-          className: 'home-icon',
-          html: `<div style="width:16px; height:16px; background:white; border:3px solid ${HUD_COLORS.cyan}; border-radius:50%; box-shadow: 0 0 15px ${HUD_COLORS.cyan};"></div>`,
-          iconSize: [16, 16]
-        })}>
-          <Tooltip permanent direction="bottom">MI UBICACIÓN</Tooltip>
+        <Marker
+          key={`pos-${initialLat.toFixed(4)}-${initialLon.toFixed(4)}`}
+          position={[initialLat, initialLon]}
+          icon={L.divIcon({
+            className: 'home-icon',
+            html: `<div style="width:16px; height:16px; background:white; border:3px solid ${HUD_COLORS.cyan}; border-radius:50%; box-shadow: 0 0 15px ${HUD_COLORS.cyan};"></div>`,
+            iconSize: [16, 16]
+          })}
+        >
+          <Tooltip permanent direction="bottom">{tr('PUNTO SELECCIONADO', 'SELECTED POINT', 'PONTO SELECIONADO')}</Tooltip>
         </Marker>
 
         {layers.range && radioKm && (
@@ -911,16 +915,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         </div>
       )}
 
-      {showZones && (
+      {showZones && !(acMissing === 'zoom' && airspaces.length > 0) && (
         <div className="absolute top-[7.5rem] left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <ShieldAlert className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             {acMissing === 'zoom'
-              ? 'Acerca el mapa para ver las zonas de no vuelo, aeropuertos y helipuertos.'
-              : 'No se pudieron cargar las zonas de no vuelo ni los helipuertos. Inténtalo de nuevo en un momento.'}
+              ? tr('Acerca el mapa para ver las zonas de no vuelo, aeropuertos y helipuertos.', 'Zoom in to see no-fly zones, airports and heliports.', 'Aproxime o mapa para ver zonas proibidas, aeroportos e helipontos.')
+              : tr('No se pudieron cargar las zonas de no vuelo ni los helipuertos. Inténtalo de nuevo en un momento.', 'Could not load no-fly zones or heliports. Try again shortly.', 'Não foi possível carregar as zonas proibidas ou helipontos. Tente novamente em instantes.')}
           </span>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setClosed(c => ({ ...c, zones: acMissing ?? '' }))} className="p-1 -m-1 ml-auto shrink-0">
+          <button type="button" aria-label={tr('Cerrar aviso', 'Close notice', 'Fechar aviso')} onClick={() => setClosed(c => ({ ...c, zones: acMissing ?? '' }))} className="p-1 -m-1 ml-auto shrink-0">
             <X className="w-3 h-3" style={{ color: 'var(--z-muted)' }} />
           </button>
         </div>

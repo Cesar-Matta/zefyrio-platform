@@ -2,12 +2,7 @@
 import { useEffect, useState } from 'react';
 import { CONSTELLATIONS, type GnssHour } from '@/lib/gnssTypes';
 import { usePilotSettings } from '@/components/profile/usePilotData';
-
-const MASKS = [
-  { deg: 5, label: 'Cielo abierto (5°)' },
-  { deg: 15, label: 'Árboles (15°)' },
-  { deg: 25, label: 'Edificios (25°)' },
-] as const;
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const hourLabel = (iso: string) => {
   const h = new Date(iso).getHours();
@@ -17,7 +12,13 @@ const hourLabel = (iso: string) => {
 type State = { key: string; hours: GnssHour[]; failed: boolean };
 
 export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
+  const { tr } = useTranslation();
   const settings = usePilotSettings();
+  const masksLoc = [
+    { deg: 5, label: tr('Cielo abierto (5°)', 'Open sky (5°)', 'Céu aberto (5°)') },
+    { deg: 15, label: tr('Árboles (15°)', 'Trees (15°)', 'Árvores (15°)') },
+    { deg: 25, label: tr('Edificios (25°)', 'Buildings (25°)', 'Prédios (25°)') },
+  ];
   const minSats = settings.minSatellites ?? 10;
   const activeConsts = settings.gnssConstellations?.length
     ? CONSTELLATIONS.filter((c) => settings.gnssConstellations!.includes(c))
@@ -52,18 +53,18 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
   const pick = hours[Math.min(sel, hours.length - 1)];
 
   return (
-    <section className="z-card rounded-[22px] p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label="Satélites GNSS por hora">
+    <section className="z-card rounded-[22px] p-4 flex flex-col gap-3" style={{ border: '1px solid var(--z-border)' }} aria-label={tr('Satélites GNSS por hora', 'Hourly GNSS satellites', 'Satélites GNSS por hora')}>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>Satélites a la vista por hora</h3>
+          <h3 className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Satélites a la vista por hora', 'Visible satellites by hour', 'Satélites visíveis por hora')}</h3>
           <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
-            Constelaciones activas: {activeConsts.join(', ')} · mínimo configurado: {minSats} sat.
+            {tr('Constelaciones activas:', 'Active constellations:', 'Constelações ativas:')} {activeConsts.join(', ')} · {tr('mínimo:', 'min:', 'mínimo:')} {minSats} sat.
           </p>
         </div>
       </div>
 
-      <div className="flex gap-1.5" role="radiogroup" aria-label="Qué tapa el cielo donde vuelas">
-        {MASKS.map(m => (
+      <div className="flex gap-1.5" role="radiogroup" aria-label={tr('Entorno del cielo', 'Sky obstruction', 'Obstrução do céu')}>
+        {masksLoc.map(m => (
           <button
             key={m.deg}
             type="button"
@@ -83,9 +84,9 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
       </div>
 
       {loading ? (
-        <p className="text-xs py-4 text-center" style={{ color: 'var(--z-muted)' }}>Calculando satélites…</p>
+        <p className="text-xs py-4 text-center" style={{ color: 'var(--z-muted)' }}>{tr('Calculando satélites…', 'Calculating satellites…', 'Calculando satélites…')}</p>
       ) : state.failed ? (
-        <p className="text-xs" style={{ color: 'var(--color-system-orange)' }}>No pudimos leer las órbitas ahora. Inténtalo más tarde.</p>
+        <p className="text-xs" style={{ color: 'var(--color-system-orange)' }}>{tr('No pudimos leer las órbitas ahora. Inténtalo más tarde.', 'Could not load satellite orbits right now. Try later.', 'Não foi possível carregar as órbitas agora. Tente mais tarde.')}</p>
       ) : (
         <>
           <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

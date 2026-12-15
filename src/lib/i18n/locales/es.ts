@@ -15,10 +15,10 @@ const es = {
   profile_parachute: 'Paracaidismo',
 
   // Status
-  status_go: 'DESPEGUE AUTORIZADO',
+  status_go: 'APTO PARA VOLAR',
   status_nodata: 'BUSCANDO EL CLIMA',
   status_caution: 'PRECAUCIÓN',
-  status_nogo: 'VUELO CANCELADO',
+  status_nogo: 'NO VOLAR AQUÍ',
   status_analysis: 'Análisis',
 
   // GPS

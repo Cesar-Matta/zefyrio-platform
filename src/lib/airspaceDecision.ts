@@ -98,7 +98,7 @@ function nm(d: number): string {
   return d < 0.1 ? 'menos de 0.1' : d.toFixed(1);
 }
 
-export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
+export function airspaceVerdict(input: AirspaceInput, bufferKm = 0): AirspaceVerdict {
   if (input.kind === 'no-location') {
     return { level: 'CAUTION', pending: false, short: 'Sin ubicación',
       message: 'Sin tu ubicación no podemos revisar el espacio aéreo. Revisa el mapa oficial antes de volar.' };
@@ -124,8 +124,9 @@ export function airspaceVerdict(input: AirspaceInput): AirspaceVerdict {
   }
 
   // 2. Close to the edge of one, or near one whose distance is unknown.
+  const bufferNm = Math.max(0, bufferKm) / 1.852;
   const edge = zones
-    .filter((z) => BANNED.has(z.type) && (z.distanceNm === null || z.distanceNm <= (SMALL.has(z.type) ? EDGE_SMALL_NM : EDGE_NM)))
+    .filter((z) => BANNED.has(z.type) && (z.distanceNm === null || z.distanceNm <= Math.max(SMALL.has(z.type) ? EDGE_SMALL_NM : EDGE_NM, bufferNm)))
     .sort((a, b) => (a.distanceNm ?? 0) - (b.distanceNm ?? 0))[0];
   if (edge) {
     const where = edge.distanceNm === null ? 'cerca de' : `a ${nm(edge.distanceNm)} NM de`;

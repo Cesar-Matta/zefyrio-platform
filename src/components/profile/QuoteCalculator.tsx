@@ -39,6 +39,8 @@ export default function QuoteCalculator() {
   const [creating, setCreating] = useState(quotes.length === 0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Draft form state (strings so mobile backspace always works smoothly)
@@ -135,6 +137,12 @@ export default function QuoteCalculator() {
   };
 
   const saveQuote = () => {
+    const disc = num(discountPct);
+    if (disc < 0 || disc > 100) {
+      setFormError(tr('El descuento debe estar entre 0% y 100%.', 'Discount must be between 0% and 100%.', 'O desconto deve estar entre 0% e 100%.'));
+      return;
+    }
+    setFormError(null);
     const existing = editingId ? quotes.find((q) => q.id === editingId) : null;
     const item: MissionQuote = {
       id: existing?.id ?? crypto.randomUUID(),
@@ -181,9 +189,9 @@ export default function QuoteCalculator() {
   };
 
   const removeQuote = (id: string) => {
-    if (!window.confirm('¿Eliminar esta cotización?')) return;
+    setConfirmDeleteId(null);
     persist(quotes.filter((q) => q.id !== id));
-    flash('Cotización eliminada.');
+    flash(tr('Cotización eliminada.', 'Quote deleted.', 'Orçamento excluído.'));
   };
 
   const copyQuote = async (q: MissionQuote) => {
@@ -284,16 +292,16 @@ export default function QuoteCalculator() {
             />
           </Group>
 
-          <Group title="2. Valores de la misión">
-            <TextRow label="Horas en campo" type="number" inputMode="decimal" value={hours} onChange={setHours} />
-            <TextRow label="Tarifa por hora" type="number" inputMode="decimal" value={hourlyRate} onChange={setHourlyRate} />
-            <TextRow label="Baterías" type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
-            <TextRow label="Extra por batería" type="number" inputMode="decimal" value={batteryRate} onChange={setBatteryRate} />
-            <TextRow label="Desplazamiento" type="number" inputMode="decimal" value={travelCost} onChange={setTravelCost} />
-            <TextRow label="Edición / entrega" type="number" inputMode="decimal" value={editingCost} onChange={setEditingCost} />
-            <TextRow label="Descuento (%)" type="number" inputMode="decimal" value={discountPct} onChange={setDiscountPct} />
-            <TextRow label="Impuesto (%)" type="number" inputMode="decimal" value={taxPct} onChange={setTaxPct} />
-            <TextArea value={notes} onChange={setNotes} placeholder="Condiciones: vigencia, entregables, clima…" />
+          <Group title={tr('2. Valores de la misión', '2. Mission pricing', '2. Valores da missão')}>
+            <TextRow label={tr('Horas en campo', 'Field hours', 'Horas em campo')} type="number" inputMode="decimal" value={hours} onChange={setHours} />
+            <TextRow label={tr('Tarifa por hora', 'Hourly rate', 'Valor por hora')} type="number" inputMode="decimal" value={hourlyRate} onChange={setHourlyRate} />
+            <TextRow label={tr('Baterías', 'Batteries', 'Baterias')} type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
+            <TextRow label={tr('Extra por batería', 'Extra per battery', 'Extra por bateria')} type="number" inputMode="decimal" value={batteryRate} onChange={setBatteryRate} />
+            <TextRow label={tr('Desplazamiento', 'Travel', 'Deslocamento')} type="number" inputMode="decimal" value={travelCost} onChange={setTravelCost} />
+            <TextRow label={tr('Edición / entrega', 'Editing / delivery', 'Edição / entrega')} type="number" inputMode="decimal" value={editingCost} onChange={setEditingCost} />
+            <TextRow label={tr('Descuento (%)', 'Discount (%)', 'Desconto (%)')} type="number" inputMode="decimal" value={discountPct} onChange={setDiscountPct} />
+            <TextRow label={tr('Impuesto (%)', 'Tax (%)', 'Imposto (%)')} type="number" inputMode="decimal" value={taxPct} onChange={setTaxPct} />
+            <TextArea value={notes} onChange={setNotes} placeholder={tr('Condiciones: vigencia, entregables, clima…', 'Terms: validity, deliverables, weather…', 'Condições: validade, entregas, clima…')} />
           </Group>
 
           {/* Crystal-clear Total + Save action */}
@@ -302,18 +310,23 @@ export default function QuoteCalculator() {
             style={{ background: 'var(--z-card)', border: '1.5px solid var(--z-cyan)' }}
           >
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Total cotizado</span>
+              <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Total cotizado', 'Quoted total', 'Total orçado')}</span>
               <span className="text-[24px] font-extrabold font-data" style={{ color: 'var(--z-cyan)' }}>
                 {formatMoney(liveCalc.total, currency)}
               </span>
             </div>
+            {formError && (
+              <p className="text-[12px] font-semibold" style={{ color: 'var(--color-system-red)' }}>
+                {formError}
+              </p>
+            )}
             <div className="flex gap-2">
               {quotes.length > 0 && (
-                <Button tone="plain" onClick={() => { setCreating(false); setEditingId(null); }}>Cancelar</Button>
+                <Button tone="plain" onClick={() => { setCreating(false); setEditingId(null); setFormError(null); }}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
               )}
               <div className="flex-1">
                 <Button full onClick={saveQuote}>
-                  {editingId ? 'Guardar cambios' : 'Guardar cotización'}
+                  {editingId ? tr('Guardar cambios', 'Save changes', 'Salvar alterações') : tr('Guardar cotización', 'Save quote', 'Salvar orçamento')}
                 </Button>
               </div>
             </div>
@@ -411,15 +424,36 @@ export default function QuoteCalculator() {
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => removeQuote(q.id)}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-system-red)' }}
-                    aria-label={`Eliminar cotización de ${q.client}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteId === q.id ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => removeQuote(q.id)}
+                        className="px-2.5 h-9 rounded-xl text-[11px] font-bold text-white"
+                        style={{ background: 'var(--color-system-red)' }}
+                      >
+                        {tr('Confirmar', 'Confirm', 'Confirmar')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 h-9 rounded-xl text-[11px]"
+                        style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}
+                      >
+                        {tr('No', 'No', 'Não')}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(q.id)}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-system-red)' }}
+                      aria-label={tr(`Eliminar cotización de ${q.client}`, `Delete quote for ${q.client}`, `Excluir orçamento de ${q.client}`)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             );

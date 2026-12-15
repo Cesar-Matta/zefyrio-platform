@@ -3,12 +3,14 @@
 // leaves Zefyrio) + Colombia official viewer link when in Colombia.
 import { useState } from 'react';
 import { ExternalLink, Map as MapIcon, Copy, Check } from 'lucide-react';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { AEROCIVIL_VIEWER } from '@/lib/aerocivil';
 import Sheet from '@/components/ui/Sheet';
 
 const DJI_FLYSAFE = 'https://fly-safe.dji.com/nfz/nfz-query';
 
 export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: number; country: string | null }) {
+  const { tr } = useTranslation();
   const [djiOpen, setDjiOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const coords = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
@@ -33,9 +35,9 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
     <div className="flex flex-col gap-2">
       <button type="button" onClick={openDjiEmbedded} className={btn} style={style}>
         <span className="text-left">
-          Ver zonas DJI (FlySafe)
+          {tr('Ver zonas DJI (FlySafe)', 'View DJI zones (FlySafe)', 'Ver zonas DJI (FlySafe)')}
           <span className="block text-[11px] font-normal mt-0.5" style={{ color: 'var(--z-muted)' }}>
-            Se abre dentro de Zefyrio y copia tus coordenadas ({coords}) para buscarlas al instante.
+            {tr(`Se abre dentro de Zefyrio y copia tus coordenadas (${coords}) para buscarlas al instante.`, `Opens inside Zefyrio and copies your coordinates (${coords}) to search instantly.`, `Abre dentro do Zefyrio e copia suas coordenadas (${coords}) para buscar na hora.`)}
           </span>
         </span>
         <MapIcon className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
@@ -44,9 +46,9 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
       {country === 'CO' && (
         <a href={AEROCIVIL_VIEWER} target="_blank" rel="noopener noreferrer" className={btn} style={style}>
           <span>
-            Mapa oficial de Colombia
+            {tr('Mapa oficial de Colombia', 'Colombia official map', 'Mapa oficial da Colômbia')}
             <span className="block text-[11px] font-normal mt-0.5" style={{ color: 'var(--z-muted)' }}>
-              Visor oficial de zonas para drones en Colombia.
+              {tr('Visor oficial de zonas para drones en Colombia.', 'Official drone zone viewer for Colombia.', 'Visualizador oficial de zonas para drones na Colômbia.')}
             </span>
           </span>
           <ExternalLink className="w-4 h-4 shrink-0" />
@@ -57,8 +59,8 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
         open={djiOpen}
         onClose={() => setDjiOpen(false)}
         fullScreen
-        title="Zonas DJI (FlySafe)"
-        subtitle={`Tus coordenadas: ${coords}`}
+        title={tr('Zonas DJI (FlySafe)', 'DJI zones (FlySafe)', 'Zonas DJI (FlySafe)')}
+        subtitle={`${tr('Tus coordenadas', 'Your coordinates', 'Suas coordenadas')}: ${coords}`}
       >
         <div className="flex flex-col gap-3 h-full min-h-[75dvh]">
           <div
@@ -67,7 +69,9 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
           >
             <div className="min-w-0">
               <p className="text-[11px] font-semibold" style={{ color: 'var(--z-text)' }}>
-                {copied ? 'Coordenadas copiadas — pégalas en el buscador' : 'Pega estas coordenadas en el mapa'}
+                {copied
+                  ? tr('Coordenadas copiadas — pégalas en el buscador', 'Coordinates copied — paste them in the search box', 'Coordenadas copiadas — cole na busca')
+                  : tr('Pega estas coordenadas en el mapa', 'Paste these coordinates in the map', 'Cole estas coordenadas no mapa')}
               </p>
               <p className="text-[11px] font-data truncate" style={{ color: 'var(--z-muted)' }}>{coords}</p>
             </div>
@@ -79,7 +83,7 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
                 style={{ background: 'var(--z-surface)', color: copied ? 'var(--color-system-green)' : 'var(--z-cyan)', border: '1px solid var(--z-border)' }}
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copiado' : 'Copiar'}
+                {copied ? tr('Copiado', 'Copied', 'Copiado') : tr('Copiar', 'Copy', 'Copiar')}
               </button>
               <a
                 href={DJI_FLYSAFE}
@@ -87,8 +91,8 @@ export default function OfficialMaps({ lat, lon, country }: { lat: number; lon: 
                 rel="noopener noreferrer"
                 className="w-8 h-8 rounded-full flex items-center justify-center"
                 style={{ background: 'var(--z-surface)', color: 'var(--z-muted)', border: '1px solid var(--z-border)' }}
-                title="Abrir en navegador externo"
-                aria-label="Abrir en navegador externo"
+                title={tr('Abrir en navegador externo', 'Open in external browser', 'Abrir no navegador externo')}
+                aria-label={tr('Abrir en navegador externo', 'Open in external browser', 'Abrir no navegador externo')}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>

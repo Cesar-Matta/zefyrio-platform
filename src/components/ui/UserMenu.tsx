@@ -142,7 +142,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           border: '0.5px solid var(--z-border)',
           color: open ? '#ffffff' : 'var(--z-text)',
         }}
-        aria-label="Menú principal y perfil"
+        aria-label={tr('Menú principal y perfil', 'Main menu and profile', 'Menu principal e perfil')}
         aria-expanded={open}
       >
         <Menu className="w-4 h-4" />
@@ -369,8 +369,8 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
       <Sheet
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
-        title="Contacto y soporte"
-        subtitle="Atención a pilotos y empresas RPAS"
+        title={tr('Contacto y soporte', 'Contact & support', 'Contato e suporte')}
+        subtitle={tr('Atención a pilotos y empresas RPAS', 'Support for RPAS pilots and companies', 'Atendimento a pilotos e empresas RPAS')}
       >
         <div className="flex flex-col gap-3">
           <div

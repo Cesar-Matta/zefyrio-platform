@@ -54,12 +54,18 @@ export default function PushNotificationManager() {
     init();
   }, []);
 
+  const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+    Promise.race([
+      promise,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} timeout`)), ms)),
+    ]);
+
   const subscribe = async () => {
     if (!vapidReady) return;
     setStatus('subscribing');
 
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await withTimeout(Notification.requestPermission(), 8000, 'permission');
       if (perm !== 'granted') { setStatus('denied'); return; }
 
       // The daily alert is worked out for a place: without one it could never
@@ -68,7 +74,7 @@ export default function PushNotificationManager() {
       let lon: number;
       try {
         const pos = await new Promise<GeolocationPosition>((res, rej) =>
-          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10000 })
+          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 })
         );
         lat = pos.coords.latitude;
         lon = pos.coords.longitude;
@@ -77,20 +83,28 @@ export default function PushNotificationManager() {
         return;
       }
 
-      const reg = await navigator.serviceWorker.ready;
-      const subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlB64ToUint8Array(vapidKey).buffer as ArrayBuffer,
-      });
+      // ZEF-07: Bound serviceWorker.ready & pushManager.subscribe with an 8 s timeout
+      // so browsers without an active SW never hang the spinner indefinitely.
+      const reg = await withTimeout(navigator.serviceWorker.ready, 8000, 'service-worker');
+      const subscription = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlB64ToUint8Array(vapidKey).buffer as ArrayBuffer,
+        }),
+        8000,
+        'push-subscribe',
+      );
 
-      const res = await fetch('/api/push', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...subscription.toJSON(), lat, lon }),
-      });
+      const res = await withTimeout(
+        fetch('/api/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...subscription.toJSON(), lat, lon }),
+        }),
+        8000,
+        'push-api',
+      );
       if (!res.ok) {
-        // The server didn't keep it: undo it here too so the app doesn't
-        // claim alerts are on when no alert will ever come.
         await subscription.unsubscribe().catch(() => {});
         setStatus('error');
         return;

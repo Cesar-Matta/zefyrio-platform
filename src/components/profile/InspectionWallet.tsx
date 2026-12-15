@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ShieldCheck, ShieldAlert, ShieldX, FileBadge, User, WifiOff, Pencil, Printer,
+  ShieldCheck, ShieldAlert, ShieldX, User, WifiOff, Pencil, Printer,
 } from 'lucide-react';
 import { usePilotData } from './usePilotData';
 import { daysUntil, droneLabel, signedUrls, type DocKind } from '@/lib/api/pilot';
@@ -61,22 +61,35 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
     [profile?.prior_hours],
   );
 
+  const licenseDoc = sortedDocs.find((d) => d.kind === 'license') ?? null;
+  const medicalDoc = sortedDocs.find((d) => d.kind === 'medical') ?? null;
+  const insuranceDoc = sortedDocs.find((d) => d.kind === 'insurance') ?? null;
+
   const compliance = useMemo(() => {
+    const missing: string[] = [];
+    if (!profile?.full_name?.trim()) missing.push(tr('Nombre', 'Name', 'Nome'));
+    if (!licenseDoc?.number?.trim()) missing.push(tr('Licencia RPAS', 'RPAS License', 'Licença RPAS'));
+    if (!medicalDoc?.number?.trim()) missing.push(tr('Certificado médico', 'Medical cert.', 'Cert. médico'));
+    if (!insuranceDoc?.number?.trim()) missing.push(tr('Seguro RC', 'Insurance', 'Seguro RETA'));
+
     const levels = [
       ...sortedDocs.map((d) => expiryLevel(d.expires_on, warnDays)),
       ...(selectedDrone?.registration_expires ? [expiryLevel(selectedDrone.registration_expires, warnDays)] : []),
     ];
-    if (levels.includes('expired')) return { label: 'Documento vencido', color: 'var(--color-system-red)', Icon: ShieldX };
-    if (levels.includes('warn')) return { label: 'Próximo a vencer', color: 'var(--color-system-orange)', Icon: ShieldAlert };
-    if (sortedDocs.length === 0) return { label: 'Sin documentos', color: 'var(--z-muted)', Icon: FileBadge };
-    return { label: 'Documentación al día', color: 'var(--color-system-green)', Icon: ShieldCheck };
-  }, [sortedDocs, selectedDrone, warnDays]);
+    if (levels.includes('expired')) {
+      return { label: tr('Documento vencido', 'Expired document', 'Documento vencido'), color: 'var(--color-system-red)', Icon: ShieldX, missing };
+    }
+    if (sortedDocs.length === 0 || missing.length > 0) {
+      return { label: tr('Documentación incompleta', 'Incomplete documents', 'Documentação incompleta'), color: 'var(--color-system-orange)', Icon: ShieldAlert, missing };
+    }
+    if (levels.includes('warn')) {
+      return { label: tr('Próximo a vencer', 'Expiring soon', 'Próximo do vencimento'), color: 'var(--color-system-orange)', Icon: ShieldAlert, missing };
+    }
+    return { label: tr('Documentación al día', 'Documents up to date', 'Documentação em dia'), color: 'var(--color-system-green)', Icon: ShieldCheck, missing: [] };
+  }, [sortedDocs, selectedDrone, warnDays, profile?.full_name, licenseDoc, medicalDoc, insuranceDoc, tr]);
 
   const avatarUrl = photoPath ? (urls[photoPath] ?? null) : null;
-  const licenseDoc = sortedDocs.find((d) => d.kind === 'license') ?? null;
-  const medicalDoc = sortedDocs.find((d) => d.kind === 'medical') ?? null;
-  const insuranceDoc = sortedDocs.find((d) => d.kind === 'insurance') ?? null;
-  const hoursLabel = `${formatHours(totals.seconds + totals.priorHours * 3600)} voladas`;
+  const hoursLabel = `${formatHours(totals.seconds + totals.priorHours * 3600)} ${tr('voladas', 'flown', 'voadas')}`;
 
   const handlePrint = () => {
     printCarnetPdf({
@@ -124,6 +137,18 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
           <Printer className="w-4 h-4" /> {tr('Imprimir PDF', 'Print PDF', 'Imprimir PDF')}
         </button>
       </div>
+
+      {compliance.missing.length > 0 && (
+        <div
+          className="rounded-2xl px-3.5 py-2.5 flex items-start gap-2 text-[12px]"
+          style={{ background: 'rgba(255,149,0,0.1)', border: '1px solid rgba(255,149,0,0.32)', color: 'var(--color-system-orange)' }}
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {tr('Falta completar:', 'Missing info:', 'Falta completar:')} {compliance.missing.join(', ')}.
+          </span>
+        </div>
+      )}
 
       {/* ANVERSO (Frente) */}
       <div className="flex flex-col gap-1.5">
@@ -183,16 +208,16 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
 
           <div className="grid grid-cols-2 gap-2.5 mt-4 pt-3.5 border-t border-white/15 text-[11px]">
             <div>
-              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">Licencia RPAS</p>
-              <p className="font-bold font-data text-[13px] truncate mt-0.5">{licenseDoc?.number || 'No registrada'}</p>
+              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">{tr('Licencia RPAS', 'RPAS License', 'Licença RPAS')}</p>
+              <p className="font-bold font-data text-[13px] truncate mt-0.5">{licenseDoc?.number || tr('No registrada', 'Not registered', 'Não registrada')}</p>
               <p className="text-slate-300 text-[10px] truncate">
                 {[licenseDoc?.authority, licenseDoc?.category].filter(Boolean).join(' · ') || '—'}
               </p>
             </div>
             <div>
-              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">Vence / Operador</p>
+              <p className="text-slate-400 uppercase tracking-wider text-[9px] font-semibold">{tr('Vence / Operador', 'Expires / Operator', 'Validade / Operador')}</p>
               <p className="font-bold font-data text-[13px] truncate mt-0.5">{fmtDate(licenseDoc?.expires_on)}</p>
-              <p className="text-slate-300 text-[10px] truncate">{profile?.operator_name || 'Independiente'}</p>
+              <p className="text-slate-300 text-[10px] truncate">{profile?.operator_name || tr('Independiente', 'Independent', 'Autônomo')}</p>
             </div>
           </div>
         </section>
@@ -229,20 +254,20 @@ export default function InspectionWallet({ onEdit }: { onEdit?: () => void }) {
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Certificado médico</p>
-              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{medicalDoc?.number || 'No registrado'}</p>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>Vence: {fmtDate(medicalDoc?.expires_on)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Certificado médico', 'Medical certificate', 'Certificado médico')}</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{medicalDoc?.number || tr('No registrado', 'Not registered', 'Não registrado')}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(medicalDoc?.expires_on)}</p>
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Seguro RC</p>
-              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{insuranceDoc?.number || 'No registrado'}</p>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>Vence: {fmtDate(insuranceDoc?.expires_on)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Seguro RC', 'Liability insurance', 'Seguro RETA')}</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{insuranceDoc?.number || tr('No registrado', 'Not registered', 'Não registrado')}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Vence:', 'Expires:', 'Validade:')} {fmtDate(insuranceDoc?.expires_on)}</p>
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Teléfono / Emergencia</p>
-              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{profile?.phone || 'No registrado'}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Teléfono / Emergencia', 'Phone / Emergency', 'Telefone / Emergência')}</p>
+              <p className="text-[13px] font-bold font-data mt-0.5 truncate">{profile?.phone || tr('No registrado', 'Not registered', 'Não registrado')}</p>
             </div>
 
             <div className="rounded-2xl p-3" style={{ background: 'var(--z-surface)' }}>

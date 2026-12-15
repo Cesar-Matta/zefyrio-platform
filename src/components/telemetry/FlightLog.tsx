@@ -114,6 +114,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   const [now, setNow] = useState(() => Date.now());
   const [form, setForm] = useState<{ editing: FlightSessionRow | null; timer: ActiveMissionTimer | null } | null>(null);
   const [dronesOpen, setDronesOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Guided Pre-flight & Post-flight checklist gates (#33)
   const [preGate, setPreGate] = useState<{ arrivedAt: number; checklistStartedAt: number; checks: Record<string, boolean> } | null>(null);
@@ -228,7 +229,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('¿Borrar este vuelo de la bitácora?')) return;
+    setConfirmDeleteId(null);
     setSessions((prev) => prev.filter((s) => s.id !== id));
     await deleteSession(id);
   };
@@ -473,7 +474,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 ]} />
 
                 {s.weather_attached === false ? (
-                  <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>Vuelo registrado después: no se guardó el clima.</p>
+                  <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>{tr('Vuelo registrado después: no se guardó el clima.', 'Logged afterwards: weather was not saved.', 'Voo registrado depois: clima não salvo.')}</p>
                 ) : hasWx && (
                   <>
                     {st && <p className="text-[12px] font-medium" style={{ color: st.color }}>Estado al guardar: {st.text}</p>}
@@ -537,9 +538,20 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                       style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}>
                       <Pencil className="w-3.5 h-3.5" /> Editar
                     </button>
-                    <button type="button" onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg" style={{ background: 'rgba(255,59,48,0.1)' }} aria-label="Borrar vuelo">
-                      <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--color-system-red)' }} />
-                    </button>
+                    {confirmDeleteId === s.id ? (
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg text-[11px] font-bold text-white" style={{ background: 'var(--color-system-red)' }}>
+                          {tr('Confirmar', 'Confirm', 'Confirmar')}
+                        </button>
+                        <button type="button" onClick={() => setConfirmDeleteId(null)} className="px-2 h-8 rounded-lg text-[11px]" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
+                          {tr('No', 'No', 'Não')}
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => setConfirmDeleteId(s.id)} className="px-2.5 h-8 rounded-lg" style={{ background: 'rgba(255,59,48,0.1)' }} aria-label={tr('Borrar vuelo', 'Delete flight', 'Excluir voo')}>
+                        <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--color-system-red)' }} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -578,7 +590,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
               </button>
             </div>
 
-            <Group title="Verificación previa al despegue">
+            <Group title={tr('Verificación previa al despegue', 'Pre-takeoff verification', 'Verificação pré-decolagem')}>
               {PREFLIGHT_ITEMS.map((it) => (
                 <CheckRow
                   key={it.id}
@@ -591,7 +603,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             </Group>
 
             <div className="flex gap-2">
-              <Button tone="plain" onClick={() => setPreGate(null)}>Cancelar</Button>
+              <Button tone="plain" onClick={() => setPreGate(null)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
               <div className="flex-1">
                 <button
                   type="button"
@@ -639,7 +651,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
               </button>
             </div>
 
-            <Group title="Verificación posterior al aterrizaje">
+            <Group title={tr('Verificación posterior al aterrizaje', 'Post-landing verification', 'Verificação pós-pouso')}>
               {POSTFLIGHT_ITEMS.map((it) => (
                 <CheckRow
                   key={it.id}
