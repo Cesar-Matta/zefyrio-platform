@@ -9,6 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Carnet de Piloto RPAS doble cara (Anverso y Reverso) con foto directa e impresión PDF CR80
+
+- **Foto tipo carnet en 1 toque (`InspectionWallet.tsx`):** recuadro vertical 3:4 clickeable y botón «Subir / cambiar foto» directo dentro del Carnet (con vista previa instantánea y guardado en Supabase Storage).
+- **Dos caras en pantalla (`Anverso` | `Reverso`):** el Anverso muestra foto, nombre, documento, ciudad/país, horas y licencia RPAS con vencimiento; el Reverso muestra aeronave principal (matrícula, serie, MTOW), certificado médico, póliza de seguro RC, teléfono de emergencia y registro de operador.
+- **Impresión / PDF ambos lados (`carnetPrint.ts`):** botón «Imprimir PDF» que genera Anverso y Reverso a tamaño credencial estándar **CR80 (85.6 × 54 mm)** con línea punteada de recorte y espacio de firma, listo para imprimir y plastificar.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), Playwright móvil `390×844` (OK: foto, Anverso, Reverso y PDF doble cara verificados, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · Publicado · Mejoras UX: Cotizador claro + PDF repetible, Pasaporte por rangos (10 niveles / 18 hitos), Carnet editable y Mi Perfil organizado
 
 - **Cotizador e ingresos (`QuoteCalculator.tsx`, `printHtml.ts`, `quotes.ts`):** guardado instantáneo optimista con botón claro «Guardar cotización» y confirmación visual; botón «Editar» en cotizaciones guardadas; selector explícito de 4 etapas (`1. Borrador` → `2. Enviada` → `3. Aprobada` → `4. Pagada`, que suma al ingreso del mes al instante); exportación a PDF corregida para conservar el gesto táctil en móvil y permitir exportar cuantas veces se quiera.
