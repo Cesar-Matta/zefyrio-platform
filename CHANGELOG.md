@@ -9,6 +9,21 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 — Correcciones locales de fiabilidad, sin publicar
+
+- Preparación de publicación autorizada por César. El reporte de misión compacta la portada para conservar el QR en ella y agrupa sus siete secciones para evitar cortes dentro de bloques que caben en una hoja. Los títulos se mantienen con el contenido y las filas de checklist y firmas evitan cortes internos. Comprobada la generación HTML en ES, EN y PT. Pendiente confirmación visual de impresión en el navegador del usuario.
+
+- El resumen de espacio aéreo rechaza respuestas HTTP fallidas o mal formadas y exige confirmación explícita antes de marcar la consulta como verificada.
+- El registro aplica el margen de espacio aéreo configurado por el piloto. La importación CSV procesa todas las filas para conservar máximos y la última batería válida. Los horarios del formulario conservan los segundos.
+- La sincronización combina los vuelos por identificador. El límite de caché conserva todos los registros pendientes. Si fallan nube y almacenamiento local, crear o editar rechaza el guardado y el formulario mantiene los datos y permite reintentar con el mismo identificador.
+- Eliminar exige confirmación del servidor y muestra el fallo en la bitácora. Se conserva el registro cuando la solicitud falla. La eliminación sin conexión queda pendiente de una cola persistente de operaciones.
+- El pronóstico horario contempla viento sostenido y tolerancia a lluvia. Para la referencia de 80 m, que la serie actual no incluye, muestra datos pendientes. Las alertas consultan los límites del piloto y su dron habitual, incluyen temperatura, nubosidad y viento de superficie y omiten el envío si no pueden recuperar la configuración.
+- No se adjunta meteorología a un registro sin coordenadas válidas de ambos lugares. Sigue pendiente restringir la asociación por hora real de lectura.
+- Pruebas reproducibles en `scripts/regression-core.cjs`. Comprobación completa de dos rondas en `scripts/validate-core.cjs`. Prueba de navegación con fallos simulados y configuración local aislada en `playwright.reliability.config.ts`. Esta configuración activa únicamente para su servidor local la opción de pruebas de autenticación existente.
+- Corrección del pronóstico de 24 h en móvil. El cuerpo de los paneles conserva la altura de sus tarjetas y desplaza el contenido verticalmente, evitando que el pronóstico se comprima dentro del panel. El pronóstico conserva su altura y muestra un aviso trilingüe cuando no hay datos. La captura adjunta no pudo leerse desde Library, por lo que el diagnóstico se basa en el código.
+- Validación final posterior al ajuste móvil y a las correcciones de alertas completada. `node scripts/validate-core.cjs` terminó con código 0 y dos rondas completas limpias de tipos, ESLint, traducciones, regresión y compilación con webpack. La prueba de demo autenticada no pudo completarse porque el servicio de autenticación no respondió desde el entorno. Playwright tampoco pudo completar la navegación local en Edge por cierre del proceso de navegador. No se verificaron envíos push reales ni escrituras con una cuenta de producción.
+- La estabilización continúa con revisión previa al despegue, persistencia del temporizador y adjuntos, cobertura por capa y reportes basados en la revisión guardada. Este bloque no cierra todos los hallazgos de `PLAN_MISION_ZEFYRIO.md`.
+
 ### 15 de diciembre de 2026 · Publicado · Colombia 100 % Libre de OpenAIP (142 Obstáculos Comerciales OSM + Infraestructura Aeronáutica Aerocivil)
 
 - **Obstáculos comerciales para Colombia ([co-obstacles.geojson](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/public/data/aip/co-obstacles.geojson), [build-co-obstacles-infra.mjs](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/scripts/aip/build-co-obstacles-infra.mjs), [openaip-points/route.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/api/openaip-points/route.ts)):** reemplazados los 56 obstáculos no comerciales de OpenAIP en Colombia por **142 obstáculos altos** (torres, mástiles de telecomunicaciones, chimeneas, aerogeneradores y edificios ≥ 30 pisos) de OpenStreetMap (licencia ODbL apta para uso comercial).

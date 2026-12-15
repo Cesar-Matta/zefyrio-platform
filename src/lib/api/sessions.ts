@@ -124,11 +124,17 @@ function readLocal(): FlightSessionRow[] {
   } catch { return []; }
 }
 
-function writeLocal(rows: FlightSessionRow[]) {
+function writeLocal(rows: FlightSessionRow[]): boolean {
   const uid = uidForCache();
   const ls = storage();
-  if (!uid || !ls) return;
-  try { ls.setItem(LS_PREFIX + uid, JSON.stringify(rows.slice(0, 200))); } catch {}
+  if (!uid || !ls) return false;
+  // Never evict unsynced work to enforce the display cache limit.
+  const pending = rows.filter(r => r._pending || r._editPending);
+  const confirmed = rows.filter(r => !r._pending && !r._editPending).slice(0, 200);
+  try {
+    ls.setItem(LS_PREFIX + uid, JSON.stringify([...pending, ...confirmed]));
+    return true;
+  } catch { return false; }
 }
 
 export function loadCachedSessions(): FlightSessionRow[] {
@@ -237,7 +243,8 @@ export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state
     }
   }
   const fromServer = serverRows.map(r => editedNow.get(r.id) ?? r);
-  const merged = [...still, ...synced, ...fromServer];
+  const merged = [...new Map([...fromServer, ...synced, ...still].map(r => [r.id, r])).values()]
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   writeLocal(merged);
   return { rows: merged, state: 'live' };
 }
@@ -286,12 +293,15 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
 
     if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json();
+    if (data.source !== 'live' || !data.session?.id) throw new Error('Unconfirmed save');
     const server = data.session as FlightSessionRow;
     const final = { ...server, _local: data.source !== 'live' };
     writeLocal([final, ...readLocal().filter(r => r.id !== final.id)]);
     return final;
   } catch {
-    writeLocal([optimistic, ...readLocal().filter(r => r.id !== id)]);
+    if (!writeLocal([optimistic, ...readLocal().filter(r => r.id !== id)])) {
+      throw new Error('Flight was not saved to cloud or device');
+    }
     return optimistic;
   }
 }
@@ -303,7 +313,7 @@ export async function updateSession(row: FlightSessionRow, changes: NewSessionIn
   if (row._pending) {
     // Never reached the cloud: it goes up as a new row on the next sync.
     const local = { ...merged, _pending: true, _local: true };
-    writeLocal([local, ...readLocal().filter(r => r.id !== row.id)]);
+    if (!writeLocal([local, ...readLocal().filter(r => r.id !== row.id)])) throw new Error('Edit was not saved');
     return local;
   }
   try {
@@ -314,24 +324,25 @@ export async function updateSession(row: FlightSessionRow, changes: NewSessionIn
     });
     if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json();
+    if (data.source !== 'live' || !data.session?.id) throw new Error('Unconfirmed edit');
     const server = { ...(data.session as FlightSessionRow), _local: data.source !== 'live' };
     writeLocal([server, ...readLocal().filter(r => r.id !== row.id)]);
     return server;
   } catch {
     // Keep the edit on screen and on this device; say it isn't uploaded.
     const local = { ...merged, _editPending: true };
-    writeLocal([local, ...readLocal().filter(r => r.id !== row.id)]);
+    if (!writeLocal([local, ...readLocal().filter(r => r.id !== row.id)])) throw new Error('Edit was not saved');
     return local;
   }
 }
 
 export async function deleteSession(id: string): Promise<boolean> {
   await ensureUid();
-  // Optimistic local delete
-  writeLocal(readLocal().filter(r => r.id !== id));
   try {
     const res = await fetch(`/api/sessions?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    return res.ok;
+    if (!res.ok) return false;
+    writeLocal(readLocal().filter(r => r.id !== id));
+    return true;
   } catch {
     return false;
   }

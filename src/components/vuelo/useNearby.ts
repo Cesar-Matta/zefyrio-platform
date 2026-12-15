@@ -100,8 +100,12 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
     const k = `${lat.toFixed(3)},${lon.toFixed(3)}`;
     notamsUrl(lat, lon, DRONE_AIRSPACE_RADIUS_NM)
       .then((url) => fetch(url, { signal: ctrl.signal }))
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((d: { items?: AirspaceItem[]; verified?: boolean; backup?: AipBackupInfo | null }) => {
+        if (!d || !Array.isArray(d.items)) throw new Error('Invalid airspace response');
         const items = (d.items ?? []).filter((z) => {
           const dist = z.properties?.distanceNm;
           return dist == null || dist <= DRONE_AIRSPACE_RADIUS_NM;
@@ -131,7 +135,7 @@ export function useAirspaceSummary(lat: number | null, lon: number | null) {
             };
           }
         }
-        setRes({ key: k, data: { count: items.length, worst, verified: d.verified !== false, backup: d.backup ?? null, zones }, error: false });
+        setRes({ key: k, data: { count: items.length, worst, verified: d.verified === true, backup: d.backup ?? null, zones }, error: false });
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setRes({ key: k, data: null, error: true });

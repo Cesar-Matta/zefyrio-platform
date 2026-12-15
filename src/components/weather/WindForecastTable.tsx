@@ -18,7 +18,7 @@ export default function WindForecastTable() {
   const { tr } = useTranslation();
 
   if (!telemetryData?.windForecast || telemetryData.windForecast.length === 0) {
-    return null;
+    return <p role="status" className="shrink-0 rounded-xl p-4 text-sm" style={{ color: 'var(--z-muted)', background: 'var(--z-card)' }}>{tr('Pronóstico de viento de 24 h no disponible. Vuelve a actualizar cuando tengas conexión.', '24h wind forecast unavailable. Refresh when connected.', 'Previsão de vento de 24 h indisponível. Atualize quando tiver conexão.')}</p>;
   }
 
   const forecast = telemetryData.windForecast.slice(0, 24);
@@ -59,7 +59,7 @@ export default function WindForecastTable() {
   };
 
   return (
-    <div className="rounded-[24px] overflow-hidden shadow-sm flex flex-col" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
+    <div className="min-w-0 shrink-0 rounded-[24px] overflow-hidden shadow-sm flex flex-col" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
       {/* Header + Peak metrics */}
       <div className="p-4 flex flex-col gap-3" style={{ borderBottom: '1px solid var(--z-border)' }}>
         <div className="flex items-center justify-between gap-2">

@@ -22,6 +22,7 @@ export function weatherFits(args: {
   readingLat: number | null; readingLon: number | null; isSample: boolean; now?: Date;
 }): { ok: boolean; reason?: 'sample' | 'old' | 'far' | 'future' } {
   if (args.isSample) return { ok: false, reason: 'sample' };
+  if (![args.flightLat, args.flightLon, args.readingLat, args.readingLon].every(v => typeof v === 'number' && Number.isFinite(v))) return { ok: false, reason: 'far' };
   const now = (args.now ?? new Date()).getTime();
   const end = Date.parse(args.endIso);
   if (!Number.isFinite(end)) return { ok: false, reason: 'old' };
@@ -36,7 +37,7 @@ export function weatherFits(args: {
 /** <input type="datetime-local"> value for a Date, in the device's time zone. */
 export function toLocalInput(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 export function fromLocalInput(v: string): Date | null {

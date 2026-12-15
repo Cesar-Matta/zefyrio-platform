@@ -64,7 +64,9 @@ const MISSION_CSS = `
 /* ─── Page 1: Executive Master's-Thesis-Style Cover Page (US Letter) ─── */
 #zefyrio-print-root .cover {
   position: relative;
-  min-height: 9.65in;
+  min-height: 9.2in;
+  break-inside: avoid;
+  page-break-inside: avoid;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -122,7 +124,7 @@ const MISSION_CSS = `
   margin-top: 3px;
 }
 #zefyrio-print-root .cover-body {
-  padding: 46px 40px 28px;
+  padding: 28px 32px 20px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -190,7 +192,7 @@ const MISSION_CSS = `
 #zefyrio-print-root .cover-meta {
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
-  padding: 22px 40px 26px;
+  padding: 16px 32px 18px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px 28px;
@@ -292,6 +294,12 @@ const MISSION_CSS = `
 #zefyrio-print-root .sig { border-top: 1.5px solid #091326; padding-top: 5px; margin-top: 34px; font-size: 9.5px; }
 #zefyrio-print-root .sig .role { color: #64748b; font-size: 8.5px; }
 #zefyrio-print-root .ft { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8.5px; color: #64748b; }
+#zefyrio-print-root .report-section { break-inside: avoid; page-break-inside: avoid; }
+#zefyrio-print-root h2, #zefyrio-print-root h3 { break-after: avoid; page-break-after: avoid; }
+#zefyrio-print-root tr, #zefyrio-print-root .box, #zefyrio-print-root .photo { break-inside: avoid; page-break-inside: avoid; }
+#zefyrio-print-root .narrative, #zefyrio-print-root .incident { orphans: 3; widows: 3; overflow-wrap: anywhere; }
+#zefyrio-print-root .cover-meta .val, #zefyrio-print-root .cover-client, #zefyrio-print-root .cover-place { overflow-wrap: anywhere; }
+#zefyrio-print-root .cover-banner, #zefyrio-print-root .cover-meta, #zefyrio-print-root .cover-verify { flex-shrink: 0; }
 `;
 
 function buildMissionReportBody(
@@ -613,7 +621,13 @@ function buildMissionReportBody(
       ? `Relatorio_de_Missao_Zefyrio_${folio}`
       : `Reporte_de_Mision_Zefyrio_${folio}`;
 
-  return { folio, html, fileTitle, verifyPayload };
+  // Keep each heading with its complete section when it fits on one sheet.
+  // Oversized narratives can continue naturally, with table rows kept intact.
+  const groupedHtml = html.replace(
+    /(<h2>[1-7]\. [\s\S]*?)(?=<h2>[1-7]\. |<div class="sigs">)/g,
+    '<section class="report-section">$1</section>',
+  );
+  return { folio, html: groupedHtml, fileTitle, verifyPayload };
 }
 
 export async function printMissionReport(opts: MissionReportOptions): Promise<void> {

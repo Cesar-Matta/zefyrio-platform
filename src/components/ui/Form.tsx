@@ -54,6 +54,7 @@ export function TextRow({ label, value, onChange, placeholder, type = 'text', in
         className={inputCls}
         style={{ color: 'var(--z-text)' }}
         type={type}
+        step={type === 'datetime-local' ? 1 : undefined}
         inputMode={inputMode}
         value={value}
         placeholder={placeholder}

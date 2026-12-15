@@ -57,21 +57,27 @@ export function judgeHours(
     const precip = h.precipMm ?? null;
     const prob = h.precipProb ?? null;
     const vis = h.visM ?? null;
+    const aloft = limits.windAltitudeM === 10 ? h.speed10m : limits.windAltitudeM === 80 ? null : h.speed120m;
     const missing: string[] = [];
     if (h.gusts === null) missing.push('ráfagas');
-    if (h.speed120m === null) missing.push('viento a 400 ft');
+    if (aloft === null) missing.push('viento a la altura configurada');
+    if (!Number.isFinite(h.speed10m)) missing.push('viento de superficie');
     if (vis === null) missing.push('visibilidad');
     if (precip === null) missing.push('lluvia');
     if (kp === null) missing.push('Kp');
 
     let status: HourStatus = 'GO';
     let reason = 'Todo dentro de los límites';
-    if (precip !== null && precip > 0) {
+    if (precip !== null && precip > limits.maxPrecipMm) {
       status = 'NO-GO'; reason = `Lluvia (${precip.toFixed(1)} mm)`;
     } else if (h.gusts !== null && h.gusts > limits.gustsKmh) {
       status = 'NO-GO'; reason = `Ráfagas de ${kt(h.gusts)} kt`;
-    } else if (h.speed120m !== null && h.speed120m > limits.wind120mKmh) {
-      status = 'CAUTION'; reason = `Viento a 400 ft de ${kt(h.speed120m)} kt`;
+    } else if (precip !== null && precip > 0) {
+      status = 'CAUTION'; reason = `Lluvia (${precip.toFixed(1)} mm)`;
+    } else if (aloft !== null && aloft > limits.wind120mKmh && limits.windAltitudeM !== 10) {
+      status = 'CAUTION'; reason = `Viento a 400 ft de ${kt(aloft)} kt`;
+    } else if (h.speed10m > limits.windSfcKmh) {
+      status = 'CAUTION'; reason = `Viento sostenido de ${kt(h.speed10m)} kt`;
     } else if (kp !== null && kp > limits.kpStorm) {
       status = 'CAUTION'; reason = `Kp ${kp.toFixed(1)} (tormenta geomagnética)`;
     } else if (h.gusts !== null && h.gusts > limits.gustsCautionKmh) {

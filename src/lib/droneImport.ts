@@ -95,9 +95,8 @@ export function parseCsvFlightLog(text: string, fileName: string): DroneImportRe
   let lastDate: Date | null = null;
   let lastBat: number | undefined;
 
-  // Sample rows if CSV is huge (AirData 10 Hz logs can have 20k+ rows)
-  const step = Math.max(1, Math.floor((lines.length - 1) / 3000));
-  for (let i = 1; i < lines.length; i += step) {
+  // Every row can contain the maximum height or the final valid battery reading.
+  for (let i = 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i], sep);
     if (latIdx >= 0 && lonIdx >= 0 && firstLat === undefined) {
       const la = parseFloat(cols[latIdx] ?? '');

@@ -196,8 +196,9 @@ export function airspaceSnapshot(
   input: AirspaceInput,
   backup: AipBackupInfo | null,
   checkedAt: Date = new Date(),
+  bufferKm = 0,
 ): SavedAirspace | null {
-  const v = airspaceVerdict(input);
+  const v = airspaceVerdict(input, bufferKm);
   if (v.pending) return null;
   const ready = input.kind === 'ready';
   const verified = ready && input.verified;

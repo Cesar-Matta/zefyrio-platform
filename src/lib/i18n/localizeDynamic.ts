@@ -205,5 +205,14 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
       out = out.replace(re, rep);
     }
   }
+  if (locale === 'en') {
+    out = out.replace(/Viento sostenido de (.+) kt/g, 'Sustained wind of $1 kt')
+      .replace(/viento a la altura configurada/g, 'wind at the configured altitude')
+      .replace(/viento de superficie/g, 'surface wind');
+  } else if (locale === 'pt') {
+    out = out.replace(/Viento sostenido de (.+) kt/g, 'Vento sustentado de $1 kt')
+      .replace(/viento a la altura configurada/g, 'vento na altitude configurada')
+      .replace(/viento de superficie/g, 'vento de superfície');
+  }
   return out;
 }

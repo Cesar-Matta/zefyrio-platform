@@ -171,6 +171,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [showMap, setShowMap] = useState(false);
   const [formTab, setFormTab] = useState<'mision' | 'vuelo' | 'seguridad' | 'evidencia'>('mision');
   const [saving, setSaving] = useState(false);
+  const [sessionId] = useState(() => editing?.id ?? crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
 
   const startD = fromLocalInput(start);
@@ -202,7 +203,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     : airspace.error || airTimedOut ? { kind: 'error' }
     : airspace.summary ? { kind: 'ready', verified: airspace.summary.verified, zones: airspace.summary.zones }
     : { kind: 'loading' };
-  const airSnap = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
+  const airSnap = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null, new Date(), profile?.settings?.airspaceBufferKm ?? 0);
   const airChecking = !editing && airSnap === null;
 
   const activeDrones = drones.filter((d) => !d.retired || d.id === droneId);
@@ -297,7 +298,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     setSaving(true);
     setError(null);
     const t = telemetryData;
-    const air = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
+    const air = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null, new Date(), profile?.settings?.airspaceBufferKm ?? 0);
 
     const arrivedD = arrivedAt ? fromLocalInput(arrivedAt) : null;
     const checklistD = checklistAt ? fromLocalInput(checklistAt) : null;
@@ -345,6 +346,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         };
 
     const input: NewSessionInput = {
+      id: sessionId,
       started_at: startD.toISOString(),
       ended_at: endD.toISOString(),
       duration_seconds: duration,
@@ -380,9 +382,14 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       if (pilot.trim()) localStorage.setItem(LAST_PILOT_KEY, pilot.trim());
       if (authority) localStorage.setItem(LAST_PERMIT_KEY, authority);
     } catch {}
-    const row = editing ? await updateSession(editing, input) : await createSession(input);
-    setSaving(false);
-    onSaved(row, openReport);
+    try {
+      const row = editing ? await updateSession(editing, input) : await createSession(input);
+      onSaved(row, openReport);
+    } catch {
+      setError(tr('No se pudo guardar el vuelo. Conserva este formulario abierto y vuelve a intentar.', 'The flight could not be saved. Keep this form open and try again.', 'Não foi possível salvar o voo. Mantenha este formulário aberto e tente novamente.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const fmtWind = (v: string | null | undefined) => {

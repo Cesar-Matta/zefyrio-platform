@@ -117,6 +117,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   const [form, setForm] = useState<{ editing: FlightSessionRow | null; timer: ActiveMissionTimer | null } | null>(null);
   const [dronesOpen, setDronesOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState(false);
 
   // Guided Pre-flight & Post-flight checklist gates (#33)
   const [preGate, setPreGate] = useState<{ arrivedAt: number; checklistStartedAt: number; checks: Record<string, boolean> } | null>(null);
@@ -233,8 +234,9 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
 
   const handleDelete = async (id: string) => {
     setConfirmDeleteId(null);
-    setSessions((prev) => prev.filter((s) => s.id !== id));
-    await deleteSession(id);
+    const removed = await deleteSession(id);
+    setDeleteError(!removed);
+    if (removed) setSessions((prev) => prev.filter((s) => s.id !== id));
   };
 
   const exportLog = () => {
@@ -288,6 +290,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
 
   return (
     <div className="flex flex-col gap-4 animate-in fade-in duration-300 pb-6">
+      {deleteError && <p role="alert">{tr('No se pudo eliminar el vuelo. Sigue guardado. Vuelve a intentar con conexión.', 'The flight could not be deleted. It is still saved. Retry when connected.', 'Não foi possível excluir o voo. Ele continua salvo. Tente novamente com conexão.')}</p>}
       {/* Clean two-row mobile header — zero overlap (#32) */}
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
