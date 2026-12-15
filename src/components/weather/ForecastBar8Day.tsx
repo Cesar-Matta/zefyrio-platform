@@ -11,40 +11,48 @@ import { openMeteoDailyUrl, parseOpenMeteoDaily, type DailyResult, type DayForec
 import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
-const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; label: string }> = {
-  clear:   { Icon: Sun,            color: 'var(--color-system-orange)', label: 'Despejado' },
-  partly:  { Icon: CloudSun,       color: '#fbbf24',                    label: 'Parcialmente nublado' },
-  cloudy:  { Icon: Cloud,          color: '#94a3b8',                    label: 'Nublado' },
-  fog:     { Icon: CloudFog,       color: '#94a3b8',                    label: 'Niebla' },
-  drizzle: { Icon: CloudDrizzle,   color: '#60a5fa',                    label: 'Llovizna' },
-  rain:    { Icon: CloudRain,      color: 'var(--color-system-blue)',   label: 'Lluvia' },
-  snow:    { Icon: CloudSnow,      color: '#e2e8f0',                    label: 'Nieve' },
-  storm:   { Icon: CloudLightning, color: '#a855f7',                    label: 'Tormenta eléctrica' },
+const ICONS: Record<SkyKind, { Icon: typeof Sun; color: string; es: string; en: string; pt: string }> = {
+  clear:   { Icon: Sun,            color: 'var(--color-system-orange)', es: 'Despejado',            en: 'Clear sky',       pt: 'Céu limpo' },
+  partly:  { Icon: CloudSun,       color: '#fbbf24',                    es: 'Parcialmente nublado', en: 'Partly cloudy',   pt: 'Parcialmente nublado' },
+  cloudy:  { Icon: Cloud,          color: '#94a3b8',                    es: 'Nublado',              en: 'Cloudy',          pt: 'Nublado' },
+  fog:     { Icon: CloudFog,       color: '#94a3b8',                    es: 'Niebla',               en: 'Fog',             pt: 'Neblina' },
+  drizzle: { Icon: CloudDrizzle,   color: '#60a5fa',                    es: 'Llovizna',             en: 'Drizzle',         pt: 'Garoa' },
+  rain:    { Icon: CloudRain,      color: 'var(--color-system-blue)',   es: 'Lluvia',               en: 'Rain',            pt: 'Chuva' },
+  snow:    { Icon: CloudSnow,      color: '#e2e8f0',                    es: 'Nieve',                en: 'Snow',            pt: 'Neve' },
+  storm:   { Icon: CloudLightning, color: '#a855f7',                    es: 'Tormenta eléctrica',   en: 'Thunderstorm',    pt: 'Tempestade' },
 };
 
-function dayVerdict(day: DayForecast): { label: string; color: string; tip: string; score: number } {
+type TrFn = (es: string, en: string, pt?: string) => string;
+
+function dayVerdict(day: DayForecast, tr: TrFn): { label: string; color: string; tip: string; score: number } {
   const rain = day.precipMm ?? 0;
   const gust = day.gustMaxKmh ?? 0;
   if (day.kind === 'storm' || rain >= 4 || gust > 30) {
     return {
-      label: 'No ideal',
+      label: tr('No ideal', 'Not ideal', 'Não ideal'),
       color: 'var(--color-system-red)',
-      tip: day.kind === 'storm' ? 'Riesgo de tormenta eléctrica.' : rain >= 4 ? 'Lluvia significativa prevista.' : 'Ráfagas fuertes por encima del límite seguro.',
+      tip: day.kind === 'storm'
+        ? tr('Riesgo de tormenta eléctrica.', 'Thunderstorm risk.', 'Risco de tempestade.')
+        : rain >= 4
+          ? tr('Lluvia significativa prevista.', 'Significant rain expected.', 'Chuva significativa prevista.')
+          : tr('Ráfagas fuertes por encima del límite seguro.', 'Strong gusts above safe limit.', 'Rajadas fortes acima do limite seguro.'),
       score: 0,
     };
   }
   if (rain > 0.4 || gust > 22 || day.kind === 'fog') {
     return {
-      label: 'Precaución',
+      label: tr('Precaución', 'Caution', 'Atenção'),
       color: 'var(--color-system-orange)',
-      tip: rain > 0.4 ? 'Posibles lluvias o chubascos; busca ventanas secas.' : 'Ráfagas moderadas; conviene volar temprano en la mañana.',
+      tip: rain > 0.4
+        ? tr('Posibles lluvias o chubascos; busca ventanas secas.', 'Possible showers; look for dry windows.', 'Possíveis pancadas de chuva; busque janelas secas.')
+        : tr('Ráfagas moderadas; conviene volar temprano en la mañana.', 'Moderate gusts; best to fly early morning.', 'Rajadas moderadas; prefira voar cedo pela manhã.'),
       score: 1,
     };
   }
   return {
-    label: 'Apto',
+    label: tr('Apto', 'Good', 'Apto'),
     color: 'var(--color-system-green)',
-    tip: 'Buenas condiciones generales para planificar vuelos con dron.',
+    tip: tr('Buenas condiciones generales para planificar vuelos con dron.', 'Good overall conditions to plan drone flights.', 'Boas condições gerais para planejar voos de drone.'),
     score: 2,
   };
 }
@@ -132,15 +140,15 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
     const maxs = days.map((d) => d.max).filter((v): v is number => v !== null);
     const weekMin = mins.length ? Math.min(...mins) : 0;
     const weekMax = maxs.length ? Math.max(...maxs) : 30;
-    const goDays = days.filter((d) => dayVerdict(d).score === 2).length;
+    const goDays = days.filter((d) => dayVerdict(d, tr).score === 2).length;
     const bestDay = [...days].sort((a, b) => {
-      const sa = dayVerdict(a).score;
-      const sb = dayVerdict(b).score;
+      const sa = dayVerdict(a, tr).score;
+      const sb = dayVerdict(b, tr).score;
       if (sb !== sa) return sb - sa;
       return (a.gustMaxKmh ?? 99) - (b.gustMaxKmh ?? 99);
     })[0];
     return { weekMin, weekMax, range: Math.max(1, weekMax - weekMin), goDays, bestDay };
-  }, [days]);
+  }, [days, tr]);
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -218,7 +226,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
             const date = new Date(day.date + 'T12:00:00Z');
             const icon = day.kind ? ICONS[day.kind] : null;
             const Icon = icon?.Icon ?? HelpCircle;
-            const verdict = dayVerdict(day);
+            const verdict = dayVerdict(day, tr);
             const open = expandedDate === day.date;
             const leftPct = day.min !== null ? Math.round(((day.min - summary.weekMin) / summary.range) * 100) : 0;
             const widthPct = day.min !== null && day.max !== null
@@ -234,10 +242,10 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                 >
                   <div className="w-[74px] shrink-0">
                     <p className="text-[14px] font-bold capitalize leading-tight" style={{ color: i === 0 ? 'var(--z-cyan)' : 'var(--z-text)' }}>
-                      {i === 0 ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short', timeZone: 'UTC' })}
+                      {i === 0 ? tr('Hoy', 'Today', 'Hoje') : date.toLocaleDateString(dateLocale, { weekday: 'short', timeZone: 'UTC' })}
                     </p>
                     <p className="text-[10px] capitalize" style={{ color: 'var(--z-muted)' }}>
-                      {date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                      {date.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', timeZone: 'UTC' })}
                     </p>
                   </div>
 
@@ -287,13 +295,13 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                 {open && (
                   <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5 animate-in fade-in duration-150" style={{ background: 'var(--z-surface)' }}>
                     <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-semibold" style={{ color: 'var(--z-text)' }}>{icon?.label ?? 'Pronóstico diario'}</span>
+                      <span className="font-semibold" style={{ color: 'var(--z-text)' }}>{icon ? tr(icon.es, icon.en, icon.pt) : tr('Pronóstico diario', 'Daily forecast', 'Previsão diária')}</span>
                       <span className="font-bold" style={{ color: verdict.color }}>{verdict.label}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
                         <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
-                          <Wind className="w-3 h-3" /> Viento máx.
+                          <Wind className="w-3 h-3" /> {tr('Viento máx.', 'Max wind', 'Vento máx.')}
                         </span>
                         <span className="text-[14px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
                           {day.windMaxKmh !== null ? `${kt(day.windMaxKmh)} kt` : '—'}
@@ -301,7 +309,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                       </div>
                       <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
                         <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
-                          <Wind className="w-3 h-3" /> Ráfagas
+                          <Wind className="w-3 h-3" /> {tr('Ráfagas', 'Gusts', 'Rajadas')}
                         </span>
                         <span className="text-[14px] font-bold font-data" style={{ color: verdict.color }}>
                           {day.gustMaxKmh !== null ? `${kt(day.gustMaxKmh)} kt` : '—'}
@@ -309,7 +317,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
                       </div>
                       <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-card)' }}>
                         <span className="text-[10px] flex items-center justify-center gap-1" style={{ color: 'var(--z-muted)' }}>
-                          <Droplets className="w-3 h-3" /> Lluvia
+                          <Droplets className="w-3 h-3" /> {tr('Lluvia', 'Rain', 'Chuva')}
                         </span>
                         <span className="text-[14px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
                           {day.precipMm !== null ? `${day.precipMm.toFixed(1)} mm` : '—'}
@@ -327,7 +335,11 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
       {result?.savedAgeMin != null && (
         <p className="text-[11px] text-center" style={{ color: 'var(--color-system-orange)' }}>
-          Pronóstico guardado hace {result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)
+          {tr(
+            `Pronóstico guardado hace ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sin conexión ahora)`,
+            `Saved forecast from ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} ago (offline)`,
+            `Previsão salva há ${result.savedAgeMin < 60 ? `${result.savedAgeMin} min` : `${Math.floor(result.savedAgeMin / 60)} h`} (sem conexão)`
+          )}
         </p>
       )}
     </div>

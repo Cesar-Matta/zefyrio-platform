@@ -103,7 +103,7 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds 
             />
           </div>
           <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
-            Sensación {feelsLike === null ? '—' : `${fromC(feelsLike, tUnit)}°`} · {tempTip}
+            {tr('Sensación', 'Feels like', 'Sensação')} {feelsLike === null ? '—' : `${fromC(feelsLike, tUnit)}°`} · {tempTip}
           </p>
         </div>
       </div>
@@ -150,7 +150,7 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds 
         <div className="flex items-center gap-1.5 relative z-10">
           <Droplets className="w-3.5 h-3.5" style={{ color: rainColor }} />
           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Lluvia
+            {tr('Lluvia', 'Rain', 'Chuva')}
           </span>
         </div>
 
@@ -168,7 +168,7 @@ export default function WeatherCards({ temperature, feelsLike, precipMm, clouds 
 
         <div className="flex flex-col gap-1.5 relative z-10">
           <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--z-muted)' }}>
-            <span>Cobertura de nubes</span>
+            <span>{tr('Cobertura de nubes', 'Cloud cover', 'Cobertura de nuvens')}</span>
             <span className="font-data font-semibold">{clouds === null ? '—' : `${Math.round(clouds)}%`}</span>
           </div>
           <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>

@@ -325,7 +325,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'sun'} onClose={close} title={tr('Luz del día', 'Daylight', 'Luz do dia')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window', 'Janela de voo com luz natural')}>
+      <Sheet open={sheet === 'sun'} onClose={close} fullScreen title={tr('Luz del día', 'Daylight', 'Luz do dia')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window', 'Janela de voo com luz natural')}>
         {sample ? <Searching /> : <FlightWindow sun={data.sun} />}
       </Sheet>
 
@@ -629,7 +629,7 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
       {stations.length > 1 && (
         <section className="flex flex-col gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-            Otras estaciones cercanas ({stations.length})
+            {tr('Otras estaciones cercanas', 'Other nearby stations', 'Outras estações próximas')} ({stations.length})
           </p>
           <div className="z-card rounded-[22px] overflow-hidden" style={{ border: '1px solid var(--z-border)' }}>
             {stations.slice(0, 10).map((s, i) => {
@@ -692,14 +692,23 @@ function ObstaclesNote({
   locationName?: string;
   nearestAirportKm: number | null;
 }) {
+  const { tr } = useTranslation();
   const km = `${OBSTACLE_RADIUS_KM} km`;
   const isUrban = nearestAirportKm !== null && nearestAirportKm <= 20;
-  const placeLabel = locationName && locationName !== 'Mi ubicación' ? ` en ${locationName}` : '';
+  const placeName = locationName && locationName !== 'Mi ubicación' ? locationName : '';
   const contextualTip = isUrban
-    ? `Recuerda revisar visualmente obstáculos cercanos${placeLabel}: edificios, grúas, torres, antenas, cables eléctricos y tránsito de personas antes de despegar.`
-    : `Recuerda revisar visualmente obstáculos cercanos${placeLabel}: árboles altos, líneas de alta tensión, torres de comunicaciones, aves y cambios del terreno antes de despegar.`;
+    ? tr(
+        `Recuerda revisar visualmente obstáculos cercanos${placeName ? ` en ${placeName}` : ''}: edificios, grúas, torres, antenas, cables eléctricos y tránsito de personas antes de despegar.`,
+        `Remember to visually inspect nearby obstacles${placeName ? ` in ${placeName}` : ''}: buildings, cranes, towers, antennas, power lines and pedestrians before takeoff.`,
+        `Lembre-se de verificar visualmente obstáculos próximos${placeName ? ` em ${placeName}` : ''}: prédios, guindastes, torres, antenas, fios elétricos e pedestres antes de decolar.`
+      )
+    : tr(
+        `Recuerda revisar visualmente obstáculos cercanos${placeName ? ` en ${placeName}` : ''}: árboles altos, líneas de alta tensión, torres de comunicaciones, aves y cambios del terreno antes de despegar.`,
+        `Remember to visually inspect nearby obstacles${placeName ? ` in ${placeName}` : ''}: tall trees, power lines, communication towers, birds and terrain changes before takeoff.`,
+        `Lembre-se de verificar visualmente obstáculos próximos${placeName ? ` em ${placeName}` : ''}: árvores altas, linhas de alta tensão, torres de comunicação, aves e relevo antes de decolar.`
+      );
 
-  if (loading) return <Searching text={`Revisando obstáculos a ${km}…`} />;
+  if (loading) return <Searching text={tr(`Revisando obstáculos a ${km}…`, `Checking obstacles within ${km}…`, `Verificando obstáculos a ${km}…`)} />;
   if (error || !summary || summary.source === 'unavailable' || summary.items.length === 0) {
     return (
       <div
@@ -709,7 +718,11 @@ function ObstaclesNote({
         <Eye className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--z-cyan)' }} />
         <div className="flex flex-col gap-1">
           <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>
-            Revisión visual de obstáculos ({isUrban ? 'zona urbana' : 'zona abierta'})
+            {tr(
+              `Revisión visual de obstáculos (${isUrban ? 'zona urbana' : 'zona abierta'})`,
+              `Visual obstacle check (${isUrban ? 'urban area' : 'open area'})`,
+              `Verificação visual de obstáculos (${isUrban ? 'área urbana' : 'área aberta'})`
+            )}
           </p>
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--z-muted)' }}>
             {contextualTip}
@@ -718,10 +731,12 @@ function ObstaclesNote({
       </div>
     );
   }
-  const scope = summary.country ? ` Cobertura de ${countryName(summary.country)}.` : '';
+  const scope = summary.country
+    ? tr(` Cobertura de ${countryName(summary.country)}.`, ` Coverage for ${countryName(summary.country)}.`, ` Cobertura de ${countryName(summary.country)}.`)
+    : '';
   return (
     <Note tone="warn">
-      <b>Obstáculos registrados a menos de {km}:</b>
+      <b>{tr(`Obstáculos registrados a menos de ${km}:`, `Recorded obstacles within ${km}:`, `Obstáculos registrados a menos de ${km}:`)}</b>
       {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o)}</span>)}
       <span className="block mt-1.5 text-[11px]" style={{ color: 'var(--z-muted)' }}>
         {contextualTip}{scope}
@@ -744,24 +759,28 @@ function Note({ children, tone }: { children: React.ReactNode; tone?: 'warn' }) 
 }
 
 function Searching({ text }: { text?: string }) {
+  const { tr } = useTranslation();
   if (text) return <p className="text-[13px] text-center py-8 animate-pulse" style={{ color: 'var(--z-muted)' }}>{text}</p>;
   return (
     <div className="text-center py-6 px-2">
-      <p className="text-[14px] font-semibold animate-pulse" style={{ color: 'var(--z-text)' }}>Buscando el clima de este lugar</p>
+      <p className="text-[14px] font-semibold animate-pulse" style={{ color: 'var(--z-text)' }}>{tr('Buscando el clima de este lugar', 'Fetching weather for this location', 'Buscando o clima deste local')}</p>
       <p className="text-[12px] mt-1" style={{ color: 'var(--z-muted)' }}>
-        Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto respondan las estaciones cercanas.
+        {tr('Viento, temperatura, visibilidad y techo aparecerán aquí en cuanto respondan las estaciones cercanas.', 'Wind, temperature, visibility and ceiling will appear as nearby stations respond.', 'Vento, temperatura, visibilidade e teto aparecerão assim que as estações responderem.')}
       </p>
     </div>
   );
 }
 
 function SourceNotes({ data }: { data: TelemetryData }) {
+  const { tr } = useTranslation();
   if (!data.weatherSource) return null;
   return (
     <div className="text-[11px] flex flex-col gap-0.5 px-1" style={{ color: 'var(--z-muted)' }}>
       <p>
         {data.weatherAgeMin != null && (
-          <span style={{ color: 'var(--color-system-orange)' }}>Clima: última lectura, hace {ageText(data.weatherAgeMin)}</span>
+          <span style={{ color: 'var(--color-system-orange)' }}>
+            {tr(`Clima: última lectura, hace ${ageText(data.weatherAgeMin)}`, `Weather: last reading, ${ageText(data.weatherAgeMin)} ago`, `Clima: última leitura há ${ageText(data.weatherAgeMin)}`)}
+          </span>
         )}
       </p>
       {(data.weatherNotes ?? []).map((n, i) => <p key={i}>{n}</p>)}

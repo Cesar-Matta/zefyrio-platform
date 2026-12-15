@@ -63,6 +63,7 @@ const EXACT: Record<string, Pair> = {
   'Peligrosa': { en: 'Danger', pt: 'Perigosa' },
   'Área protegida': { en: 'Protected area', pt: 'Área protegida' },
   'No vuelo drones': { en: 'Drone no-fly', pt: 'Proibido drones' },
+  'Aire seco para óptica': { en: 'Dry air for optics', pt: 'Ar seco para ótica' },
   'Sin riesgo de condensación': { en: 'No condensation risk', pt: 'Sem risco de condensação' },
   'Posible empañamiento': { en: 'Possible lens fogging', pt: 'Possível embaçamento' },
   'Riesgo de hielo / niebla': { en: 'Ice / fog risk', pt: 'Risco de gelo / neblina' },
@@ -78,6 +79,10 @@ const EXACT: Record<string, Pair> = {
   'Humedad cerca del punto de rocío: puede empañar el lente.': {
     en: 'Humidity near dew point: lens may fog up.',
     pt: 'Umidade próxima ao ponto de orvalho: pode embaçar a lente.',
+  },
+  'Incluye 20% de reserva de batería para retorno seguro (RTH).': {
+    en: 'Includes 20% battery reserve for safe return-to-home (RTH).',
+    pt: 'Inclui 20% de reserva de bateria para retorno seguro (RTH).',
   },
   'Aire casi saturado: alta probabilidad de niebla o humedad en el dron.': {
     en: 'Air nearly saturated: high chance of fog or moisture on the drone.',
@@ -121,6 +126,8 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'Airspace service did not respond. Check your country official map before flying.'],
         [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Without your location we cannot check airspace. Check your official map before flying.'],
         [/No podemos confirmar la legalidad del vuelo en este punto\./g, 'We cannot confirm flight legality at this location.'],
+        [/Incluye 20% de reserva de batería para retorno seguro \(RTH\)\./g, 'Includes 20% battery reserve for safe return-to-home (RTH).'],
+        [/Penalización estimada: -(\d+)% por altitud y viento\. Incluye 20% de reserva RTH\./g, 'Estimated penalty: -$1% for altitude & wind. Includes 20% RTH reserve.'],
         [/Confirma el clima en el sitio antes de volar\./g, 'Confirm weather on site before flying.'],
         [/Estás dentro de ([^.]+)\. No se puede volar aquí sin permiso de la autoridad\./g, 'You are inside $1. Flying here requires official authorization.'],
         [/Estás (?:a menos de [\d.]+ NM de|a [\d.]+ NM de|cerca de) ([^.]+)\. Mantente fuera de su límite\./g, 'You are near $1. Stay outside its boundary.'],
@@ -167,6 +174,8 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'O serviço de espaço aéreo não respondeu. Consulte o mapa oficial do seu país antes de voar.'],
         [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Sem sua localização não podemos verificar o espaço aéreo. Consulte o mapa oficial antes de voar.'],
         [/No podemos confirmar la legalidad del vuelo en este punto\./g, 'Não podemos confirmar a legalidade do voo neste ponto.'],
+        [/Incluye 20% de reserva de batería para retorno seguro \(RTH\)\./g, 'Inclui 20% de reserva de bateria para retorno seguro (RTH).'],
+        [/Penalización estimada: -(\d+)% por altitud y viento\. Incluye 20% de reserva RTH\./g, 'Penalidade estimada: -$1% por altitude e vento. Inclui 20% de reserva RTH.'],
         [/Confirma el clima en el sitio antes de volar\./g, 'Confirme o clima no local antes de voar.'],
         [/Estás dentro de ([^.]+)\. No se puede volar aquí sin permiso de la autoridad\./g, 'Você está dentro de $1. Não é permitido voar aqui sem autorização oficial.'],
         [/Estás (?:a menos de [\d.]+ NM de|a [\d.]+ NM de|cerca de) ([^.]+)\. Mantente fuera de su límite\./g, 'Você está próximo a $1. Mantenha-se fora do limite.'],

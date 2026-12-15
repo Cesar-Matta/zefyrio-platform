@@ -129,7 +129,7 @@ export default function WindForecastTable() {
           {/* Row: HORA */}
           <div className="flex items-stretch border-b border-[var(--z-border)] bg-[var(--z-surface)]">
             <div className="sticky left-0 z-10 w-16 shrink-0 bg-[var(--z-surface)] px-2 py-1.5 flex items-center border-r border-[var(--z-border)]">
-              <span className="text-[9px] uppercase font-bold tracking-wider" style={{ color: 'var(--z-muted)' }}>Hora</span>
+              <span className="text-[9px] uppercase font-bold tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Hora', 'Hour', 'Hora')}</span>
             </div>
             {forecast.map((h, i) => {
               const dateObj = new Date(h.time);

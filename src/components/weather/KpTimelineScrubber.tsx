@@ -28,8 +28,16 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
   const kp = currentData.kp;
   const color = kpColor(kp);
   const statusText = kp >= 5 ? tr('Tormenta', 'Storm', 'Tempestade') : kp >= 4 ? tr('Activo', 'Active', 'Ativo') : 'Normal';
-  const blockStr = formatKpBlock(currentData.time);
-  const kindStr = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
+  const blockStr = formatKpBlock(currentData.time)
+    .replace(/^Hoy\b/, tr('Hoy', 'Today', 'Hoje'))
+    .replace(/^Mañana\b/, tr('Mañana', 'Tomorrow', 'Amanhã'))
+    .replace(/^Ayer\b/, tr('Ayer', 'Yesterday', 'Ontem'));
+  const rawKind = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
+  const kindStr =
+    rawKind === 'Observado' ? tr('Observado', 'Observed', 'Observado')
+    : rawKind === 'Estimado' ? tr('Estimado', 'Estimated', 'Estimado')
+    : rawKind === 'Pronosticado' ? tr('Pronosticado', 'Forecast', 'Previsto')
+    : rawKind;
   const maxKp = Math.max(...kpForecast.map((k) => k.kp));
   const minKp = Math.min(...kpForecast.map((k) => k.kp));
 
@@ -109,9 +117,9 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
         />
 
         <div className="flex justify-between text-[10px] font-data" style={{ color: 'var(--z-muted)' }}>
-          <span>Mín. {minKp.toFixed(1)}</span>
+          <span>{tr('Mín.', 'Min.', 'Mín.')} {minKp.toFixed(1)}</span>
           <span>{tr('Línea alerta: Kp 4.5', 'Alert threshold: Kp 4.5', 'Linha de alerta: Kp 4.5')}</span>
-          <span>Máx. {maxKp.toFixed(1)}</span>
+          <span>{tr('Máx.', 'Max.', 'Máx.')} {maxKp.toFixed(1)}</span>
         </div>
       </div>
     </div>

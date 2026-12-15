@@ -58,7 +58,7 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
     <div className="glass-panel p-4 rounded-3xl animate-pulse">
       <div className="h-4 w-24 bg-white/10 rounded mb-4"></div>
       <div className="h-10 w-full bg-white/5 rounded italic text-[10px] flex items-center px-4">
-        SCANNING NOTAM DATABASE...
+        {tr('Consultando avisos NOTAM…', 'Checking NOTAM notices…', 'Consultando avisos NOTAM…')}
       </div>
     </div>
   );

@@ -488,7 +488,7 @@ export default function Home() {
                       className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold shrink-0"
                       style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
                     >
-                      <Wind className="w-3.5 h-3.5" /> Mapa
+                      <Wind className="w-3.5 h-3.5" /> {tr('Mapa', 'Map', 'Mapa')}
                     </button>
 
                     <div className="flex-1" />
@@ -607,7 +607,7 @@ export default function Home() {
                           border: '0.5px solid var(--z-border)',
                           backdropFilter: 'var(--z-glass-blur)',
                         }}
-                        title="Volver a mi GPS"
+                        title={tr('Volver a mi GPS', 'Back to my GPS', 'Voltar ao meu GPS')}
                       >
                         <X className="w-3 h-3" /> GPS
                       </button>
@@ -623,7 +623,7 @@ export default function Home() {
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
                     >
-                      <Wind className="w-3.5 h-3.5" /> Viento
+                      <Wind className="w-3.5 h-3.5" /> {tr('Viento', 'Wind', 'Vento')}
                     </button>
                   </div>
                 </div>

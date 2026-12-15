@@ -182,6 +182,21 @@ export default function KpMultiSourcePanel({
           ) : (
             (multi?.sources ?? []).map((src) => {
               const t = kpTone(src.kp, limits);
+              const localizedLabel =
+                src.label.includes('Tiempo real') ? tr('Tiempo real (1 min)', 'Real-time (1 min)', 'Tempo real (1 min)')
+                : src.label.includes('Referencia planetaria') ? tr('Referencia planetaria (3 h)', 'Planetary reference (3 h)', 'Referência planetária (3 h)')
+                : src.label.includes('Bloque oficial') ? tr('Bloque oficial (3 h)', 'Official 3-hour block', 'Bloco oficial (3 h)')
+                : src.label;
+              const localizedCadence =
+                src.cadence.includes('minuto') ? tr('Estimado minuto a minuto', 'Estimated minute-by-minute', 'Estimado minuto a minuto')
+                : src.cadence.includes('magnetómetros') ? tr('Red global de magnetómetros', 'Global magnetometer network', 'Rede global de magnetômetros')
+                : src.cadence.includes('sinóptico') ? tr('Índice sinóptico y escala G', 'Synoptic index & G-scale', 'Índice sinótico e escala G')
+                : src.cadence;
+              const localizedToneLabel =
+                src.kp === null ? tr('Sin dato', 'No data', 'Sem dado')
+                : src.kp > limits.kpStorm ? tr('Tormenta geomagnética', 'Geomagnetic storm', 'Tempestade geomagnética')
+                : src.kp > limits.kpWarn ? tr('Actividad moderada', 'Moderate activity', 'Atividade moderada')
+                : tr('Tranquilo', 'Calm', 'Calmo');
               return (
                 <div
                   key={src.id}
@@ -195,9 +210,9 @@ export default function KpMultiSourcePanel({
                     <Activity className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{src.label}</p>
+                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{localizedLabel}</p>
                     <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>
-                      {src.cadence}{src.time ? ` · ${fmtIsoShort(src.time)}` : ''}
+                      {localizedCadence}{src.time ? ` · ${fmtIsoShort(src.time)}` : ''}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
@@ -205,7 +220,7 @@ export default function KpMultiSourcePanel({
                       {src.available && src.kp !== null ? src.kp.toFixed(1) : '—'}
                     </p>
                     <p className="text-[10px] font-semibold mt-0.5" style={{ color: src.available ? t.color : 'var(--z-muted)' }}>
-                      {src.scale ? src.scale : src.available ? t.label : 'Sin respuesta'}
+                      {src.scale ? src.scale : src.available ? localizedToneLabel : tr('Sin respuesta', 'No response', 'Sem resposta')}
                     </p>
                   </div>
                 </div>
