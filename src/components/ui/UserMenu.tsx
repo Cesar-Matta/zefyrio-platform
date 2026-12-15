@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
-  FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
+  FileBadge, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
   Bookmark, Award, Calculator, Shield,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
@@ -51,7 +51,7 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; sub: string; icon: typeof Clo
   { id: 'bitacora', label: 'Bitácora', sub: 'Vuelos y PDF',   icon: BookOpen },
 ];
 
-export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
+export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(
     isDevBypass ? { email: 'dev@zefyrio.local', user_metadata: { full_name: 'Dev Mode' } } : null
@@ -229,39 +229,41 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
             </div>
           </div>
 
-          {/* Quick map & search shortcuts */}
-          {(onOpenSearch || (activeTab === 'mapa' && onToggleWindy)) && (
+          {/* Map-only Wind layer toggle (search removed: already in top bar) */}
+          {activeTab === 'mapa' && onToggleWindy && (
             <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
-              {onOpenSearch && (
-                <MenuItem
-                  icon={Search}
-                  label="Buscar aeropuerto o ciudad"
-                  onClick={() => { setOpen(false); onOpenSearch(); }}
-                />
-              )}
-              {activeTab === 'mapa' && onToggleWindy && (
-                <MenuItem
-                  icon={Wind}
-                  label={showWindy ? 'Volver al mapa aeronáutico' : 'Abrir capa de viento animado'}
-                  onClick={() => { setOpen(false); onToggleWindy(); }}
-                />
-              )}
+              <MenuItem
+                icon={Wind}
+                label={showWindy ? 'Volver al mapa aeronáutico' : 'Abrir capa de viento animado'}
+                onClick={() => { setOpen(false); onToggleWindy(); }}
+              />
             </div>
           )}
 
-          {/* Pilot & Settings */}
+          {/* Credenciales del piloto */}
           <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
-              Piloto y equipo
+              Piloto y credenciales
             </p>
             <MenuItem icon={ShieldCheck} label="Carnet de inspección" onClick={() => { setOpen(false); setProfileView('wallet'); }} />
-            <MenuItem icon={Bookmark} label="Mis Spots y resumen" onClick={() => { setOpen(false); setProfileView('spots'); }} />
             <MenuItem icon={Award} label="Pasaporte de piloto" onClick={() => { setOpen(false); setProfileView('passport'); }} />
-            <MenuItem icon={Calculator} label="Cotizador e ingresos" onClick={() => { setOpen(false); setProfileView('quotes'); }} />
-            <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); setProfileView('home'); }} />
+            <MenuItem icon={FileBadge} label="Licencias y documentos" onClick={() => { setOpen(false); setProfileView('docs'); }} />
+            <MenuItem icon={User} label="Mi perfil completo" onClick={() => { setOpen(false); setProfileView('home'); }} />
+          </div>
+
+          {/* Equipo y operación diaria */}
+          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
+              Equipo y operación
+            </p>
             <MenuItem icon={DroneIcon} label="Mis drones" onClick={() => { setOpen(false); setProfileView('drones'); }} />
             <MenuItem icon={BatteryCharging} label="Baterías y mantenimiento" onClick={() => { setOpen(false); setProfileView('batteries'); }} />
-            <MenuItem icon={FileBadge} label="Licencias y documentos" onClick={() => { setOpen(false); setProfileView('docs'); }} />
+            <MenuItem icon={Bookmark} label="Mis Spots y resumen" onClick={() => { setOpen(false); setProfileView('spots'); }} />
+            <MenuItem icon={Calculator} label="Cotizador e ingresos" onClick={() => { setOpen(false); setProfileView('quotes'); }} />
+          </div>
+
+          {/* Configuración */}
+          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <MenuItem icon={Settings} label="Configuración y límites" onClick={() => { setOpen(false); setProfileView('config'); }} />
           </div>
 

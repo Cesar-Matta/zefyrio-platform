@@ -39,7 +39,8 @@ function fmtDate(iso: string | null | undefined): string {
   return new Date(t).toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export default function InspectionWallet({ onEditDocs, onEditDrones }: {
+export default function InspectionWallet({ onEditProfile, onEditDocs, onEditDrones }: {
+  onEditProfile?: () => void;
   onEditDocs?: () => void;
   onEditDrones?: () => void;
 }) {
@@ -108,6 +109,50 @@ export default function InspectionWallet({ onEditDocs, onEditDrones }: {
         >
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>Modo sin conexión: mostrando tu carnet guardado en este equipo.</span>
+        </div>
+      )}
+
+      {/* Quick guide bar so the pilot knows exactly how to fill/edit the Carnet */}
+      {(onEditProfile || onEditDocs || onEditDrones) && (
+        <div
+          className="rounded-[20px] p-3 flex flex-col gap-2"
+          style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+        >
+          <p className="text-[11px] font-medium" style={{ color: 'var(--z-muted)' }}>
+            Este carnet se llena automáticamente con tus datos. Toca para completar o actualizar:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {onEditProfile && (
+              <button
+                type="button"
+                onClick={onEditProfile}
+                className="flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold text-white"
+                style={{ background: 'var(--z-cyan)' }}
+              >
+                <Pencil className="w-3 h-3" /> Mis datos
+              </button>
+            )}
+            {onEditDocs && (
+              <button
+                type="button"
+                onClick={onEditDocs}
+                className="flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                <FileBadge className="w-3 h-3" /> Licencias y docs
+              </button>
+            )}
+            {onEditDrones && (
+              <button
+                type="button"
+                onClick={onEditDrones}
+                className="flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                <DroneIcon className="w-3 h-3" /> Mis drones
+              </button>
+            )}
+          </div>
         </div>
       )}
 

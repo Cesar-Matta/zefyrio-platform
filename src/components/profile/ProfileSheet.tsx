@@ -79,14 +79,20 @@ export default function ProfileSheet({
     quotes: 'Cotizador e ingresos',
     config: 'Configuración',
   };
-  const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView('home')) : null;
+  const backTarget: ProfileView = startView === 'wallet' ? 'wallet' : 'home';
+  const backLabel = editingDoc
+    ? 'Licencias y certificados'
+    : backTarget === 'wallet'
+      ? 'Carnet de inspección'
+      : 'Mi perfil';
+  const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView(backTarget)) : null;
 
   const subtitleMap: Partial<Record<ProfileView, string>> = {
-    home: 'Solo tú puedes ver estos datos',
+    home: 'Identidad, equipo, operación y ajustes',
     wallet: 'Tus credenciales listas para inspección en campo',
     batteries: 'Ciclos LiPo, almacenamiento y revisiones por horas',
     spots: 'Tus sitios favoritos de vuelo y aviso matutino',
-    passport: 'Lugares volados, logros y tarjeta compartible',
+    passport: 'Rangos, logros y tarjeta compartible',
     quotes: 'Cotizaciones en PDF y control de ingresos mensuales',
     config: 'Unidades, límites de vuelo y satélites GNSS',
   };
@@ -96,12 +102,18 @@ export default function ProfileSheet({
       subtitle={editingDoc ? undefined : subtitleMap[view]}>
       {back && (
         <button type="button" onClick={back} className="self-start text-[15px] -mt-1" style={{ color: 'var(--z-cyan)' }}>
-          ‹ {editingDoc ? 'Licencias y certificados' : 'Mi perfil'}
+          ‹ {backLabel}
         </button>
       )}
       {view === 'home' && <Home go={setView} />}
-      {view === 'wallet' && <InspectionWallet onEditDocs={() => setView('docs')} onEditDrones={() => setView('drones')} />}
-      {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : 'home')} />}
+      {view === 'wallet' && (
+        <InspectionWallet
+          onEditProfile={() => setView('datos')}
+          onEditDocs={() => setView('docs')}
+          onEditDrones={() => setView('drones')}
+        />
+      )}
+      {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : backTarget)} />}
       {view === 'docs' && !editingDoc && <DocsList onEdit={setEditingDoc} />}
       {view === 'docs' && editingDoc && <DocEditor initial={editingDoc} onDone={() => setEditingDoc(null)} />}
       {view === 'drones' && <DroneManager />}
@@ -169,16 +181,25 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
         </Group>
       )}
 
-      <Group>
-        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="En campo" onClick={() => go('wallet')} />
-        <NavRow icon={<Bookmark className="w-4 h-4" />} label="Mis Spots y resumen" detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
-        <NavRow icon={<Award className="w-4 h-4" />} label="Pasaporte de piloto" detail="Logros" onClick={() => go('passport')} />
-        <NavRow icon={<Calculator className="w-4 h-4" />} label="Cotizador e ingresos" detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
+      <Group title="Credenciales del piloto">
         <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
         <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="En campo" onClick={() => go('wallet')} />
+        <NavRow icon={<Award className="w-4 h-4" />} label="Pasaporte de piloto" detail="Rangos" onClick={() => go('passport')} />
+      </Group>
+
+      <Group title="Mi equipo">
         <NavRow icon={<DroneIcon className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
         <NavRow icon={<BatteryCharging className="w-4 h-4" />} label="Baterías y mantenimiento" detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
-        <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración" onClick={() => go('config')} />
+      </Group>
+
+      <Group title="Operación y negocio">
+        <NavRow icon={<Bookmark className="w-4 h-4" />} label="Mis Spots y resumen" detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
+        <NavRow icon={<Calculator className="w-4 h-4" />} label="Cotizador e ingresos" detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
+      </Group>
+
+      <Group title="Preferencias">
+        <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración y límites" onClick={() => go('config')} />
       </Group>
     </div>
   );

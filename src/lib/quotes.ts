@@ -196,7 +196,6 @@ export function printQuotePdf(q: MissionQuote, pilot: { name: string; operator?:
         Operación sujeta a condiciones meteorológicas seguras y permisos de espacio aéreo vigentes. Documento generado en Zefyrio.
       </div>
     </div>
-    <style>.num{text-align:right;font-variant-numeric:tabular-nums;padding:9px 4px;} td{padding:9px 4px;border-bottom:1px solid #F3F4F6;}</style>
   `;
 
   void printReportHtml({

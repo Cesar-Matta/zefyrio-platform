@@ -1,9 +1,10 @@
 "use client";
-// QuoteCalculator — 30-second RPAS Mission Quote builder + Monthly Income tracker.
+// QuoteCalculator — Clean 30-second RPAS Mission Quote builder + Monthly Income tracker.
+// Clear save flow, edit support, explicit 4-step status selector (auto-saved), and repeatable PDF export.
 
 import { useMemo, useState } from 'react';
 import {
-  Calculator, Plus, Printer, Copy, Check, Trash2, TrendingUp,
+  Calculator, Plus, Printer, Copy, Check, Trash2, TrendingUp, Pencil, CheckCircle2,
 } from 'lucide-react';
 import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
 import { saveProfile } from '@/lib/api/pilot';
@@ -22,13 +23,22 @@ const CURRENCIES: Array<{ value: QuoteCurrency; label: string }> = [
   { value: 'EUR', label: 'EUR · Euro' },
 ];
 
+const STATUS_STEPS: Array<{ id: QuoteStatus; step: string }> = [
+  { id: 'draft', step: '1. Borrador' },
+  { id: 'sent', step: '2. Enviada' },
+  { id: 'approved', step: '3. Aprobada' },
+  { id: 'paid', step: '4. Pagada' },
+];
+
 export default function QuoteCalculator() {
   const { profile, documents, profileState } = usePilotData();
   const settings = usePilotSettings();
   const quotes: MissionQuote[] = settings.quotes ?? [];
 
   const [creating, setCreating] = useState(quotes.length === 0);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Draft form state (strings so mobile backspace always works smoothly)
   const [client, setClient] = useState('');
@@ -44,6 +54,11 @@ export default function QuoteCalculator() {
   const [discountPct, setDiscountPct] = useState('0');
   const [taxPct, setTaxPct] = useState('0');
   const [notes, setNotes] = useState('Incluye entrega digital en 48 h y verificación de espacio aéreo.');
+
+  const flash = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
   const num = (v: string) => {
     const n = Number(v);
@@ -73,18 +88,55 @@ export default function QuoteCalculator() {
     };
   }, [profile, documents]);
 
-  const persist = async (nextQuotes: MissionQuote[]) => {
+  const persist = (nextQuotes: MissionQuote[]) => {
     const nextSettings = { ...settings, quotes: nextQuotes };
     patchPilotData({ localSettings: nextSettings });
     if (profile && profileState === 'live') {
-      const res = await saveProfile({ ...profile, settings: nextSettings });
-      if (res.data) patchPilotData({ profile: res.data });
+      void saveProfile({ ...profile, settings: nextSettings }).then((res) => {
+        if (res.data) patchPilotData({ profile: res.data });
+      }).catch(() => {});
     }
   };
 
-  const saveNewQuote = async () => {
-    const q: MissionQuote = {
-      id: crypto.randomUUID(),
+  const openNewForm = () => {
+    setEditingId(null);
+    setClient('');
+    setProject('');
+    setServiceType(SERVICE_TYPES[0]);
+    setHours('2');
+    setHourlyRate('250000');
+    setBatteries('3');
+    setBatteryRate('0');
+    setTravelCost('50000');
+    setEditingCost('150000');
+    setDiscountPct('0');
+    setTaxPct('0');
+    setNotes('Incluye entrega digital en 48 h y verificación de espacio aéreo.');
+    setCreating(true);
+  };
+
+  const openEditForm = (q: MissionQuote) => {
+    setEditingId(q.id);
+    setClient(q.client);
+    setProject(q.project);
+    setServiceType(q.serviceType);
+    setCurrency(q.currency);
+    setHours(String(q.hours));
+    setHourlyRate(String(q.hourlyRate));
+    setBatteries(String(q.batteries));
+    setBatteryRate(String(q.batteryRate));
+    setTravelCost(String(q.travelCost));
+    setEditingCost(String(q.editingCost));
+    setDiscountPct(String(q.discountPct));
+    setTaxPct(String(q.taxPct));
+    setNotes(q.notes ?? '');
+    setCreating(true);
+  };
+
+  const saveQuote = () => {
+    const existing = editingId ? quotes.find((q) => q.id === editingId) : null;
+    const item: MissionQuote = {
+      id: existing?.id ?? crypto.randomUUID(),
       client: client.trim() || 'Cliente sin nombre',
       project: project.trim() || serviceType,
       serviceType,
@@ -98,28 +150,39 @@ export default function QuoteCalculator() {
       discountPct: num(discountPct),
       taxPct: num(taxPct),
       total: liveCalc.total,
-      status: 'draft',
+      status: existing?.status ?? 'draft',
       notes: notes.trim() || undefined,
-      createdAt: new Date().toISOString(),
-      paidAt: null,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      paidAt: existing?.paidAt ?? null,
     };
-    await persist([q, ...quotes]);
-    setClient('');
-    setProject('');
+
+    const nextList = existing
+      ? quotes.map((q) => (q.id === existing.id ? item : q))
+      : [item, ...quotes];
+
+    persist(nextList);
+    setEditingId(null);
     setCreating(false);
+    flash(existing ? 'Cambios guardados en la cotización ✓' : 'Cotización guardada como Borrador ✓');
   };
 
-  const updateStatus = async (id: string, status: QuoteStatus) => {
+  const updateStatus = (id: string, status: QuoteStatus) => {
     const nowIso = new Date().toISOString();
     const next = quotes.map((q) =>
       q.id === id ? { ...q, status, paidAt: status === 'paid' ? (q.paidAt ?? nowIso) : null } : q
     );
-    await persist(next);
+    persist(next);
+    flash(
+      status === 'paid'
+        ? 'Marcada como Pagada · sumada a tus ingresos del mes ✓'
+        : `Estado actualizado a ${STATUS_META[status].label} ✓`
+    );
   };
 
-  const removeQuote = async (id: string) => {
+  const removeQuote = (id: string) => {
     if (!window.confirm('¿Eliminar esta cotización?')) return;
-    await persist(quotes.filter((q) => q.id !== id));
+    persist(quotes.filter((q) => q.id !== id));
+    flash('Cotización eliminada.');
   };
 
   const copyQuote = async (q: MissionQuote) => {
@@ -130,23 +193,43 @@ export default function QuoteCalculator() {
     } catch {}
   };
 
+  const handleExportPdf = (q: MissionQuote) => {
+    flash('Abriendo vista de impresión · elige «Guardar como PDF»');
+    printQuotePdf(q, pilotInfo);
+  };
+
   const paidEntries = Object.entries(income.monthPaidByCurrency) as Array<[QuoteCurrency, number]>;
   const pendingEntries = Object.entries(income.monthPendingByCurrency) as Array<[QuoteCurrency, number]>;
 
   return (
     <div className="flex flex-col gap-4 pb-6">
+      {/* Feedback banner */}
+      {feedback && (
+        <div
+          className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-semibold"
+          style={{
+            background: 'rgba(52,199,89,0.14)',
+            color: 'var(--color-system-green)',
+            border: '1px solid rgba(52,199,89,0.35)',
+          }}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
       {/* Monthly income hero summary */}
       <div
-        className="rounded-[22px] p-4 flex flex-col gap-3"
+        className="rounded-[22px] p-4 flex flex-col gap-2.5"
         style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(52,199,89,0.14)', color: 'var(--color-system-green)' }}>
+            <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(52,199,89,0.14)', color: 'var(--color-system-green)' }}>
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Ingresos de este mes</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Ingresos cobrados este mes</p>
               <p className="text-[19px] font-extrabold font-data leading-tight" style={{ color: 'var(--z-text)' }}>
                 {paidEntries.length > 0
                   ? paidEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')
@@ -156,17 +239,21 @@ export default function QuoteCalculator() {
           </div>
           <button
             type="button"
-            onClick={() => setCreating((v) => !v)}
+            onClick={() => (creating ? (setCreating(false), setEditingId(null)) : openNewForm())}
             className="flex items-center gap-1 px-3 h-9 rounded-full text-[12px] font-semibold text-white shrink-0"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Plus className="w-4 h-4" /> Nueva
+            <Plus className="w-4 h-4" /> {creating ? 'Ver lista' : 'Nueva'}
           </button>
         </div>
 
+        <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+          Cuando marcas una cotización como <b style={{ color: 'var(--color-system-green)' }}>4. Pagada</b>, su total se suma aquí automáticamente.
+        </p>
+
         {pendingEntries.length > 0 && (
           <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
-            Por cobrar / enviadas este mes: <b className="font-data">{pendingEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
+            Por cobrar (enviadas / aprobadas): <b className="font-data">{pendingEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
           </p>
         )}
       </div>
@@ -174,7 +261,7 @@ export default function QuoteCalculator() {
       {/* 30-second Quote Builder */}
       {creating && (
         <div className="flex flex-col gap-3">
-          <Group title="Nueva cotización rápida">
+          <Group title={editingId ? 'Editar cotización' : '1. Datos del cliente y servicio'}>
             <TextRow label="Cliente" value={client} onChange={setClient} placeholder="Ej. Constructora Andes" />
             <TextRow label="Proyecto" value={project} onChange={setProject} placeholder="Ej. Seguimiento de obra" />
             <SelectRow
@@ -191,7 +278,7 @@ export default function QuoteCalculator() {
             />
           </Group>
 
-          <Group title="Costos de operación">
+          <Group title="2. Valores de la misión">
             <TextRow label="Horas en campo" type="number" inputMode="decimal" value={hours} onChange={setHours} />
             <TextRow label="Tarifa por hora" type="number" inputMode="decimal" value={hourlyRate} onChange={setHourlyRate} />
             <TextRow label="Baterías" type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
@@ -203,30 +290,36 @@ export default function QuoteCalculator() {
             <TextArea value={notes} onChange={setNotes} placeholder="Condiciones: vigencia, entregables, clima…" />
           </Group>
 
-          {/* Live total bar */}
+          {/* Crystal-clear Total + Save action */}
           <div
-            className="rounded-[20px] p-4 flex items-center justify-between gap-3"
-            style={{ background: 'var(--z-card)', border: '1px solid var(--z-cyan)' }}
+            className="rounded-[22px] p-4 flex flex-col gap-3"
+            style={{ background: 'var(--z-card)', border: '1.5px solid var(--z-cyan)' }}
           >
-            <div>
-              <p className="text-[11px] uppercase font-bold tracking-wider" style={{ color: 'var(--z-muted)' }}>Total cotizado</p>
-              <p className="text-[22px] font-extrabold font-data" style={{ color: 'var(--z-cyan)' }}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Total cotizado</span>
+              <span className="text-[24px] font-extrabold font-data" style={{ color: 'var(--z-cyan)' }}>
                 {formatMoney(liveCalc.total, currency)}
-              </p>
+              </span>
             </div>
             <div className="flex gap-2">
-              {quotes.length > 0 && <Button tone="plain" onClick={() => setCreating(false)}>Cancelar</Button>}
-              <Button onClick={saveNewQuote}>Guardar</Button>
+              {quotes.length > 0 && (
+                <Button tone="plain" onClick={() => { setCreating(false); setEditingId(null); }}>Cancelar</Button>
+              )}
+              <div className="flex-1">
+                <Button full onClick={saveQuote}>
+                  {editingId ? 'Guardar cambios' : 'Guardar cotización'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {/* Saved Quotes List */}
-      {quotes.length > 0 && (
+      {!creating && quotes.length > 0 && (
         <div className="flex flex-col gap-2.5">
           <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-            Cotizaciones guardadas ({quotes.length})
+            Mis cotizaciones ({quotes.length})
           </p>
           {quotes.map((q) => {
             const st = STATUS_META[q.status];
@@ -254,33 +347,42 @@ export default function QuoteCalculator() {
                   </div>
                 </div>
 
-                {/* Status quick pills */}
-                <div className="flex flex-wrap gap-1.5">
-                  {(['draft', 'sent', 'approved', 'paid'] as QuoteStatus[]).map((s) => {
-                    const active = q.status === s;
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => updateStatus(q.id, s)}
-                        className="px-2.5 h-7 rounded-full text-[11px] font-semibold transition"
-                        style={{
-                          background: active ? 'var(--z-cyan)' : 'var(--z-surface)',
-                          color: active ? '#ffffff' : 'var(--z-muted)',
-                        }}
-                      >
-                        {STATUS_META[s].label}
-                      </button>
-                    );
-                  })}
+                {/* Clear step-by-step status selector */}
+                <div className="rounded-2xl p-2.5 flex flex-col gap-1.5" style={{ background: 'var(--z-surface)' }}>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+                    Etapa (toca para cambiar y guardar)
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STATUS_STEPS.map(({ id, step }) => {
+                      const active = q.status === id;
+                      const isPaid = id === 'paid';
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => updateStatus(q.id, id)}
+                          className="h-8 rounded-xl text-[11px] font-semibold transition"
+                          style={{
+                            background: active
+                              ? (isPaid ? 'var(--color-system-green)' : 'var(--z-cyan)')
+                              : 'var(--z-card)',
+                            color: active ? '#ffffff' : 'var(--z-text)',
+                            border: `1px solid ${active ? 'transparent' : 'var(--z-border)'}`,
+                          }}
+                        >
+                          {step}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => printQuotePdf(q, pilotInfo)}
-                    className="flex-1 h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 text-white"
+                    onClick={() => handleExportPdf(q)}
+                    className="flex-1 min-w-[120px] h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 text-white"
                     style={{ background: 'var(--z-cyan)' }}
                   >
                     <Printer className="w-3.5 h-3.5" /> Exportar PDF
@@ -288,11 +390,20 @@ export default function QuoteCalculator() {
                   <button
                     type="button"
                     onClick={() => copyQuote(q)}
-                    className="flex-1 h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-[110px] h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5"
                     style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
                   >
                     {copiedId === q.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedId === q.id ? 'Copiado' : 'Copiar texto'}
+                    {copiedId === q.id ? 'Copiado' : 'WhatsApp'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(q)}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                    aria-label={`Editar cotización de ${q.client}`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
@@ -310,7 +421,7 @@ export default function QuoteCalculator() {
         </div>
       )}
 
-      {quotes.length === 0 && !creating && (
+      {!creating && quotes.length === 0 && (
         <div
           className="rounded-[22px] p-6 text-center flex flex-col items-center gap-2"
           style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}

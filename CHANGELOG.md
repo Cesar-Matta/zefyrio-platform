@@ -9,6 +9,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Mejoras UX: Cotizador claro + PDF repetible, Pasaporte por rangos (10 niveles / 18 hitos), Carnet editable y Mi Perfil organizado
+
+- **Cotizador e ingresos (`QuoteCalculator.tsx`, `printHtml.ts`, `quotes.ts`):** guardado instantáneo optimista con botón claro «Guardar cotización» y confirmación visual; botón «Editar» en cotizaciones guardadas; selector explícito de 4 etapas (`1. Borrador` → `2. Enviada` → `3. Aprobada` → `4. Pagada`, que suma al ingreso del mes al instante); exportación a PDF corregida para conservar el gesto táctil en móvil y permitir exportar cuantas veces se quiera.
+- **Pasaporte de Piloto gamificado (`passport.ts`, `PilotPassport.tsx`):** sistema de **10 rangos progresivos** (*Cadete RPAS → Piloto Rookie → Piloto Activo → Operador Avanzado → Especialista Aéreo → Capitán RPAS → Veterano Nivel I / II / III → Leyenda del Cielo*), barra de experiencia (XP), escalera desplegable de rangos y **18 hitos desbloqueables** organizados en 4 categorías.
+- **Carnet de Inspección (`InspectionWallet.tsx`, `ProfileSheet.tsx`):** añadida guía rápida con accesos directos («Mis datos», «Licencias y docs», «Mis drones») para llenar el carnet fácilmente; al volver desde esas pantallas regresa al Carnet sin sacar al usuario al inicio.
+- **Menú y Mi Perfil reorganizados (`UserMenu.tsx`, `ProfileSheet.tsx`):** eliminado el botón duplicado «Buscar aeropuerto o ciudad» del menú (ya está en la barra superior); «Mi perfil» y el menú divididos en 4 bloques limpios estilo Ajustes de iOS (*Credenciales del piloto*, *Mi equipo*, *Operación y negocio*, *Preferencias*).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), Playwright móvil `390×844` (5/5 escenarios OK, incluyendo doble exportación PDF y 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Panel Superadministrador (Fase B: Soporte, Auditoría y Salud del sistema)
 
 - **Acciones de soporte en 1 toque (`/api/admin/actions`):** guardar notas internas de soporte por usuario, enviar correo de recuperación de contraseña y reenviar correo de confirmación a cuentas pendientes, todo con registro automático en `admin_audit_logs`.
