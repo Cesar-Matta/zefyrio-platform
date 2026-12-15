@@ -493,6 +493,28 @@ export default function Home() {
 
                     <div className="flex-1" />
 
+                    <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                      {([
+                        ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                        ['clima', tr('Clima', 'Weather', 'Clima')],
+                        ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                        ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => { setShowWindy(false); setActiveTab(id); }}
+                          className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                          style={{
+                            background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                            color: activeTab === id ? '#ffffff' : 'var(--z-muted)',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </nav>
+
                     <button
                       type="button"
                       onClick={() => setSearchOpen(true)}
@@ -549,6 +571,35 @@ export default function Home() {
                     </button>
 
                     <div className="flex-1" />
+
+                    <nav
+                      className="pointer-events-auto hidden md:flex items-center gap-1 p-1 rounded-full shadow-lg shrink-0"
+                      style={{
+                        background: 'var(--z-nav-bg)',
+                        border: '0.5px solid var(--z-border)',
+                        backdropFilter: 'var(--z-glass-blur)',
+                      }}
+                    >
+                      {([
+                        ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                        ['clima', tr('Clima', 'Weather', 'Clima')],
+                        ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                        ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setActiveTab(id)}
+                          className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                          style={{
+                            background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                            color: activeTab === id ? '#ffffff' : 'var(--z-text)',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </nav>
 
                     <button
                       type="button"

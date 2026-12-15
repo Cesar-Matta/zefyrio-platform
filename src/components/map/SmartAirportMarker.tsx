@@ -2,10 +2,11 @@
 import { useState, useCallback, useMemo } from 'react';
 import { Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
-import { CloudRain, Wind, AlertTriangle, FileText, Radio, RadioTower } from 'lucide-react';
+import { CloudRain, Wind, AlertTriangle, FileText, Radio, RadioTower, MapPin, ShieldAlert, Copy, Check } from 'lucide-react';
 import Sheet from '@/components/ui/Sheet';
 import { notamsUrl } from '@/lib/countryCode';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { kt } from '@/lib/units';
 
 interface MetarData {
   icaoId: string;
@@ -24,11 +25,27 @@ interface MetarData {
 interface AirportInfo {
   name?: string;
   iataCode?: string;
+  isMajor?: boolean;
+  country?: string;
+  aipRemarks?: string;
+  aipAuthority?: string;
+  aipAirac?: string;
   elevation?: { value?: number; unit?: number };
   runways?: Array<{ designator?: string; dimension?: { length?: { value?: number }; width?: { value?: number } }; surface?: { mainComposite?: number } }>;
   frequencies?: Array<{ value?: number; name?: string; type?: number }>;
   private?: boolean;
   ppr?: boolean;
+}
+
+interface LocalWeatherSnapshot {
+  windKmh: number | null;
+  gustKmh: number | null;
+  windDir: number | null;
+  tempC: number | null;
+  dewC: number | null;
+  visM: number | null;
+  cloudPct: number | null;
+  elevation?: number | null;
 }
 
 const HUD_COLORS = {
@@ -49,10 +66,16 @@ const getCategoryColor = (cat?: string) => {
   return HUD_COLORS.unknown;
 };
 
-const surfaceLabel = (code?: number) => {
-  const m: Record<number, string> = { 0: 'Asfalto', 1: 'Concreto', 2: 'Grama', 3: 'Tierra', 4: 'Gravilla' };
-  return code != null ? (m[code] ?? 'Desconocido') : '—';
-};
+function toDms(val: number, pos: string, neg: string): string {
+  const hem = val >= 0 ? pos : neg;
+  const abs = Math.abs(val);
+  const d = Math.floor(abs);
+  const mFull = (abs - d) * 60;
+  const m = Math.floor(mFull);
+  const s = Math.round((mFull - m) * 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d}°${pad(m)}'${pad(s)}"${hem}`;
+}
 
 interface TafShape { rawTAF?: string }
 interface NotamShape { id?: string; content?: string }
@@ -69,9 +92,23 @@ export default function SmartAirportMarker({
   const [open, setOpen] = useState(false);
   const [liveNotams, setLiveNotams] = useState<NotamShape[] | null>(null);
   const [liveAirport, setLiveAirport] = useState<{ name?: string; elevation?: number } | null>(null);
+  const [localWx, setLocalWx] = useState<LocalWeatherSnapshot | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [copiedArp, setCopiedArp] = useState(false);
 
-  const color = getCategoryColor(metar.fltcat);
+  const hasMetar = Boolean(metar.rawOb && metar.rawOb.trim());
+  const color = hasMetar ? getCategoryColor(metar.fltcat) : HUD_COLORS.unknown;
+
+  const surfaceLabel = (code?: number) => {
+    const m: Record<number, string> = {
+      0: tr('Asfalto', 'Asphalt', 'Asfalto'),
+      1: tr('Concreto', 'Concrete', 'Concreto'),
+      2: tr('Grama', 'Grass', 'Grama'),
+      3: tr('Tierra', 'Dirt', 'Terra'),
+      4: tr('Gravilla', 'Gravel', 'Cascalho'),
+    };
+    return code != null ? (m[code] ?? tr('Otro', 'Other', 'Outro')) : '—';
+  };
 
   // Visible ICAO pill badge so airports stand out above airspace polygons and are easy to tap on mobile.
   const badgeIcon = useMemo(() => {
@@ -81,7 +118,7 @@ export default function SmartAirportMarker({
       html: `<div style="
         display:flex;align-items:center;justify-content:center;gap:4px;
         width:56px;height:22px;border-radius:999px;
-        background:rgba(15,23,42,0.88);
+        background:${hasMetar ? 'rgba(15,23,42,0.88)' : 'rgba(15,23,42,0.72)'};
         border:1.5px solid ${color};
         color:#fff;font-size:10px;font-weight:800;letter-spacing:0.03em;
         box-shadow:0 2px 8px rgba(0,0,0,0.45);
@@ -90,7 +127,7 @@ export default function SmartAirportMarker({
       iconSize: [56, 22],
       iconAnchor: [28, 11],
     });
-  }, [metar.icaoId, color]);
+  }, [metar.icaoId, color, hasMetar]);
 
   const handleOpen = useCallback(() => {
     setOpen(true);
@@ -127,50 +164,91 @@ export default function SmartAirportMarker({
       );
     }
 
+    // For non-METAR aerodromes, fetch live local weather at the ARP coordinates so the card is genuinely useful
+    if (!hasMetar && !localWx) {
+      reqs.push(
+        fetch(`/api/weather?lat=${metar.lat.toFixed(4)}&lon=${metar.lon.toFixed(4)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { weather?: LocalWeatherSnapshot } | null) => {
+            if (d?.weather) setLocalWx(d.weather);
+          })
+          .catch(() => {})
+      );
+    }
+
     Promise.all(reqs).finally(() => setLoadingDetails(false));
-  }, [liveNotams, loadingDetails, metar.lat, metar.lon, metar.icaoId, airportInfo?.elevation, liveAirport]);
+  }, [liveNotams, loadingDetails, metar.lat, metar.lon, metar.icaoId, airportInfo?.elevation, liveAirport, hasMetar, localWx]);
 
   const displayName = airportInfo?.name || liveAirport?.name || metar.name || metar.icaoId;
-  const elevationM = airportInfo?.elevation?.value ?? liveAirport?.elevation ?? null;
+  const elevationM = airportInfo?.elevation?.value ?? liveAirport?.elevation ?? localWx?.elevation ?? null;
   const activeNotams = (notams && notams.length > 0) ? notams : (liveNotams ?? []);
+  const arpDms = `${toDms(metar.lat, 'N', 'S')} ${toDms(metar.lon, 'E', 'W')}`;
+  const arpDec = `${metar.lat.toFixed(5)}, ${metar.lon.toFixed(5)}`;
+
   const subtitleParts = [
     displayName !== metar.icaoId ? displayName : null,
     airportInfo?.iataCode ? `IATA ${airportInfo.iataCode}` : null,
-    metar.fltcat ? metar.fltcat : null,
+    hasMetar && metar.fltcat ? metar.fltcat : (!hasMetar ? tr('Aeródromo AIP (sin METAR)', 'AIP Aerodrome (no METAR)', 'Aeródromo AIP (sem METAR)') : null),
   ].filter(Boolean);
+
+  const windDisplay = hasMetar
+    ? `${metar.wspd ?? 0} kt · ${metar.wdir ?? 0}°`
+    : localWx?.windKmh != null
+      ? `${kt(localWx.windKmh)} kt${localWx.gustKmh != null ? ` (G${kt(localWx.gustKmh)})` : ''}${localWx.windDir != null ? ` · ${Math.round(localWx.windDir)}°` : ''}`
+      : (loadingDetails ? '…' : '—');
+
+  const visDisplay = hasMetar
+    ? (metar.visib ? `${metar.visib} SM` : '—')
+    : localWx?.visM != null
+      ? `${(localWx.visM / 1000).toFixed(1)} km`
+      : (loadingDetails ? '…' : '—');
+
+  const tempDisplay = hasMetar
+    ? `${metar.temp != null ? `${metar.temp}°C` : '—'} / ${metar.dewp != null ? `${metar.dewp}°C` : '—'}`
+    : localWx?.tempC != null
+      ? `${Math.round(localWx.tempC)}°C / ${localWx.dewC != null ? `${Math.round(localWx.dewC)}°C` : '—'}`
+      : (loadingDetails ? '…' : '—');
 
   return (
     <>
       <Marker
         position={[metar.lat, metar.lon]}
         icon={badgeIcon}
-        zIndexOffset={600}
+        zIndexOffset={hasMetar ? 600 : 520}
         eventHandlers={{ click: handleOpen }}
       >
         {/* Desktop hover preview */}
         <Tooltip direction="top" offset={[0, -14]} opacity={1}>
           <div style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
-            className="p-2 rounded-lg font-medium text-[10px] min-w-[140px] shadow-xl">
-            <div className="flex justify-between items-center border-b pb-1 mb-1" style={{ borderColor: 'var(--z-border)' }}>
+            className="p-2 rounded-lg font-medium text-[10px] min-w-[150px] shadow-xl">
+            <div className="flex justify-between items-center border-b pb-1 mb-1 gap-2" style={{ borderColor: 'var(--z-border)' }}>
               <span className="font-black tracking-wider text-[11px]" style={{ color }}>{metar.icaoId}</span>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ backgroundColor: `${color}25`, color }}>{metar.fltcat || 'S/D'}</span>
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ backgroundColor: `${color}25`, color }}>
+                {hasMetar ? (metar.fltcat || 'METAR') : 'AIP'}
+              </span>
             </div>
-            <div className="text-[9px] mb-1.5 opacity-75 truncate max-w-[160px]">{displayName}</div>
-            <div className="flex flex-col gap-0.5">
-              <div className="flex justify-between">
-                <span className="opacity-70 flex items-center gap-1"><Wind className="w-3 h-3"/>{tr('Viento', 'Wind', 'Vento')}</span>
-                <span className="font-semibold">{metar.wspd ?? 0}KT / {metar.wdir ?? 0}°</span>
+            <div className="text-[9px] mb-1.5 opacity-80 truncate max-w-[180px]">{displayName}</div>
+            {hasMetar ? (
+              <div className="flex flex-col gap-0.5">
+                <div className="flex justify-between">
+                  <span className="opacity-70 flex items-center gap-1"><Wind className="w-3 h-3"/>{tr('Viento', 'Wind', 'Vento')}</span>
+                  <span className="font-semibold">{metar.wspd ?? 0}KT / {metar.wdir ?? 0}°</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="opacity-70">{tr('Temp/Rocío', 'Temp/Dew', 'Temp/Orvalho')}</span>
+                  <span className="font-semibold">{metar.temp ?? '--'}° / {metar.dewp ?? '--'}°</span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="opacity-70">{tr('Temp/Rocío', 'Temp/Dew', 'Temp/Orvalho')}</span>
-                <span className="font-semibold">{metar.temp ?? '--'}° / {metar.dewp ?? '--'}°</span>
+            ) : (
+              <div className="text-[9px] opacity-75">
+                {tr('Toca para ver ARP, elevación, regla AIP y clima local', 'Tap for ARP, elevation, AIP rule & local weather', 'Toque para ver ARP, elevação, regra AIP e clima local')}
               </div>
-            </div>
+            )}
           </div>
         </Tooltip>
       </Marker>
 
-      {/* Full-screen sheet on click so every section (METAR, TAF, NOTAMs, runways, frequencies) scrolls cleanly on mobile */}
+      {/* Full-screen sheet on click */}
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
@@ -184,13 +262,38 @@ export default function SmartAirportMarker({
           </div>
         }
       >
-        {/* Flight category + quick weather grid */}
+        {/* Non-METAR explanatory banner */}
+        {!hasMetar && (
+          <div
+            className="rounded-2xl px-3.5 py-2.5 text-[12px] flex items-start gap-2"
+            style={{ background: 'rgba(10,132,255,0.1)', border: '1px solid rgba(10,132,255,0.25)', color: 'var(--z-text)' }}
+          >
+            <CloudRain className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--color-system-blue)' }} />
+            <span>
+              {tr(
+                'Este aeródromo no transmite METAR/TAF automático. Mostramos sus datos oficiales AIP y el clima local estimado en sus coordenadas.',
+                'This aerodrome does not broadcast automated METAR/TAF. Showing official AIP data and live estimated weather at its coordinates.',
+                'Este aeródromo não transmite METAR/TAF automático. Exibimos seus dados oficiais AIP e o clima local estimado nas coordenadas.'
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* Weather / Flight category grid */}
         <div className="grid grid-cols-2 gap-2.5">
           {[
-            { label: tr('Categoría', 'Category', 'Categoria'), value: metar.fltcat || tr('Sin dato', 'No data', 'Sem dado'), accent: true },
-            { label: tr('Viento', 'Wind', 'Vento'), value: `${metar.wspd ?? 0} kt · ${metar.wdir ?? 0}°` },
-            { label: tr('Visibilidad', 'Visibility', 'Visibilidade'), value: metar.visib ? `${metar.visib} SM` : 'N/D' },
-            { label: tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho'), value: `${metar.temp != null ? `${metar.temp}°C` : 'N/D'} / ${metar.dewp != null ? `${metar.dewp}°C` : 'N/D'}` },
+            {
+              label: hasMetar
+                ? tr('Categoría', 'Category', 'Categoria')
+                : tr('Nubosidad est.', 'Est. clouds', 'Nebulosidade est.'),
+              value: hasMetar
+                ? (metar.fltcat || '—')
+                : (localWx?.cloudPct != null ? `${Math.round(localWx.cloudPct)}%` : (loadingDetails ? '…' : '—')),
+              accent: hasMetar,
+            },
+            { label: hasMetar ? tr('Viento METAR', 'METAR Wind', 'Vento METAR') : tr('Viento local est.', 'Est. local wind', 'Vento local est.'), value: windDisplay },
+            { label: tr('Visibilidad', 'Visibility', 'Visibilidade'), value: visDisplay },
+            { label: tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho'), value: tempDisplay },
           ].map(({ label, value, accent }) => (
             <div key={label} className="p-3 rounded-2xl border"
               style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
@@ -200,90 +303,150 @@ export default function SmartAirportMarker({
           ))}
         </div>
 
-        {/* Airport extra info */}
-        {(elevationM != null || airportInfo?.ppr || (airportInfo?.runways && airportInfo.runways.length > 0) || (airportInfo?.frequencies && airportInfo.frequencies.length > 0)) && (
-          <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-            <div className="px-4 py-2.5 text-[11px] font-bold tracking-wider uppercase flex items-center gap-1.5 border-b"
-              style={{ borderColor: 'var(--z-border)', color: 'var(--z-muted)' }}>
-              <RadioTower className="w-3.5 h-3.5" /> {tr('Datos del aeródromo', 'Aerodrome Info', 'Dados do aeródromo')}
+        {/* Always-present AIP & Aerodrome Reference Card (ARP, Elevation, Restriction, Runways, Frequencies) */}
+        <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <div className="px-4 py-2.5 text-[11px] font-bold tracking-wider uppercase flex items-center justify-between gap-1.5 border-b"
+            style={{ borderColor: 'var(--z-border)', color: 'var(--z-muted)' }}>
+            <span className="flex items-center gap-1.5">
+              <RadioTower className="w-3.5 h-3.5" /> {tr('Ficha del aeródromo (ARP / AIP)', 'Aerodrome Info (ARP / AIP)', 'Ficha do aeródromo (ARP / AIP)')}
+            </span>
+            {airportInfo?.aipAuthority && (
+              <span className="text-[10px] font-data" style={{ color: 'var(--z-cyan)' }}>
+                {airportInfo.aipAuthority}{airportInfo.aipAirac ? ` · ${airportInfo.aipAirac}` : ''}
+              </span>
+            )}
+          </div>
+          <div className="p-4 flex flex-col gap-3">
+            {/* ARP Coordinates */}
+            <div className="flex items-center justify-between gap-2 text-[13px]">
+              <span className="flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
+                <MapPin className="w-3.5 h-3.5" /> {tr('Coordenadas ARP', 'ARP Coordinates', 'Coordenadas ARP')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <div className="text-right">
+                  <div className="font-semibold font-data text-[12px]" style={{ color: 'var(--z-text)' }}>{arpDms}</div>
+                  <div className="font-data text-[10px]" style={{ color: 'var(--z-muted)' }}>{arpDec}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(arpDec).then(() => {
+                      setCopiedArp(true);
+                      setTimeout(() => setCopiedArp(false), 1800);
+                    }).catch(() => {});
+                  }}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--z-surface)', color: copiedArp ? 'var(--color-system-green)' : 'var(--z-muted)', border: '1px solid var(--z-border)' }}
+                  aria-label={tr('Copiar coordenadas ARP', 'Copy ARP coordinates', 'Copiar coordenadas ARP')}
+                >
+                  {copiedArp ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
-            <div className="p-4 flex flex-col gap-3">
-              {elevationM != null && (
-                <div className="flex justify-between text-[13px]">
-                  <span style={{ color: 'var(--z-muted)' }}>{tr('Elevación', 'Elevation', 'Elevação')}</span>
-                  <span className="font-semibold font-data" style={{ color: 'var(--z-text)' }}>{Math.round(elevationM)} m MSL</span>
+
+            {/* Aerodrome type */}
+            <div className="flex justify-between text-[13px]">
+              <span style={{ color: 'var(--z-muted)' }}>{tr('Tipo', 'Type', 'Tipo')}</span>
+              <span className="font-semibold" style={{ color: 'var(--z-text)' }}>
+                {airportInfo?.isMajor
+                  ? tr('Aeropuerto principal', 'Major airport', 'Aeroporto principal')
+                  : tr('Aeródromo / Pista regional', 'Regional aerodrome / airstrip', 'Aeródromo / Pista regional')}
+              </span>
+            </div>
+
+            {/* Elevation */}
+            {elevationM != null && (
+              <div className="flex justify-between text-[13px]">
+                <span style={{ color: 'var(--z-muted)' }}>{tr('Elevación', 'Elevation', 'Elevação')}</span>
+                <span className="font-semibold font-data" style={{ color: 'var(--z-text)' }}>
+                  {Math.round(elevationM)} m MSL ({Math.round(elevationM * 3.28084)} ft)
+                </span>
+              </div>
+            )}
+
+            {/* AIP Drone Rule / Operational Remark */}
+            {airportInfo?.aipRemarks && (
+              <div className="text-[12px] font-medium px-3 py-2 rounded-xl flex items-start gap-2"
+                style={{ background: 'rgba(255,149,0,0.12)', border: '1px solid rgba(255,149,0,0.28)', color: 'var(--color-system-orange)' }}>
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{airportInfo.aipRemarks}</span>
+              </div>
+            )}
+
+            {airportInfo?.ppr && (
+              <div className="text-[12px] font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'rgba(251,146,60,0.15)', color: '#fb923c' }}>
+                ⚠ PPR — {tr('Permiso previo requerido', 'Prior permission required', 'Permissão prévia necessária')}
+              </div>
+            )}
+
+            {airportInfo?.runways && airportInfo.runways.length > 0 && (
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--z-muted)' }}>{tr('Pistas', 'Runways', 'Pistas')}</div>
+                <div className="flex flex-col gap-1.5">
+                  {airportInfo.runways.map((rwy, i) => (
+                    <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
+                      <span className="font-bold font-data" style={{ color: 'var(--z-text)' }}>{rwy.designator ?? '—'}</span>
+                      <span style={{ color: 'var(--z-muted)' }}>
+                        {rwy.dimension?.length?.value ?? '?'}×{rwy.dimension?.width?.value ?? '?'} m · {surfaceLabel(rwy.surface?.mainComposite)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              )}
-              {airportInfo?.ppr && (
-                <div className="text-[12px] font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'rgba(251,146,60,0.15)', color: '#fb923c' }}>
-                  ⚠ PPR — {tr('Permiso previo requerido', 'Prior permission required', 'Permissão prévia necessária')}
+              </div>
+            )}
+
+            {airportInfo?.frequencies && airportInfo.frequencies.length > 0 && (
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1" style={{ color: 'var(--z-muted)' }}>
+                  <Radio className="w-3.5 h-3.5" /> {tr('Frecuencias', 'Frequencies', 'Frequências')}
                 </div>
-              )}
-              {airportInfo?.runways && airportInfo.runways.length > 0 && (
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--z-muted)' }}>{tr('Pistas', 'Runways', 'Pistas')}</div>
-                  <div className="flex flex-col gap-1.5">
-                    {airportInfo.runways.map((rwy, i) => (
-                      <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
-                        <span className="font-bold font-data" style={{ color: 'var(--z-text)' }}>{rwy.designator ?? '—'}</span>
-                        <span style={{ color: 'var(--z-muted)' }}>
-                          {rwy.dimension?.length?.value ?? '?'}×{rwy.dimension?.width?.value ?? '?'} m · {surfaceLabel(rwy.surface?.mainComposite)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                <div className="flex flex-col gap-1.5">
+                  {airportInfo.frequencies.map((f, i) => (
+                    <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
+                      <span style={{ color: 'var(--z-muted)' }}>{f.name ?? `${tr('Frecuencia', 'Frequency', 'Frequência')} ${i + 1}`}</span>
+                      <span className="font-bold font-data" style={{ color }}>{f.value} MHz</span>
+                    </div>
+                  ))}
                 </div>
-              )}
-              {airportInfo?.frequencies && airportInfo.frequencies.length > 0 && (
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1" style={{ color: 'var(--z-muted)' }}>
-                    <Radio className="w-3.5 h-3.5" /> {tr('Frecuencias', 'Frequencies', 'Frequências')}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    {airportInfo.frequencies.map((f, i) => (
-                      <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
-                        <span style={{ color: 'var(--z-muted)' }}>{f.name ?? `${tr('Frecuencia', 'Frequency', 'Frequência')} ${i + 1}`}</span>
-                        <span className="font-bold font-data" style={{ color }}>{f.value} MHz</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* METAR & TAF — only shown when station actually transmits them */}
+        {hasMetar && (
+          <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+            <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
+              <CloudRain className="w-4 h-4" style={{ color: 'var(--color-system-blue)' }} /> {tr('METAR actual', 'Current METAR', 'METAR atual')}
+            </div>
+            <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
+              style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+              {metar.rawOb}
             </div>
           </div>
         )}
 
-        {/* METAR */}
-        <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-          <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
-            <CloudRain className="w-4 h-4" style={{ color: 'var(--color-system-blue)' }} /> {tr('METAR actual', 'Current METAR', 'METAR atual')}
+        {(hasMetar || taf?.rawTAF) && (
+          <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+            <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
+              <FileText className="w-4 h-4" style={{ color: 'var(--color-system-green)' }} /> {tr('TAF pronóstico', 'TAF forecast', 'TAF previsão')}
+            </div>
+            <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
+              style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+              {taf?.rawTAF || tr('Sin TAF disponible para esta estación.', 'No TAF available for this station.', 'Sem TAF disponível para esta estação.')}
+            </div>
           </div>
-          <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
-            style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
-            {metar.rawOb || 'Sin METAR disponible para esta estación.'}
-          </div>
-        </div>
-
-        {/* TAF */}
-        <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-          <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
-            <FileText className="w-4 h-4" style={{ color: 'var(--color-system-green)' }} /> TAF pronóstico
-          </div>
-          <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
-            style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
-            {taf?.rawTAF || 'Sin TAF disponible para esta estación.'}
-          </div>
-        </div>
+        )}
 
         {/* NOTAMs & active restrictions */}
         <div className="rounded-2xl border p-4 flex flex-col gap-2.5" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
-            <AlertTriangle className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} /> NOTAMs y restricciones cercanas
+            <AlertTriangle className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} /> {tr('NOTAMs y restricciones cercanas', 'Nearby NOTAMs & restrictions', 'NOTAMs e restrições próximas')}
           </div>
           {loadingDetails && activeNotams.length === 0 ? (
             <div className="p-3 rounded-xl text-[12px] animate-pulse"
               style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
-              Consultando NOTAMs y zonas activas…
+              {tr('Consultando NOTAMs y zonas activas…', 'Checking active NOTAMs and zones…', 'Consultando NOTAMs e zonas ativas…')}
             </div>
           ) : activeNotams.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -298,7 +461,7 @@ export default function SmartAirportMarker({
           ) : (
             <div className="p-3 rounded-xl text-[12px]"
               style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
-              Sin NOTAMs activos reportados aquí.
+              {tr('Sin NOTAMs activos reportados aquí.', 'No active NOTAMs reported here.', 'Nenhum NOTAM ativo reportado aqui.')}
             </div>
           )}
         </div>

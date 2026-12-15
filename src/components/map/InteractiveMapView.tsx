@@ -47,8 +47,20 @@ interface AirspaceFeature {
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
 
-/** Local airport details (CO, HN, MX) shown in the airport popup. */
-type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; isMajor?: boolean; [key: string]: unknown };
+/** Local airport details (CO, HN, MX, BR) shown in the airport popup. */
+type AirportProps = {
+  icaoCode?: string;
+  name?: string;
+  iataCode?: string;
+  lat: number;
+  lon: number;
+  isMajor?: boolean;
+  aipRemarks?: string;
+  aipAuthority?: string;
+  aipAirac?: string;
+  country?: string;
+  [key: string]: unknown;
+};
 
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
@@ -358,8 +370,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   });
 
   useEffect(() => {
-    // Load local airports (Colombia + Honduras + Mexico) for markers & enriched popups
-    type AipAdFeature = { properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } };
+    // Load local airports (Colombia + Honduras + Mexico + Brazil) for markers & enriched popups
+    type AipAdFeature = {
+      properties: {
+        type?: number;
+        name?: string;
+        country?: string;
+        aip?: { id?: string; remarks?: string; authority?: string; airac?: string };
+      };
+      geometry?: { coordinates?: number[][][] };
+    };
     const ingestAipAirports = (
       col: { features?: AipAdFeature[] } | null,
       target: Record<string, AirportProps>,
@@ -381,7 +401,17 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         const isMajor = f.properties.type === 130;
         // Prefer major (130) entry if the same code appears twice
         if (!target[code] || isMajor) {
-          target[code] = { icaoCode: code, name: cleanName || code, lat, lon, isMajor };
+          target[code] = {
+            icaoCode: code,
+            name: cleanName || code,
+            lat,
+            lon,
+            isMajor,
+            aipRemarks: f.properties.aip?.remarks,
+            aipAuthority: f.properties.aip?.authority,
+            aipAirac: f.properties.aip?.airac,
+            country: f.properties.country || prefix,
+          };
         }
       });
     };
@@ -809,11 +839,11 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                   airportInfo={localAirports[m.icaoId.toUpperCase()]}
                 />
               ))}
-            {/* Render local airports (Colombia + Honduras + Mexico): major airports from zoom 5, all aerodromes from zoom 8 */}
+            {/* Render local airports (CO, HN, MX, BR): major airports from zoom 5, minor non-METAR airstrips only from zoom 10 to avoid map clutter */}
             {mapState.zoom >= 5 && (() => {
               const [s, w, n, e] = mapState.bbox.split(',').map(Number);
               const pad = 0.5;
-              const includeMinor = mapState.zoom >= 8;
+              const includeMinor = mapState.zoom >= 10;
               return Object.values(localAirports)
                 .filter((ap): ap is AirportProps & { icaoCode: string } =>
                   !!ap.icaoCode &&

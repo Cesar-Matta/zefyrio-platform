@@ -9,6 +9,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · Publicado · Menú Superior Consistente en Modo Mapa + Ficha AIP y Clima Local en Aeródromos sin METAR
+
+- **Menú consistente en Mapa ([page.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/page.tsx)):** la barra de pestañas en escritorio (`Vuelo | Clima | Mapa | Bitácora`) ahora permanece fija y con el mismo diseño tanto en el mapa aeronáutico como en la capa de viento animado.
+- **Aeródromos sin METAR enriquecidos y menos ruido en el mapa ([InteractiveMapView.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/map/InteractiveMapView.tsx), [SmartAirportMarker.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/components/map/SmartAirportMarker.tsx)):**
+  - Las pistas secundarias sin METAR ahora solo aparecen al acercar el mapa (`zoom ≥ 10`), evitando saturar la vista general en Honduras, México, Colombia y Brasil.
+  - Al tocar cualquier aeródromo sin METAR se muestra su **Ficha AIP** (coordenadas ARP en DMS y decimal con botón copiar, elevación en m y ft MSL, tipo de pista, regla oficial de exclusión para drones, autoridad y ciclo AIRAC) junto con el **clima local estimado en vivo** (viento, ráfagas, dirección, visibilidad, temperatura/rocío y nubosidad) en lugar de cajas vacías, 100 % en `ES / EN / PT-BR`.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1 y Ronda 2: `tsc --noEmit` (0), `eslint` (0), `node scripts/i18n-audit.mjs` (0/0), auditoría PT (`0` faltantes), `next build --webpack` (OK).
+
 ### 15 de diciembre de 2026 · Publicado · Verificación QR Criptográfica (HMAC-SHA256) + PDFs Carta (Bitácora, Hoja de Vida 2 columnas, Carnet, Cotizador) + Catálogo Visual de 92 Drones + Pasaporte en Tabs + Auditoría Forense ES/EN/PT-BR
 
 - **Verificación oficial por código QR (`HMAC-SHA256`) ([reportVerifyServer.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/reportVerifyServer.ts), [verify/page.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/verify/page.tsx), [api/verify/sign/route.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/api/verify/sign/route.ts), [api/verify/route.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/api/verify/route.ts), [missionReportPrint.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/lib/missionReportPrint.ts), [proxy.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/proxy.ts)):** cada Reporte de Misión PDF lleva en la portada un código QR escaneable con firma criptográfica `HMAC-SHA256`; el cliente escanea sin iniciar sesión, confirma autenticidad en `/verify`, compara todos los datos y puede imprimir/guardar su copia PDF oficial.
