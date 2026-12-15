@@ -18,7 +18,7 @@ const LOCAL_FILE: Record<PointKind, string> = {
 };
 /** Official authority point datasets stored under public/data/aip/ (commercial-safe, zero OpenAIP dependency). */
 const OFFICIAL_POINT_FILES: Partial<Record<string, Partial<Record<PointKind, string>>>> = {
-  CO: { navaids: 'co-navaids.geojson' },
+  CO: { navaids: 'co-navaids.geojson', obstacles: 'co-obstacles.geojson' },
   BR: { navaids: 'br-navaids.geojson', obstacles: 'br-obstacles.geojson' },
 };
 const LOCAL_COUNTRY = 'CO';

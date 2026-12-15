@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · Publicado · Colombia 100 % Libre de OpenAIP (142 Obstáculos Comerciales OSM + Infraestructura Aeronáutica Aerocivil)
+
+- **Obstáculos comerciales para Colombia ([co-obstacles.geojson](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/public/data/aip/co-obstacles.geojson), [build-co-obstacles-infra.mjs](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/scripts/aip/build-co-obstacles-infra.mjs), [openaip-points/route.ts](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/api/openaip-points/route.ts)):** reemplazados los 56 obstáculos no comerciales de OpenAIP en Colombia por **142 obstáculos altos** (torres, mástiles de telecomunicaciones, chimeneas, aerogeneradores y edificios ≥ 30 pisos) de OpenStreetMap (licencia ODbL apta para uso comercial).
+- **Infraestructura aeronáutica oficial de Aerocivil ([co-navaids.geojson](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/public/data/aip/co-navaids.geojson)):** integradas las 18 estaciones oficiales de `UAS_WEBLAYER/100` (`INFRAESTRUCTURA_AERONAUTICA`) deduplicadas contra los VOR/ILS/Radares existentes (+8 estaciones nuevas, total **122 estaciones oficiales**).
+- **Auditoría (2 rondas limpias + prueba en vivo):** Ronda 1 y Ronda 2: `tsc --noEmit` (0), `eslint` (0), `next build --webpack` (OK). Prueba en vivo sobre Bogotá: `CO_OBS_SOURCE=file` (24 obstáculos en 25 km, cero OpenAIP) y `CO_NAV_SOURCE=file` (12 estaciones Aerocivil en 30 km).
+
 ### 15 de diciembre de 2026 · Publicado · Menú Superior Consistente en Modo Mapa + Ficha AIP y Clima Local en Aeródromos sin METAR
 
 - **Menú consistente en Mapa ([page.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/page.tsx)):** la barra de pestañas en escritorio (`Vuelo | Clima | Mapa | Bitácora`) ahora permanece fija y con el mismo diseño tanto en el mapa aeronáutico como en la capa de viento animado.
