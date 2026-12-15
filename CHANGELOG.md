@@ -9,7 +9,17 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Traducción Trilingüe (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Sub-pantallas del Centro de Piloto
+### 15 de diciembre de 2026 · En copia de prueba · Mapa Oficial de Brasil (DECEA ICA 100-40/2026 + ANAC + CNUC/MMA)
+
+- **8,047 zonas oficiales generadas (`scripts/aip/build-br-zones.mjs`, `public/data/aip/br*.geojson`, `br-airports.json`, `aipBackup.ts`, `airspaces/route.ts`, `InteractiveMapView.tsx`):**
+  - **541 zonas oficiales `ENR 5.1` de DECEA** (`br.geojson`, 311 KB — AMDT 23/2026 vigente 26-NOV-2026): prohibidas (`SBP`), restringidas (`SBR`) y peligrosas (`SBD`) con límites verticales y arcos reales.
+  - **6,485 zonas de aeródromos y helipontos de ANAC** (`br-ad.geojson`, ICA 100-40/2026): 465 aeródromos públicos cadastrados con círculo NO-GO ZEA (`1,740 m`) + anillo escalonado de precaución ZEA (`1,740–3,570 m`, 100–300 ft AGL / SARPAS), 3,935 aeródromos privados (`1,740 m`) y 1,620 helipontos (`1,130 m` VFR / `1,740 m` IFR).
+  - **1,021 Unidades de Conservación de Protección Integral** (`br-pa.geojson`, 914 KB — CNUC/MMA ago-2025, licencia CC-BY; simplificadas desde 46 MB a 914 KB).
+  - **465 marcadores de aeropuertos públicos de Brasil** cargados en el mapa desde `br-airports.json` (solo 39 KB).
+  - Las carpetas `scripts/aip/sources/*/raw/` (90 MB de archivos crudos de MX y BR) siguen excluidas en `.gitignore` y nunca se suben a Git.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: Playwright móvil `390×844` en São Paulo (**827 polígonos** de espacio aéreo y **27 marcadores** de aeropuertos, 0 errores) + API en vivo (São Paulo: 648 zonas; Río de Janeiro: 291 zonas) + `tsc --noEmit` (0) + `eslint src --quiet` (0).
+
+### 15 de diciembre de 2026 · Publicado · Traducción Trilingüe (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Sub-pantallas del Centro de Piloto
 
 - **Sub-pantallas traducidas (`BatteryManager.tsx`, `QuoteCalculator.tsx`, `PilotPassport.tsx`, `SpotsManager.tsx`, `CoursesManager.tsx`, `ProfileSheet.tsx`):** Baterías, Cotizador e Ingresos, Pasaporte de Piloto, Mis Spots, Cursos y Hoja de Vida PDF, y Configuración y Límites (incluyendo `🇧🇷 Português (Brasil)` en el selector de idioma dentro de Configuración).
 - **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).

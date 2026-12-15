@@ -97,9 +97,12 @@ async function getDroneZonesInBox(south: string, west: string, north: string, ea
   const all = [...(ads ?? []), ...(extra ?? [])];
   return all
     .filter((f) => {
-      const isSmallSensitive = f.properties?.type === 135;
+      const t = f.properties?.type;
+      const isSmallSensitive = t === 135;
       // Sensitive site circles (~100 m) are invisible sub-pixel dots when zoomed out past ~2.5°.
       if (isSmallSensitive && span > 2.5) return false;
+      // Minor private aerodromes (131) & heliports (132) are sub-pixel when viewing an entire country (> 5°).
+      if ((t === 131 || t === 132) && span > 5) return false;
       return touchesBox(f.geometry, south, west, north, east, isSmallSensitive ? 0.15 : 0.5);
     })
     .map(f => ({ ...f, properties: normalizeAirspaceProps(f.properties as unknown as Record<string, unknown>) }));

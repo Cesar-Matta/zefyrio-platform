@@ -321,7 +321,8 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
       fetch('/data/co_airports.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/data/aip/hn-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/data/aip/mx-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([co, hn, mx]) => {
+      fetch('/data/aip/br-airports.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([co, hn, mx, br]) => {
       const map: Record<string, AirportProps> = {};
       if (co?.features) {
         (co.features as Array<{ properties: AirportProps & { icaoCode?: string }; geometry?: { coordinates?: number[] } }>).forEach(f => {
@@ -333,6 +334,13 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
       }
       ingestAipAirports(hn, map, 'HN');
       ingestAipAirports(mx, map, 'MX');
+      if (Array.isArray(br)) {
+        (br as Array<{ icao: string; name: string; lat: number; lon: number }>).forEach((ap) => {
+          if (ap.icao && Number.isFinite(ap.lat) && Number.isFinite(ap.lon)) {
+            map[ap.icao.toUpperCase()] = { icaoCode: ap.icao.toUpperCase(), name: ap.name, lat: ap.lat, lon: ap.lon, isMajor: true };
+          }
+        });
+      }
       setLocalAirports(map);
     });
   }, []);

@@ -32,6 +32,12 @@ export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; 
     aerodromes: 'mx-ad.geojson',
     extraZones: ['mx-pa.geojson'],
   },
+  BR: {
+    file: 'br.geojson',
+    countryName: 'Brasil',
+    aerodromes: 'br-ad.geojson',
+    extraZones: ['br-pa.geojson'],
+  },
 };
 
 interface AipCollection {
