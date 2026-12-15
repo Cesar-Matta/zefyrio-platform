@@ -8,6 +8,7 @@ import { useActiveDrone, usePilotSettings } from '@/components/profile/usePilotD
 import { fromC, tempUnitLabel } from '@/lib/units';
 import { fromFt } from '@/lib/flightForm';
 import { droneLabel } from '@/lib/api/pilot';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface FlightPerformanceCardsProps {
   temperature: number;
@@ -26,6 +27,7 @@ export default function FlightPerformanceCards({
   densityAltitudeFt = null,
   windKmh,
 }: FlightPerformanceCardsProps) {
+  const { tr } = useTranslation();
   const settings = usePilotSettings();
   const activeDrone = useActiveDrone();
   const tUnit = settings.tempUnit ?? 'c';
@@ -49,12 +51,12 @@ export default function FlightPerformanceCards({
         : 'var(--color-system-green)';
 
   const daLabel = densityAltitudeFt == null
-    ? 'Sin dato de elevación'
+    ? tr('Sin dato de elevación', 'No elevation data')
     : densityAltitudeFt >= 7000
-      ? 'Aire muy delgado · menos empuje'
+      ? tr('Aire muy delgado · menos empuje', 'Very thin air · reduced lift')
       : densityAltitudeFt >= 4500
-        ? 'Altura moderada · menor autonomía'
-        : 'Buena densidad del aire';
+        ? tr('Altura moderada · menor autonomía', 'Moderate altitude · less flight time')
+        : tr('Buena densidad del aire', 'Good air density');
 
   const nominalMin = activeDrone?.flight_time_min ?? 30;
   const endurance = estimatedFlightMinutes(nominalMin, densityAltitudeFt, windKmh);
@@ -70,7 +72,7 @@ export default function FlightPerformanceCards({
           <div className="flex items-center gap-1.5">
             <Droplet className="w-3.5 h-3.5" style={{ color: condColor }} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Punto de rocío
+              {tr('Punto de rocío', 'Dew Point')}
             </span>
           </div>
           <div>
@@ -85,11 +87,11 @@ export default function FlightPerformanceCards({
               )}
             </div>
             <p className="text-[11px] font-semibold mt-1" style={{ color: condColor }}>
-              {cond ? cond.label : 'Sin lectura'}
+              {cond ? cond.label : tr('Sin lectura', 'No reading')}
             </p>
           </div>
           <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
-            {cond ? `Margen ${cond.spreadC.toFixed(1)} °C · ${cond.tip}` : 'No disponible para este punto.'}
+            {cond ? `${tr('Margen', 'Spread')} ${cond.spreadC.toFixed(1)} °C · ${cond.tip}` : tr('No disponible para este punto.', 'Unavailable for this point.')}
           </p>
         </div>
 
@@ -101,7 +103,7 @@ export default function FlightPerformanceCards({
           <div className="flex items-center gap-1.5">
             <Mountain className="w-3.5 h-3.5" style={{ color: daColor }} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Altitud densidad
+              {tr('Altitud densidad', 'Density Altitude')}
             </span>
           </div>
           <div>

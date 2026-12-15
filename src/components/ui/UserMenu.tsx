@@ -7,13 +7,14 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Calculator, Shield,
+  Calculator, Shield, Languages,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
 import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileSheet';
 import type { SpotLocation } from '@/components/profile/SpotsManager';
@@ -44,11 +45,11 @@ interface UserMenuProps {
 
 const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
 
-const NAV_ITEMS: Array<{ id: TabId; label: string; sub: string; icon: typeof CloudSun | typeof DroneIcon }> = [
-  { id: 'vuelo',    label: 'Vuelo',    sub: 'Resumen hoy',    icon: DroneIcon },
-  { id: 'clima',    label: 'Clima',    sub: 'Horas y 8 días', icon: CloudSun },
-  { id: 'mapa',     label: 'Mapa',     sub: 'Zonas y radar',  icon: MapIcon },
-  { id: 'bitacora', label: 'Bitácora', sub: 'Vuelos y PDF',   icon: BookOpen },
+const NAV_ITEMS: Array<{ id: TabId; labelEs: string; labelEn: string; subEs: string; subEn: string; icon: typeof CloudSun | typeof DroneIcon }> = [
+  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  subEs: 'Resumen hoy',    subEn: 'Today summary', icon: DroneIcon },
+  { id: 'clima',    labelEs: 'Clima',    labelEn: 'Weather', subEs: 'Horas y 8 días', subEn: 'Hourly & 8-day', icon: CloudSun },
+  { id: 'mapa',     labelEs: 'Mapa',     labelEn: 'Map',     subEs: 'Zonas y radar',  subEn: 'Zones & radar',  icon: MapIcon },
+  { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  icon: BookOpen },
 ];
 
 export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
@@ -60,6 +61,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
   const router = useRouter();
   const supabase = createClient();
   const { isDark, toggleTheme } = useTheme();
+  const { tr, locale, setLocale } = useTranslation();
   const nearbyZones = useStore((s) => s.nearbyZones);
   const { profile } = usePilotData();
   const [profileView, setProfileView] = useState<ProfileView | null>(null);
@@ -179,14 +181,14 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{displayName}</p>
-              <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{user?.email || 'Perfil de piloto'}</p>
+              <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{user?.email || tr('Perfil de piloto', 'Pilot profile')}</p>
             </div>
           </button>
 
           {/* Main App Navigation (replaces bottom floating bar) */}
           <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
-              Secciones
+              {tr('Secciones', 'Sections')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {NAV_ITEMS.map((item) => {
@@ -212,8 +214,8 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold leading-tight truncate">{item.label}</p>
-                      <p className="text-[10px] truncate" style={{ opacity: active ? 0.85 : 0.65 }}>{item.sub}</p>
+                      <p className="text-[13px] font-semibold leading-tight truncate">{tr(item.labelEs, item.labelEn)}</p>
+                      <p className="text-[10px] truncate" style={{ opacity: active ? 0.85 : 0.65 }}>{tr(item.subEs, item.subEn)}</p>
                     </div>
                     {showBadge && (
                       <span
@@ -234,7 +236,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
               <MenuItem
                 icon={Wind}
-                label={showWindy ? 'Volver al mapa aeronáutico' : 'Abrir capa de viento animado'}
+                label={showWindy ? tr('Volver al mapa aeronáutico', 'Back to aeronautical map') : tr('Abrir capa de viento animado', 'Open animated wind layer')}
                 onClick={() => { setOpen(false); onToggleWindy(); }}
               />
             </div>
@@ -243,14 +245,14 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           {/* Compact 2x2 Cards (zero scroll!): Piloto, Equipo, Carnet, Negocio */}
           <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
-              Centro de piloto
+              {tr('Centro de piloto', 'Pilot Hub')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { view: 'home' as ProfileView, label: 'Piloto', sub: 'Perfil, docs y CV', icon: User },
-                { view: 'batteries' as ProfileView, label: 'Equipo', sub: 'Baterías y mant.', icon: BatteryCharging },
-                { view: 'wallet' as ProfileView, label: 'Carnet', sub: 'Anverso y reverso', icon: ShieldCheck },
-                { view: 'quotes' as ProfileView, label: 'Cotizador', sub: 'PDF e ingresos', icon: Calculator },
+                { view: 'home' as ProfileView, label: tr('Piloto', 'Pilot'), sub: tr('Perfil, docs y CV', 'Profile, docs & CV'), icon: User },
+                { view: 'batteries' as ProfileView, label: tr('Equipo', 'Gear'), sub: tr('Baterías y mant.', 'Batteries & maint.'), icon: BatteryCharging },
+                { view: 'wallet' as ProfileView, label: tr('Carnet', 'ID Pass'), sub: tr('Anverso y reverso', 'Front & back'), icon: ShieldCheck },
+                { view: 'quotes' as ProfileView, label: tr('Cotizador', 'Quotes'), sub: tr('PDF e ingresos', 'PDF & income'), icon: Calculator },
               ]).map((card) => {
                 const Icon = card.icon;
                 return (
@@ -281,9 +283,31 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
           </div>
 
-          {/* Configuración afuera + Alertas */}
+          {/* Configuración afuera + Idioma ES/EN + Alertas */}
           <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <MenuItem icon={Settings} label="Configuración y límites" onClick={() => { setOpen(false); setProfileView('config'); }} />
+            <MenuItem icon={Settings} label={tr('Configuración y límites', 'Settings & Limits')} onClick={() => { setOpen(false); setProfileView('config'); }} />
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+              <span className="flex items-center gap-3 text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>
+                <Languages className="w-4 h-4 shrink-0" style={{ opacity: 0.8 }} />
+                {tr('Idioma', 'Language')}
+              </span>
+              <div className="flex p-0.5 rounded-xl" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+                {(['es', 'en'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setLocale(lang)}
+                    className="px-2.5 h-7 rounded-lg text-[11px] font-bold uppercase transition"
+                    style={{
+                      background: locale === lang ? 'var(--z-cyan)' : 'transparent',
+                      color: locale === lang ? '#ffffff' : 'var(--z-muted)',
+                    }}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="px-3.5 py-2.5 flex flex-col gap-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
@@ -294,22 +318,22 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           <div className="py-1.5">
             <MenuItem
               icon={isDark ? Sun : Moon}
-              label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              label={isDark ? tr('Cambiar a modo claro', 'Switch to light mode') : tr('Cambiar a modo oscuro', 'Switch to dark mode')}
               onClick={toggleTheme}
             />
             <MenuItem
               icon={Mail}
-              label="Contacto y soporte"
+              label={tr('Contacto y soporte', 'Contact & support')}
               onClick={() => { setOpen(false); setSupportOpen(true); }}
             />
             {isSuperadmin && (
               <MenuItem
                 icon={Shield}
-                label="Panel Superadmin"
+                label={tr('Panel Superadmin', 'Superadmin Panel')}
                 onClick={() => { setOpen(false); router.push('/admin'); }}
               />
             )}
-            <MenuItem icon={LogOut} label="Cerrar sesión" onClick={handleSignOut} danger />
+            <MenuItem icon={LogOut} label={tr('Cerrar sesión', 'Sign out')} onClick={handleSignOut} danger />
           </div>
         </div>
       )}

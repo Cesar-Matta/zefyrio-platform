@@ -131,5 +131,11 @@ export const useStore = create<AppState>((set) => ({
   setOfflineMode: (status) => set({ isOfflineMode: status }),
 
   locale: 'es',
-  setLocale: (locale) => set({ locale }),
+  setLocale: (locale) => {
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.setItem('zefyrio_locale_v1', locale); } catch {}
+      document.documentElement.lang = locale;
+    }
+    set({ locale });
+  },
 }));

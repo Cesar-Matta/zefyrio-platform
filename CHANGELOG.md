@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Traducción ES / EN (Fase 1: idioma persistente, Menú, Pestañas, Buscador, Vuelo y Mi Perfil)
+
+- **Selector `ES | EN` funcional y persistente (`useStore.ts`, `useTranslation.ts`, `UserMenu.tsx`):** nuevo botón `ES | EN` dentro del menú principal que guarda el idioma en el dispositivo (`localStorage`) y actualiza `html[lang]`.
+- **Pantallas traducidas en Fase 1 (`page.tsx`, `UserMenu.tsx`, `FlightHome.tsx`, `FlightPerformanceCards.tsx`, `ProfileSheet.tsx`):** navegación principal, tarjetas 2×2 del Centro de Piloto, buscador, pestañas de Clima y Bitácora, pantalla completa de Vuelo (tarjetas de Viento, Kp, METAR, Espacio aéreo, Condiciones, Luz del día, Satélites GNSS y títulos de hojas), tarjetas de Punto de Rocío / Altitud de Densidad y menú de Mi Perfil.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (cambio ES→EN, traducción de Menú + Vuelo y persistencia tras recargar, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · Publicado · Mapa Oficial de México (NOM-107), Menú en tarjetas 2×2 sin scroll, Carnet minimalista, Baterías (-1/+1) + Mantenimiento administrable y Cursos/Hoja de Vida PDF
 
 - **Mapa Oficial de México (`scripts/aip/build-mx-zones.mjs`, `public/data/aip/mx*.geojson`, `aipBackup.ts`, `airspaces/route.ts`):**

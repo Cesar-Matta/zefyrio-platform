@@ -51,7 +51,7 @@ export default function Home() {
 
   const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
 
   // The usual drone + pilot custom thresholds judge GO / NO-GO.
   const activeDrone = useActiveDrone();
@@ -436,7 +436,7 @@ export default function Home() {
                 )}
               </div>
               {!viewingAirport && hasLocation && (
-                <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>Mi posición</span>
+                <span className="shrink-0 text-[10px] font-medium" style={{ color: 'var(--z-cyan)' }}>{tr('Mi posición', 'My location')}</span>
               )}
               {viewingAirport && (
                 <button
@@ -640,7 +640,7 @@ export default function Home() {
               <div className="rounded-[16px] px-3 py-2.5 flex items-center gap-2 shrink-0"
                 style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                 <span className="text-[12px] font-medium" style={{ color: 'var(--color-system-orange)' }}>
-                  ⚠️ Modo Demo — Sin señal GPS
+                  {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix')}
                 </span>
               </div>
             )}
@@ -659,9 +659,9 @@ export default function Home() {
               <>
                 <Segmented
                   options={[
-                    { id: 'horas', label: 'Próximas horas' },
-                    { id: 'dias', label: '8 días' },
-                    { id: 'viento', label: 'Viento y Kp' },
+                    { id: 'horas', label: tr('Próximas horas', 'Hourly') },
+                    { id: 'dias', label: tr('8 días', '8 days') },
+                    { id: 'viento', label: tr('Viento y Kp', 'Wind & Kp') },
                   ]}
                   value={climaView}
                   onChange={setClimaView}
@@ -698,9 +698,9 @@ export default function Home() {
               <>
                 <Segmented
                   options={[
-                    { id: 'vuelos', label: 'Vuelos' },
-                    { id: 'mapa', label: 'Mapa' },
-                    { id: 'stats', label: 'Totales' },
+                    { id: 'vuelos', label: tr('Vuelos', 'Flights') },
+                    { id: 'mapa', label: tr('Mapa', 'Map') },
+                    { id: 'stats', label: tr('Totales', 'Totals') },
                   ]}
                   value={logView}
                   onChange={setLogView}
@@ -727,7 +727,7 @@ export default function Home() {
         <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[1200]" />
 
         {/* Search a place: airport code or town */}
-        <Sheet open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar lugar" subtitle="Código de aeropuerto (MHTG) o ciudad (Tegucigalpa)">
+        <Sheet open={searchOpen} onClose={() => setSearchOpen(false)} title={tr('Buscar lugar', 'Search place')} subtitle={tr('Código de aeropuerto (MHTG) o ciudad (Tegucigalpa)', 'Airport code (MMMX) or city (Mexico City)')}>
           <form onSubmit={handleIcaoSearch} className="flex flex-col gap-2">
             <div className="flex items-center gap-2 rounded-[14px] px-3 py-2.5"
               style={{
@@ -740,7 +740,7 @@ export default function Home() {
                 autoFocus
                 value={icaoInput}
                 onChange={(e) => { setIcaoInput(e.target.value); setIcaoError(''); }}
-                placeholder="Aeropuerto o ciudad"
+                placeholder={tr('Aeropuerto o ciudad', 'Airport or city')}
                 className="flex-1 bg-transparent outline-none text-[15px]"
                 style={{ color: 'var(--z-text)' }}
               />
@@ -754,7 +754,7 @@ export default function Home() {
               className="w-full py-3 rounded-[14px] text-[15px] font-semibold transition disabled:opacity-50 flex items-center justify-center"
               style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
             >
-              {icaoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Buscar'}
+              {icaoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : tr('Buscar', 'Search')}
             </button>
             {viewingAirport && (
               <button

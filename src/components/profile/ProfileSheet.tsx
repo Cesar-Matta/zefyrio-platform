@@ -25,6 +25,7 @@ import QuoteCalculator from './QuoteCalculator';
 import CoursesManager from './CoursesManager';
 import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useStore } from '@/store/useStore';
 import { OPERATION_TYPES, AUTHORITIES } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
@@ -64,36 +65,37 @@ export default function ProfileSheet({
   currentLocation?: SpotLocation | null;
   onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
 }) {
+  const { tr } = useTranslation();
   const [view, setView] = useState<ProfileView>(startView);
   const [editingDoc, setEditingDoc] = useState<Omit<PilotDocument, 'user_id'> | null>(null);
 
 
   const titles: Record<ProfileView, string> = {
-    home: 'Mi perfil',
-    wallet: 'Carnet de inspección',
-    datos: 'Datos personales',
-    docs: 'Licencias y certificados',
-    courses: 'Cursos y Hoja de Vida',
-    drones: 'Mis drones',
-    batteries: 'Baterías y mantenimiento',
-    spots: 'Mis Spots y resumen',
-    passport: 'Pasaporte de piloto',
-    quotes: 'Cotizador e ingresos',
-    config: 'Configuración',
+    home: tr('Mi perfil', 'My Profile'),
+    wallet: tr('Carnet de inspección', 'Inspection ID Pass'),
+    datos: tr('Datos personales', 'Personal Details'),
+    docs: tr('Licencias y certificados', 'Licenses & Certificates'),
+    courses: tr('Cursos y Hoja de Vida', 'Courses & Resume'),
+    drones: tr('Mis drones', 'My Drones'),
+    batteries: tr('Baterías y mantenimiento', 'Batteries & Maintenance'),
+    spots: tr('Mis Spots y resumen', 'My Spots & Briefing'),
+    passport: tr('Pasaporte de piloto', 'Pilot Passport'),
+    quotes: tr('Cotizador e ingresos', 'Quotes & Income'),
+    config: tr('Configuración', 'Settings'),
   };
   const backTarget: ProfileView = startView === 'wallet' && view !== 'home' ? 'home' : 'home';
-  const backLabel = editingDoc ? 'Licencias y certificados' : 'Mi perfil';
+  const backLabel = editingDoc ? tr('Licencias y certificados', 'Licenses & Certificates') : tr('Mi perfil', 'My Profile');
   const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView(backTarget)) : null;
 
   const subtitleMap: Partial<Record<ProfileView, string>> = {
-    home: 'Identidad, equipo, operación y ajustes',
-    wallet: 'Anverso y reverso listos para inspección o impresión',
-    courses: 'Especializaciones en drones y Hoja de Vida en PDF',
-    batteries: 'Ciclos LiPo (-1 / +1) y mantenimiento administrable',
-    spots: 'Tus sitios favoritos de vuelo y aviso matutino',
-    passport: 'Rangos, logros y tarjeta compartible',
-    quotes: 'Cotizaciones en PDF y control de ingresos mensuales',
-    config: 'Unidades, límites de vuelo y satélites GNSS',
+    home: tr('Identidad, equipo, operación y ajustes', 'Identity, gear, operations & settings'),
+    wallet: tr('Anverso y reverso listos para inspección o impresión', 'Front & back ready for field inspection or print'),
+    courses: tr('Especializaciones en drones y Hoja de Vida en PDF', 'Drone specializations & PDF Pilot Resume'),
+    batteries: tr('Ciclos LiPo (-1 / +1) y mantenimiento administrable', 'LiPo cycles (-1 / +1) & manageable maintenance'),
+    spots: tr('Tus sitios favoritos de vuelo y aviso matutino', 'Favorite flying spots & morning briefing'),
+    passport: tr('Rangos, logros y tarjeta compartible', 'Ranks, achievements & shareable card'),
+    quotes: tr('Cotizaciones en PDF y control de ingresos mensuales', 'PDF quotes & monthly income tracking'),
+    config: tr('Unidades, límites de vuelo y satélites GNSS', 'Units, flight limits & GNSS satellites'),
   };
 
   return (
@@ -127,6 +129,7 @@ export default function ProfileSheet({
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 function Home({ go }: { go: (v: ProfileView) => void }) {
+  const { tr } = useTranslation();
   const { profile, documents, drones, state, userId, reload } = usePilotData();
   useEffect(() => {
     void reload();
@@ -178,26 +181,26 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
         </Group>
       )}
 
-      <Group title="Credenciales del piloto">
-        <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
-        <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
-        <NavRow icon={<GraduationCap className="w-4 h-4" />} label="Cursos y Hoja de Vida PDF" detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
-        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="Anverso / Reverso" onClick={() => go('wallet')} />
-        <NavRow icon={<Award className="w-4 h-4" />} label="Pasaporte de piloto" detail="Rangos" onClick={() => go('passport')} />
+      <Group title={tr('Credenciales del piloto', 'Pilot Credentials')}>
+        <NavRow icon={<User className="w-4 h-4" />} label={tr('Datos personales', 'Personal details')} detail={profile?.full_name ? undefined : tr('Pendiente', 'Pending')} onClick={() => go('datos')} />
+        <NavRow icon={<FileBadge className="w-4 h-4" />} label={tr('Licencias y certificados', 'Licenses & certificates')} detail={String(documents.length)} onClick={() => go('docs')} />
+        <NavRow icon={<GraduationCap className="w-4 h-4" />} label={tr('Cursos y Hoja de Vida PDF', 'Courses & Resume PDF')} detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label={tr('Carnet de inspección', 'Inspection ID Pass')} detail={tr('Anverso / Reverso', 'Front / Back')} onClick={() => go('wallet')} />
+        <NavRow icon={<Award className="w-4 h-4" />} label={tr('Pasaporte de piloto', 'Pilot Passport')} detail={tr('Rangos', 'Ranks')} onClick={() => go('passport')} />
       </Group>
 
-      <Group title="Mi equipo">
-        <NavRow icon={<DroneIcon className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
-        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label="Baterías y mantenimiento" detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
+      <Group title={tr('Mi equipo', 'My Gear')}>
+        <NavRow icon={<DroneIcon className="w-4 h-4" />} label={tr('Mis drones', 'My drones')} detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
+        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label={tr('Baterías y mantenimiento', 'Batteries & maintenance')} detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
       </Group>
 
-      <Group title="Operación y negocio">
-        <NavRow icon={<Bookmark className="w-4 h-4" />} label="Mis Spots y resumen" detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
-        <NavRow icon={<Calculator className="w-4 h-4" />} label="Cotizador e ingresos" detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
+      <Group title={tr('Operación y negocio', 'Operations & Business')}>
+        <NavRow icon={<Bookmark className="w-4 h-4" />} label={tr('Mis Spots y resumen', 'My Spots & briefing')} detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
+        <NavRow icon={<Calculator className="w-4 h-4" />} label={tr('Cotizador e ingresos', 'Quotes & income')} detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
       </Group>
 
-      <Group title="Preferencias">
-        <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración y límites" onClick={() => go('config')} />
+      <Group title={tr('Preferencias', 'Preferences')}>
+        <NavRow icon={<Settings className="w-4 h-4" />} label={tr('Configuración y límites', 'Settings & limits')} onClick={() => go('config')} />
       </Group>
     </div>
   );
