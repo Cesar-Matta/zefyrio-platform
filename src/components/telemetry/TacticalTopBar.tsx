@@ -32,7 +32,7 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
     kpStatus = 'PELIGRO';
     kpColor = 'text-red-500';
     KpIcon = ShieldAlert;
-  } else if (kpIndex >= L.kpWarn) {
+  } else if (kpIndex > L.kpWarn) {
     kpStatus = 'ALERTA';
     kpColor = 'text-yellow-500';
     KpIcon = Shield;

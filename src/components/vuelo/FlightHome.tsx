@@ -244,6 +244,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
           kpTime={data.kpTime}
           kpSource={data.kpSource}
           kpForecast={data.kpForecast}
+          limits={L}
         />
       </Sheet>
 

@@ -280,20 +280,85 @@ function elementToRingAndCenter(el, fallbackRadiusM) {
     return { center: [cLon, cLat], ring: circleRing(cLon, cLat, Math.max(fallbackRadiusM, Math.min(maxSpan + 40, 250))), isFootprint: false };
   }
   if (el.type === 'relation' && Array.isArray(el.members)) {
-    const outerPts = [];
-    for (const m of el.members) {
-      if (m.role !== 'inner' && Array.isArray(m.geometry)) {
-        for (const p of m.geometry) outerPts.push([p.lon, p.lat]);
-      }
-    }
+    const ways = el.members
+      .filter((m) => m.role !== 'inner' && Array.isArray(m.geometry) && m.geometry.length >= 2)
+      .map((m) => m.geometry.map((p) => [p.lon, p.lat]));
+    const outerPts = ways.flat();
     if (outerPts.length === 0) return null;
     const cLon = outerPts.reduce((s, p) => s + p[0], 0) / outerPts.length;
     const cLat = outerPts.reduce((s, p) => s + p[1], 0) / outerPts.length;
     let maxSpan = 0;
     for (const p of outerPts) maxSpan = Math.max(maxSpan, distMeters([cLon, cLat], p));
-    return { center: [cLon, cLat], ring: circleRing(cLon, cLat, Math.max(fallbackRadiusM, Math.min(maxSpan, 300))), isFootprint: false };
+    if (maxSpan < 60) {
+      return { center: [cLon, cLat], ring: circleRing(cLon, cLat, Math.max(fallbackRadiusM, maxSpan + 40)), isFootprint: false };
+    }
+    // Large sites (military areas, ports, prisons) keep their real outlines:
+    // a capped circle would leave most of the area out of the no-fly data.
+    // Each part becomes its own zone (one hull over parts km apart would cover
+    // everything between them). A chain that never closed is covered by its own
+    // convex hull. Outlines are not simplified: that could cut inside them.
+    const { rings, open } = assembleRings(ways);
+    const parts = [...rings, ...open.filter((c) => c.length >= 3).map(convexHull)].filter((r) => r.length >= 4);
+    if (parts.length) {
+      return parts.map((ring) => {
+        const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+        const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+        return { center: [lon, lat], ring: ring.map((p) => [r5(p[0]), r5(p[1])]), isFootprint: true };
+      });
+    }
+    return { center: [cLon, cLat], ring: circleRing(cLon, cLat, Math.max(fallbackRadiusM, Math.min(maxSpan, 500))), isFootprint: false };
   }
   return null;
+}
+
+const samePt = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7;
+
+/** Joins a relation's outer ways end to end: closed rings, plus the chains that never closed. */
+function assembleRings(ways) {
+  const pool = ways.map((w) => [...w]);
+  const rings = [];
+  const open = [];
+  while (pool.length) {
+    let ring = pool.shift();
+    let grew = true;
+    while (!samePt(ring[0], ring[ring.length - 1]) && grew) {
+      grew = false;
+      for (let i = 0; i < pool.length; i++) {
+        const w = pool[i];
+        const end = ring[ring.length - 1];
+        if (samePt(end, w[0])) ring = ring.concat(w.slice(1));
+        else if (samePt(end, w[w.length - 1])) ring = ring.concat([...w].reverse().slice(1));
+        else continue;
+        pool.splice(i, 1);
+        grew = true;
+        break;
+      }
+    }
+    if (ring.length >= 4 && samePt(ring[0], ring[ring.length - 1])) rings.push(ring);
+    else open.push(ring);
+  }
+  return { rings, open };
+}
+
+/** Convex hull (monotone chain), closed ring. */
+function convexHull(points) {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+  hull.push(hull[0]);
+  return hull;
 }
 
 function formatSensitiveName(cat, rawName) {
@@ -344,25 +409,30 @@ async function buildSensitiveSites() {
   for (const el of data.elements ?? []) {
     const info = classifySensitive(el.tags);
     if (!info) continue;
-    const geom = elementToRingAndCenter(el, info.radiusM);
-    if (!geom) continue;
+    const geoms = elementToRingAndCenter(el, info.radiusM);
+    if (!geoms) continue;
     const rawName = el.tags?.['name:es'] || el.tags?.name || '';
-    candidates.push({
-      osmId: `${el.type[0]}${el.id}`,
-      cat: info.cat,
-      name: formatSensitiveName(info.cat, rawName),
-      hasName: Boolean(rawName.trim()),
-      center: geom.center,
-      ring: geom.ring,
-      isFootprint: geom.isFootprint,
+    const list = Array.isArray(geoms) ? geoms : [geoms];
+    list.forEach((geom, i) => {
+      candidates.push({
+        osmId: `${el.type[0]}${el.id}${list.length > 1 ? `-${i + 1}` : ''}`,
+        cat: info.cat,
+        name: formatSensitiveName(info.cat, rawName),
+        hasName: Boolean(rawName.trim()),
+        center: geom.center,
+        ring: geom.ring,
+        isFootprint: geom.isFootprint,
+      });
     });
   }
 
   // Prefer named footprints over unnamed nodes when deduplicating nearby entries of the same category.
   candidates.sort((a, b) => Number(b.isFootprint) - Number(a.isFootprint) || Number(b.hasName) - Number(a.hasName));
   const kept = [];
+  // Only point/circle entries are dropped as duplicates: an outline may be one
+  // part of a larger site, and overlapping zones do no harm.
   for (const c of candidates) {
-    const dup = kept.some((k) => k.cat === c.cat && distMeters(k.center, c.center) < 120);
+    const dup = !c.isFootprint && kept.some((k) => k.cat === c.cat && distMeters(k.center, c.center) < 120);
     if (!dup) kept.push(c);
   }
 

@@ -346,7 +346,7 @@ const THRESHOLD_PRESETS: Array<{ id: string; label: string; sub: string; patch: 
 ];
 
 function ConfigForm() {
-  const { state, drones } = usePilotData();
+  const { state, profileState, drones } = usePilotData();
   const effectiveSettings = usePilotSettings();
   const [p, setP] = useDraftProfile();
   const [draft, setDraft] = useState<PilotSettings>(() => ({ ...effectiveSettings }));
@@ -417,23 +417,38 @@ function ConfigForm() {
       maxTempC: Math.max(20, Math.min(55, Math.round(maxT))),
     };
     setDraft(finalSettings);
-    setSaving(true);
     setMsg(null);
-    // Apply immediately on this device (updates units, limits and GNSS live)
-    patchPilotData({ localSettings: finalSettings });
-    if (p && state === 'live') {
+    // With an account the settings live there only: a copy kept on the device
+    // while offline could later be lost or overwrite newer ones.
+    if (p) {
+      if (profileState === 'loading') {
+        setMsg({ tone: 'error', text: 'Todavía estamos cargando tu cuenta. Inténtalo en un momento.' });
+        return;
+      }
+      if (profileState === 'offline') {
+        setMsg({ tone: 'error', text: 'Sin conexión con tu cuenta: no se guardó. Inténtalo cuando vuelva la conexión.' });
+        return;
+      }
+      if (profileState !== 'live') {
+        // The account can't store settings right now (not set up or failing):
+        // apply them here so the GO / NO-GO uses them meanwhile.
+        patchPilotData({ localSettings: finalSettings });
+        setMsg({ tone: 'error', text: `Aplicada solo en este equipo. ${stateMessage(profileState) ?? ''}`.trim() });
+        return;
+      }
+      setSaving(true);
       const res = await saveProfile({ ...p, settings: finalSettings });
       setSaving(false);
       if (res.data) {
         patchPilotData({ profile: res.data });
-        setMsg({ tone: 'ok', text: 'Configuración guardada y sincronizada en tu cuenta.' });
+        setMsg({ tone: 'ok', text: 'Configuración guardada en tu cuenta.' });
       } else {
-        setMsg({ tone: 'ok', text: 'Aplicada en este equipo (pendiente de sincronizar en la nube).' });
+        setMsg({ tone: 'error', text: 'No se pudo guardar en tu cuenta. Inténtalo de nuevo.' });
       }
       return;
     }
-    setSaving(false);
-    setMsg({ tone: 'ok', text: 'Configuración aplicada y guardada en este equipo.' });
+    patchPilotData({ localSettings: finalSettings });
+    setMsg({ tone: 'ok', text: 'Configuración guardada en este equipo.' });
   };
 
   return (
@@ -681,9 +696,9 @@ function ConfigForm() {
         </div>
       </div>
 
-      {stateMessage(state) && (
+      {!p && (
         <p className="text-[11px] text-center px-2" style={{ color: 'var(--z-muted)' }}>
-          Tus preferencias de unidades y límites también se guardan en este equipo aunque no hayas iniciado sesión.
+          Sin cuenta, tus preferencias de unidades y límites se guardan solo en este equipo.
         </p>
       )}
     </div>

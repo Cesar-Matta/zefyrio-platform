@@ -255,6 +255,9 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showControls]);
   const [aircrafts, setAircrafts] = useState<AircraftPosition[]>([]);
+  // Without it a failed feed looks exactly like an empty sky.
+  // Tagged with the area it answers, so a new area reads as loading until its own answer arrives.
+  const [adsbResult, setAdsbResult] = useState<{ bbox: string; status: 'ok' | 'unavailable' } | null>(null);
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
   const [notams, setNotams] = useState<Array<{ icaoId: string; id?: string; content?: string }>>([]);
@@ -381,24 +384,34 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     return () => { alive = false; clearInterval(interval); };
   }, [layers.rain]);
 
+  const adsbStatus = adsbResult && adsbResult.bbox === mapState.bbox ? adsbResult.status : 'loading';
+
   useEffect(() => {
     if (!layers.adsb) return;
+    // A slow answer for the area before a pan must not replace the new one.
+    let alive = true;
     const fetchAdsb = async () => {
       try {
         const res = await fetch(`/api/adsb?bbox=${mapState.bbox}`);
         const data = await res.json() as { aircraft?: AircraftPosition[]; source?: string };
+        if (!alive) return;
         if (!res.ok || data.source === 'none') {
+          setAdsbResult({ bbox: mapState.bbox, status: 'unavailable' });
           setAircrafts([]);
           return;
         }
         setAircrafts(data.aircraft ?? []);
+        setAdsbResult({ bbox: mapState.bbox, status: 'ok' });
       } catch (err) {
+        if (!alive) return;
         console.error("ADS-B Fetch Error:", err);
+        setAdsbResult({ bbox: mapState.bbox, status: 'unavailable' });
+        setAircrafts([]);
       }
     };
     fetchAdsb();
     const interval = setInterval(fetchAdsb, 15000);
-    return () => clearInterval(interval);
+    return () => { alive = false; clearInterval(interval); setAdsbResult(null); };
   }, [layers.adsb, mapState.bbox]);
 
   useEffect(() => {
@@ -718,6 +731,14 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                 ));
             })()}
           </>
+        )}
+
+        {layers.adsb && adsbStatus !== 'loading' && aircrafts.length === 0 && (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[1000] bg-[var(--z-card)] backdrop-blur-md px-4 py-2 rounded-xl border border-[var(--z-border)]">
+            <span className="text-[10px] font-medium text-[var(--color-system-orange)]">
+              {adsbStatus === 'unavailable' ? 'TRÁFICO ADS-B NO DISPONIBLE AHORA · REINTENTANDO' : 'SIN TRÁFICO ADS-B EN ESTA ZONA'}
+            </span>
+          </div>
         )}
 
         {layers.adsb && aircrafts.map((ac) => (

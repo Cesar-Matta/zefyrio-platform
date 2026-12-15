@@ -59,11 +59,22 @@ export function readLocalSettings(): PilotSettings {
   }
 }
 
-export function writeLocalSettings(settings: PilotSettings): void {
+// Set when the device copy was saved without an account. Only such settings may
+// move to an account on first sign-in; a mirror of another pilot's account never.
+const LOCAL_SETTINGS_ANON_KEY = 'zefyrio_pilot_settings_anon_v1';
+
+export function writeLocalSettings(settings: PilotSettings, anonymous = false): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(settings));
+    if (anonymous) window.localStorage.setItem(LOCAL_SETTINGS_ANON_KEY, '1');
+    else window.localStorage.removeItem(LOCAL_SETTINGS_ANON_KEY);
   } catch {}
+}
+
+export function localSettingsAreAnonymous(): boolean {
+  if (typeof window === 'undefined') return false;
+  try { return window.localStorage.getItem(LOCAL_SETTINGS_ANON_KEY) === '1'; } catch { return false; }
 }
 
 export interface PilotProfile {

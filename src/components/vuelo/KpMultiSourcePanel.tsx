@@ -10,10 +10,14 @@ import type { KpMultiSourcePayload } from '@/app/api/kp-sources/route';
 import { formatKpBlock } from '@/lib/kpFormat';
 import KpTimelineScrubber from '@/components/weather/KpTimelineScrubber';
 
-function kpTone(kp: number | null): { color: string; label: string; advice: string } {
+// Same thresholds as the GO / CAUTION verdict (the pilot's own Kp limit), so
+// this screen never says "tranquilo" while the home card says caution.
+function kpTone(kp: number | null, limits: { kpStorm: number; kpWarn: number }): { color: string; label: string; advice: string } {
   if (kp === null) return { color: 'var(--color-system-orange)', label: 'Sin lectura', advice: 'Verifica el estado geomagnético antes de despegar.' };
-  if (kp >= 5) return { color: 'var(--color-system-red)', label: `Tormenta G${Math.min(5, Math.floor(kp) - 4)}`, advice: 'Interferencia fuerte en brújula y GNSS. Evita volar o extrema precaución.' };
-  if (kp >= 4) return { color: 'var(--color-system-orange)', label: 'Actividad elevada', advice: 'Posible deriva de GPS/brújula. Mantén línea de vista y calibra si pide.' };
+  const storm = kp >= 5 ? ` · Tormenta G${Math.min(5, Math.floor(kp) - 4)}` : '';
+  if (kp > limits.kpStorm) return { color: kp >= 5 ? 'var(--color-system-red)' : 'var(--color-system-orange)', label: `Sobre tu límite${storm}`, advice: `Kp por encima de tu límite (${limits.kpStorm.toFixed(1)}). Posible deriva de GPS y brújula: mantén línea de vista.` };
+  if (storm) return { color: 'var(--color-system-orange)', label: `Dentro de tu límite${storm}`, advice: 'Tormenta geomagnética, aunque dentro de tu límite: vigila la brújula y el GPS.' };
+  if (kp > limits.kpWarn) return { color: 'var(--color-system-orange)', label: 'Actividad moderada', advice: 'Dentro de tu límite, pero vigila la brújula y el GPS.' };
   return { color: 'var(--color-system-green)', label: 'Tranquilo', advice: 'Campo geomagnético estable. Señal GNSS y brújula confiables para operar.' };
 }
 
@@ -29,7 +33,9 @@ export default function KpMultiSourcePanel({
   kpTime,
   kpSource,
   kpForecast,
+  limits,
 }: {
+  limits: { kpStorm: number; kpWarn: number };
   kpIndex: number | null;
   kpTime?: string | null;
   kpSource?: string | null;
@@ -57,8 +63,9 @@ export default function KpMultiSourcePanel({
     return () => { alive = false; };
   }, []);
 
-  const displayKp = multi?.consensusKp ?? kpIndex;
-  const tone = kpTone(displayKp);
+  // The verdict's Kp, so the big number matches the home card; the other readings are listed below.
+  const displayKp = kpIndex ?? multi?.consensusKp ?? null;
+  const tone = kpTone(displayKp, limits);
   const pct = displayKp != null ? Math.max(0, Math.min(100, (displayKp / 9) * 100)) : 0;
   const activeCount = multi?.sources.filter((s) => s.available).length ?? 0;
 
@@ -76,7 +83,7 @@ export default function KpMultiSourcePanel({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Consenso geomagnético actual
+              Kp actual
             </p>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: tone.color }}>
@@ -153,7 +160,7 @@ export default function KpMultiSourcePanel({
             ))
           ) : (
             (multi?.sources ?? []).map((src) => {
-              const t = kpTone(src.kp);
+              const t = kpTone(src.kp, limits);
               return (
                 <div
                   key={src.id}

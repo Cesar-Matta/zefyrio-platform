@@ -19,7 +19,7 @@ import {
   OPERATION_TYPES, CREW_ROLES, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
 } from '@/lib/flightForm';
 import { formatHours } from '@/lib/flightTotals';
-import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, countChecked, type MissionData } from '@/lib/mission';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, type MissionData } from '@/lib/mission';
 import { importDroneFiles } from '@/lib/droneImport';
 
 const PinPicker = dynamic(() => import('./LogMaps').then((m) => m.PinPicker), { ssr: false });
@@ -28,6 +28,8 @@ export interface ActiveMissionTimer {
   arrivedAt: number;
   checklistStartedAt: number | null;
   flightStartedAt: number | null;
+  /** When "Terminar" was tapped, so the post-flight checklist doesn't count as flight time. */
+  landedAt?: number | null;
   preflightChecks?: Record<string, boolean>;
   postflightChecks?: Record<string, boolean>;
 }
@@ -70,12 +72,13 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   ));
   const [end, setEnd] = useState(() => {
     if (editing?.ended_at) return toLocalInput(new Date(editing.ended_at));
+    const landed = missionTimer?.landedAt ? new Date(missionTimer.landedAt) : now;
     if (timerFlightStart) {
       const startStr = toLocalInput(new Date(timerFlightStart));
-      const nowStr = toLocalInput(now);
-      if (nowStr <= startStr) return toLocalInput(new Date(timerFlightStart + 60_000));
+      const endStr = toLocalInput(landed);
+      if (endStr <= startStr) return toLocalInput(new Date(timerFlightStart + 60_000));
     }
-    return toLocalInput(now);
+    return toLocalInput(landed);
   });
 
   // Mission timing milestones
@@ -124,14 +127,18 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [preChecks, setPreChecks] = useState<Record<string, boolean>>(() => {
     if (existingMission?.preflightChecks) return existingMission.preflightChecks;
     if (missionTimer?.preflightChecks) return missionTimer.preflightChecks;
+    // Older flights only stored yes/no: show those answers as ticks. They are
+    // only saved as a checklist if the pilot edits it.
     if (editing?.preflight_done || editing?.airspace_checked) {
       return {
-        ...(editing.preflight_done ? { airframe: true, batteries: true } : {}),
+        ...(editing.preflight_done ? Object.fromEntries(DRONE_CHECKS.map((id) => [id, true])) : {}),
         ...(editing.airspace_checked ? { airspace: true } : {}),
       };
     }
     return {};
   });
+  // A saved flight keeps its stored answers unless the checklist is changed in this edit.
+  const [preTouched, setPreTouched] = useState(false);
   const [postChecks, setPostChecks] = useState<Record<string, boolean>>(() =>
     existingMission?.postflightChecks ?? missionTimer?.postflightChecks ?? {}
   );
@@ -274,7 +281,6 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
 
     const arrivedD = arrivedAt ? fromLocalInput(arrivedAt) : null;
     const checklistD = checklistAt ? fromLocalInput(checklistAt) : null;
-    const preDoneCount = countChecked(preChecks, PREFLIGHT_ITEMS);
     const missionPayload: MissionData = {
       ...(orderedBy.trim() ? { orderedBy: orderedBy.trim() } : {}),
       ...(clientJob.trim() ? { company: clientJob.trim() } : {}),
@@ -284,7 +290,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       ...(arrivedD ? { arrivedAt: arrivedD.toISOString() } : {}),
       ...(checklistD ? { checklistStartedAt: checklistD.toISOString() } : {}),
       ...(misMinR.val != null ? { missionMinutes: misMinR.val } : {}),
-      ...(Object.keys(preChecks).length ? { preflightChecks: preChecks } : {}),
+      ...(Object.keys(preChecks).length && (!editing || preTouched || existingMission?.preflightChecks) ? { preflightChecks: preChecks } : {}),
       ...(Object.keys(postChecks).length ? { postflightChecks: postChecks } : {}),
       ...(fltCntR.val != null ? { flightsCount: fltCntR.val } : {}),
       ...(phoCntR.val != null ? { photosCount: phoCntR.val } : {}),
@@ -340,8 +346,9 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       observer_name: observer.trim() || null,
       client_job: clientJob.trim() || null,
       battery_end_pct: endPctR.val ?? null,
-      preflight_done: Object.keys(preChecks).length > 0 ? preDoneCount > 0 : (editing ? editing.preflight_done ?? null : false),
-      airspace_checked: Object.keys(preChecks).length > 0 ? preChecks.airspace === true : (editing ? editing.airspace_checked ?? null : false),
+      // "Dron revisado" means every drone item, not any item of the list.
+      preflight_done: editing && !preTouched ? editing.preflight_done ?? null : DRONE_CHECKS.every((id) => preChecks[id] === true),
+      airspace_checked: editing && !preTouched ? editing.airspace_checked ?? null : preChecks.airspace === true,
       notes: notes.trim() || undefined,
     };
     try {
@@ -485,7 +492,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         <div className="flex justify-end px-3.5 py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
           <button
             type="button"
-            onClick={() => setPreChecks(allMap(PREFLIGHT_ITEMS, preDone < PREFLIGHT_ITEMS.length))}
+            onClick={() => { setPreTouched(true); setPreChecks(allMap(PREFLIGHT_ITEMS, preDone < PREFLIGHT_ITEMS.length)); }}
             className="flex items-center gap-1 text-[12px] font-semibold"
             style={{ color: 'var(--z-cyan)' }}
           >
@@ -499,7 +506,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             label={it.label}
             hint={it.hint}
             checked={preChecks[it.id] === true}
-            onChange={(v) => setPreChecks((p) => ({ ...p, [it.id]: v }))}
+            onChange={(v) => { setPreTouched(true); setPreChecks((p) => ({ ...p, [it.id]: v })); }}
           />
         ))}
       </Group>

@@ -9,6 +9,33 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 14 de diciembre de 2026 · Sin publicar · Revisión a fondo de los últimos 8 cambios
+
+Se revisó todo lo publicado desde el 14 de diciembre (zonas de Honduras, pantallas nuevas, bitácora guiada, importador, configuración del piloto). Se corrigió:
+
+- **Tráfico aéreo:** si el servicio falla, vuelve el aviso «no disponible» en vez de parecer un cielo vacío. Una respuesta vieja ya no reemplaza la de la zona nueva.
+- **Configuración del piloto:**
+  - Con cuenta, se guarda solo en la cuenta y la app avisa si no se pudo. Los límites de otro piloto ya no se quedan en una tablet compartida.
+  - Los límites hechos sin cuenta pasan a la cuenta nueva al entrar por primera vez.
+- **Importador de registros:**
+  - La altura máxima ya no confunde la altura sobre el mar con la del vuelo: fotos DJI, SRT, GPX y KML.
+  - Las horas UTC de AirData ya no salen desfasadas.
+- **Bitácora:**
+  - El aterrizaje es cuando se toca «Terminar», sin sumar el tiempo del checklist post-vuelo.
+  - «Dron revisado» exige los 4 puntos del dron. Al editar un vuelo antiguo se conservan sus respuestas.
+- **Lluvia:** si el aeropuerto cercano reporta lluvia o tormenta, la app dice VUELO CANCELADO aunque el modelo del clima no dé cantidad.
+- **Kp:** la pantalla de Kp muestra el mismo valor y usa el mismo límite del piloto que la tarjeta principal y la barra superior.
+- **Sitios sensibles de Honduras:** los sitios grandes mapeados como relaciones mantienen su contorno real, sin recortarse a un círculo de 300 m. Ningún contorno se descarta como duplicado.
+- **Auditoría:** 5 rondas de `/code-review high`. Ronda 1: 9 hallazgos importantes; ronda 2: 5; ronda 3: 6; ronda 4: 6; ronda 5: 3. Todos corregidos.
+  - Por la regla de máximo 5 rondas, los arreglos de la ronda 5 no tienen una sexta revisión.
+  - tsc, lint y build pasan.
+  - Se probó el importador con archivos de ejemplo y la app en Tegucigalpa: VUELO CANCELADO por Toncontín y la pantalla de Kp.
+- **Pendiente (menor):**
+  - Cambiar la unidad del viento antes de guardar borra lo escrito.
+  - La lluvia del aeropuerto cuenta igual aunque sea llovizna ligera o nieve arrastrada.
+  - Un vuelo antiguo editado muestra los 4 puntos del dron marcados si se guardó como «dron revisado».
+  - Los conteos por categoría de sitios sensibles cuentan cada parte por separado.
+
 ### 14 de diciembre de 2026 · Publicado · Nubes infrarrojas a colores y nuevo lema «Centro de Operaciones para Pilotos de Drones»
 
 - **Nubes infrarrojas a colores (ambos hemisferios):** cambiada la capa infrarroja de escala de grises (`globalir`) a infrarrojo realzado a colores (`globalir-ott`), que resalta en **azul, verde, amarillo, naranja y rojo** los topes nubosos fríos y núcleos de tormenta las 24 h (día y noche) en todo el planeta, con leyenda discreta `IR · Tormenta` en la esquina inferior izquierda cuando la capa está activa.

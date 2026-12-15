@@ -181,7 +181,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   // Step 3: Finishing flight opens Post-flight Checklist before saving
   const openPostFlightGate = () => {
     if (!missionTimer) return;
-    setPostGate({ timer: missionTimer, checks: {} });
+    setPostGate({ timer: { ...missionTimer, landedAt: Date.now() }, checks: {} });
   };
 
   const finishPostGateToForm = () => {
