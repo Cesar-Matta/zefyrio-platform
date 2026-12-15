@@ -22,3 +22,6 @@ test-results/
 
 # Landing: repo aparte (Cesar-Matta/zefyrio-landing)
 landing/
+
+# Raw large AIP / CONANP source downloads (processed GeoJSONs live in public/data/aip/)
+scripts/aip/sources/*/raw/

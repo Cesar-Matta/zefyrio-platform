@@ -8,9 +8,10 @@
 // instead of pretending.
 
 import { createClient } from '@/lib/supabase/client';
-import type { DroneBattery, MaintenanceRecord } from '@/lib/batteries';
+import type { DroneBattery, MaintenanceRecord, MaintenanceTask, MaintenanceLogEntry } from '@/lib/batteries';
 import type { FavoriteSpot, MorningBriefPref } from '@/lib/spots';
 import type { MissionQuote } from '@/lib/quotes';
+import type { PilotCourse } from '@/lib/courses';
 import { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem } from '@/lib/pilotExpiry';
 
 export { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem };
@@ -52,6 +53,11 @@ export interface PilotSettings {
   // Battery health & drone maintenance records
   batteries?: DroneBattery[];
   maintenance?: MaintenanceRecord[];
+  maintenanceTasks?: MaintenanceTask[];
+  maintenanceLog?: MaintenanceLogEntry[];
+
+  // Drone courses & specializations for RPAS CV
+  courses?: PilotCourse[];
 
   // Favorite spots & morning briefing (Fase 4)
   favoriteSpots?: FavoriteSpot[];

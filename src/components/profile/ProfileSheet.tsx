@@ -5,7 +5,7 @@
 // Everything is private to the pilot: rows and files are only theirs.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2, ShieldCheck, BatteryCharging, Bookmark, Award, Calculator } from 'lucide-react';
+import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2, ShieldCheck, BatteryCharging, Bookmark, Award, Calculator, GraduationCap } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
@@ -22,6 +22,7 @@ import InspectionWallet from './InspectionWallet';
 import SpotsManager, { type SpotLocation } from './SpotsManager';
 import PilotPassport from './PilotPassport';
 import QuoteCalculator from './QuoteCalculator';
+import CoursesManager from './CoursesManager';
 import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
@@ -29,7 +30,7 @@ import { OPERATION_TYPES, AUTHORITIES } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
 
-export type ProfileView = 'home' | 'wallet' | 'datos' | 'docs' | 'drones' | 'batteries' | 'spots' | 'passport' | 'quotes' | 'config';
+export type ProfileView = 'home' | 'wallet' | 'datos' | 'docs' | 'courses' | 'drones' | 'batteries' | 'spots' | 'passport' | 'quotes' | 'config';
 
 const COUNTRIES = [
   ['CO', 'Colombia'], ['HN', 'Honduras'], ['US', 'Estados Unidos'], ['MX', 'México'], ['GT', 'Guatemala'],
@@ -72,6 +73,7 @@ export default function ProfileSheet({
     wallet: 'Carnet de inspección',
     datos: 'Datos personales',
     docs: 'Licencias y certificados',
+    courses: 'Cursos y Hoja de Vida',
     drones: 'Mis drones',
     batteries: 'Baterías y mantenimiento',
     spots: 'Mis Spots y resumen',
@@ -79,18 +81,15 @@ export default function ProfileSheet({
     quotes: 'Cotizador e ingresos',
     config: 'Configuración',
   };
-  const backTarget: ProfileView = startView === 'wallet' ? 'wallet' : 'home';
-  const backLabel = editingDoc
-    ? 'Licencias y certificados'
-    : backTarget === 'wallet'
-      ? 'Carnet de inspección'
-      : 'Mi perfil';
+  const backTarget: ProfileView = startView === 'wallet' && view !== 'home' ? 'home' : 'home';
+  const backLabel = editingDoc ? 'Licencias y certificados' : 'Mi perfil';
   const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView(backTarget)) : null;
 
   const subtitleMap: Partial<Record<ProfileView, string>> = {
     home: 'Identidad, equipo, operación y ajustes',
-    wallet: 'Tus credenciales listas para inspección en campo',
-    batteries: 'Ciclos LiPo, almacenamiento y revisiones por horas',
+    wallet: 'Anverso y reverso listos para inspección o impresión',
+    courses: 'Especializaciones en drones y Hoja de Vida en PDF',
+    batteries: 'Ciclos LiPo (-1 / +1) y mantenimiento administrable',
     spots: 'Tus sitios favoritos de vuelo y aviso matutino',
     passport: 'Rangos, logros y tarjeta compartible',
     quotes: 'Cotizaciones en PDF y control de ingresos mensuales',
@@ -106,16 +105,11 @@ export default function ProfileSheet({
         </button>
       )}
       {view === 'home' && <Home go={setView} />}
-      {view === 'wallet' && (
-        <InspectionWallet
-          onEditProfile={() => setView('datos')}
-          onEditDocs={() => setView('docs')}
-          onEditDrones={() => setView('drones')}
-        />
-      )}
-      {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : backTarget)} />}
+      {view === 'wallet' && <InspectionWallet onEdit={() => setView('home')} />}
+      {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : 'home')} />}
       {view === 'docs' && !editingDoc && <DocsList onEdit={setEditingDoc} />}
       {view === 'docs' && editingDoc && <DocEditor initial={editingDoc} onDone={() => setEditingDoc(null)} />}
+      {view === 'courses' && <CoursesManager />}
       {view === 'drones' && <DroneManager />}
       {view === 'batteries' && <BatteryManager />}
       {view === 'spots' && (
@@ -187,7 +181,8 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
       <Group title="Credenciales del piloto">
         <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
         <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
-        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="En campo" onClick={() => go('wallet')} />
+        <NavRow icon={<GraduationCap className="w-4 h-4" />} label="Cursos y Hoja de Vida PDF" detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="Anverso / Reverso" onClick={() => go('wallet')} />
         <NavRow icon={<Award className="w-4 h-4" />} label="Pasaporte de piloto" detail="Rangos" onClick={() => go('passport')} />
       </Group>
 

@@ -9,6 +9,18 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Mapa Oficial de México (NOM-107), Menú en tarjetas 2×2 sin scroll, Carnet minimalista, Baterías (-1/+1) + Mantenimiento administrable y Cursos/Hoja de Vida PDF
+
+- **Mapa Oficial de México (`scripts/aip/build-mx-zones.mjs`, `public/data/aip/mx*.geojson`, `aipBackup.ts`, `airspaces/route.ts`):**
+  - **1,208 zonas oficiales (solo 1.4 MB total)** según **NOM-107-SCT3-2019**: 145 zonas `ENR 5.1` de SENEAM (Zócalo, Marte, Santa Fe, reclusorios, Laguna Verde), 69 aeropuertos principales `AD 2` con radio NO-GO de 9.2 km + **anillo de PRECAUCIÓN 9.2–18.5 km (máx. 100 m AGL)**, 494 aeródromos vigentes AFAC (9.2 km), 201 helipuertos vigentes AFAC (900 m) y 230 Áreas Naturales Protegidas CONANP 2024 (simplificadas de 20 MB a 338 KB).
+  - Las zonas oficiales `ENR 5.1` de México y Honduras ahora reemplazan siempre a las copias de OpenAIP en `/api/airspaces`.
+  - `.gitignore` excluye `scripts/aip/sources/*/raw/` para nunca subir archivos crudos de 20 MB a Git.
+- **Menú principal compacto en tarjetas 2×2 sin scroll (`UserMenu.tsx`):** tarjetas *Piloto*, *Equipo*, *Carnet* y *Cotizador* ordenadas por importancia + *Configuración y límites* afuera.
+- **Carnet de Inspección minimalista (`InspectionWallet.tsx`, `ProfileSheet.tsx`):** muestra **solo el Carnet** (Anverso y Reverso juntos en la misma pantalla) con únicamente **«Editar datos»** (te lleva a *Mi perfil*, único lugar para editar) e **«Imprimir PDF»**.
+- **Baterías y Mantenimiento Preventivo (`BatteryManager.tsx`, `batteries.ts`):** botones **`−1`** y **`+1` ciclo** en cada batería, y mantenimiento preventivo 100 % administrable (crear tareas con intervalo en horas, registrar revisiones con nota y ver historial por dron).
+- **Cursos RPAS y Hoja de Vida PDF (`CoursesManager.tsx`, `courses.ts`, `ProfileSheet.tsx`):** registro de 12 especializaciones con drones (fotogrametría, termografía, LiDAR, HSE, nocturno, BVLOS, agricultura, etc.) + exportación en 1 toque de **Hoja de Vida RPAS (PDF)** automática.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (Carnet minimalista, Cursos + Hoja de Vida PDF, Baterías -1/+1 + Mantenimiento con historial, 0 errores) y verificación en vivo de `/api/airspaces` en Ciudad de México (`181` zonas MX, Zócalo, Marte y 5 anillos 18.5 km activos). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Corrección de Impresión PDF móvil/PWA y sesión Google en Perfil/Carnet
 
 - **Impresión PDF confiable en celular y PWA (`printHtml.ts`, `globals.css`):** al tocar *Imprimir PDF* (en Carnet, Cotizador, Pasaporte o Reporte de Misión) ahora abre una **vista previa limpia en pantalla completa** con barra superior fija: **«Imprimir / PDF»** (100 % síncrono al toque para que Safari/Chrome móvil no lo bloquee) y **«Descargar»** (archivo HTML listo para abrir/compartir incluso si la app instalada bloquea `window.print()`).

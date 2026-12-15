@@ -1,21 +1,36 @@
-// LiPo / LiHV Battery health, storage alerts, and drone maintenance helpers.
-// Persisted inside PilotSettings (Supabase pilot_profiles.settings JSONB + localStorage).
-
-export type BatteryStatus = 'storage' | 'charged' | 'retired';
+// LiPo / LiHV Battery Health & Customizable Drone Preventive Maintenance.
 
 export interface DroneBattery {
   id: string;
   droneId: string;
-  label: string;
+  label: string;          // e.g. "B1", "B2", "Plus 1"
   serial?: string;
   cycles: number;
-  maxCycles: number;
-  status: BatteryStatus;
-  lastUsedAt: string | null;
-  lastChargedAt: string | null;
+  maxCycles: number;      // typical LiPo lifespan: 200 cycles
+  status: 'storage' | 'charged';
+  lastUsedAt: string | null;     // ISO timestamp
+  lastChargedAt: string | null;  // ISO timestamp
+}
+
+export interface MaintenanceTask {
+  id: string;
+  droneId: string;
+  title: string;
+  intervalHours: number;
+  lastDoneAtHours: number;
+  lastDoneAt: string | null;
+}
+
+export interface MaintenanceLogEntry {
+  id: string;
+  droneId: string;
+  taskTitle: string;
+  hoursAtService: number;
+  date: string;           // ISO timestamp
   notes?: string;
 }
 
+/** Legacy shape kept optional for backward compatibility with existing records. */
 export interface MaintenanceRecord {
   droneId: string;
   propsHoursAtCheck: number;
@@ -28,55 +43,86 @@ export const SERVICE_INTERVAL_H = 100;
 export const CHARGED_WARN_DAYS = 5;
 export const IDLE_WARN_DAYS = 45;
 
-function daysSince(iso: string | null): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return null;
-  return Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
+export function defaultTasksForDrone(droneId: string, legacy?: MaintenanceRecord): MaintenanceTask[] {
+  return [
+    {
+      id: `default-props-${droneId}`,
+      droneId,
+      title: 'Revisión / cambio de hélices',
+      intervalHours: PROPS_INTERVAL_H,
+      lastDoneAtHours: legacy?.propsHoursAtCheck ?? 0,
+      lastDoneAt: legacy?.lastCheckAt ?? null,
+    },
+    {
+      id: `default-imu-${droneId}`,
+      droneId,
+      title: 'Calibración de IMU y brújula',
+      intervalHours: 25,
+      lastDoneAtHours: 0,
+      lastDoneAt: null,
+    },
+    {
+      id: `default-service-${droneId}`,
+      droneId,
+      title: 'Servicio general (motores, gimbal, tornillería)',
+      intervalHours: SERVICE_INTERVAL_H,
+      lastDoneAtHours: legacy?.serviceHoursAtCheck ?? 0,
+      lastDoneAt: legacy?.lastCheckAt ?? null,
+    },
+  ];
 }
 
-export function batteryAssessment(b: DroneBattery): {
+export function daysSince(iso: string | null, nowMs = Date.now()): number | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((nowMs - t) / 86_400_000));
+}
+
+export interface BatteryAssessment {
   healthPct: number;
-  tone: 'good' | 'warn' | 'bad' | 'muted';
+  tone: 'good' | 'warn' | 'bad';
   alert: string | null;
-} {
-  if (b.status === 'retired') {
-    return { healthPct: 0, tone: 'muted', alert: 'Retirada de servicio' };
-  }
-  const maxC = Math.max(50, b.maxCycles || 200);
-  const ratio = b.cycles / maxC;
-  const healthPct = Math.max(0, Math.min(100, Math.round((1 - ratio) * 100)));
+}
 
-  const chargedDays = b.status === 'charged' ? daysSince(b.lastChargedAt) : null;
-  const idleDays = daysSince(b.lastUsedAt);
+export function batteryAssessment(b: DroneBattery, nowMs = Date.now()): BatteryAssessment {
+  const max = Math.max(50, b.maxCycles || 200);
+  const usedRatio = Math.min(1, Math.max(0, b.cycles / max));
+  const healthPct = Math.max(15, Math.round(100 - usedRatio * 35));
 
-  if (ratio >= 1) {
-    return { healthPct, tone: 'bad', alert: `Superó ${maxC} ciclos · revisar o retirar` };
+  const chargedDays = b.status === 'charged' ? daysSince(b.lastChargedAt, nowMs) : null;
+  const idleDays = daysSince(b.lastUsedAt, nowMs);
+
+  if (chargedDays !== null && chargedDays >= CHARGED_WARN_DAYS) {
+    return {
+      healthPct,
+      tone: 'bad',
+      alert: `Lleva ${chargedDays} días cargada al 100%. Descárgala a almacenamiento (40–60%).`,
+    };
   }
-  if (chargedDays != null && chargedDays >= CHARGED_WARN_DAYS) {
+  if (b.cycles >= max * 0.85) {
     return {
       healthPct,
       tone: 'warn',
-      alert: `Lleva ${chargedDays} días al 100% · pasar a almacenamiento`,
+      alert: `${b.cycles}/${max} ciclos: próxima a retiro preventivo.`,
     };
   }
-  if (ratio >= 0.8) {
-    return { healthPct, tone: 'warn', alert: `Vida útil baja (${b.cycles}/${maxC} ciclos)` };
-  }
-  if (idleDays != null && idleDays >= IDLE_WARN_DAYS) {
-    return { healthPct, tone: 'warn', alert: `${idleDays} días sin uso · hacer ciclo de mantenimiento` };
+  if (idleDays !== null && idleDays >= IDLE_WARN_DAYS) {
+    return {
+      healthPct,
+      tone: 'warn',
+      alert: `${idleDays} días sin uso: revisa voltaje y haz un ciclo de mantenimiento.`,
+    };
   }
   return { healthPct, tone: 'good', alert: null };
 }
 
-export function maintenanceStatus(droneHours: number, rec?: MaintenanceRecord | null): {
-  propsSince: number;
-  propsDue: boolean;
-  serviceSince: number;
-  serviceDue: boolean;
-} {
-  const propsSince = Math.max(0, Math.round((droneHours - (rec?.propsHoursAtCheck ?? 0)) * 10) / 10);
-  const serviceSince = Math.max(0, Math.round((droneHours - (rec?.serviceHoursAtCheck ?? 0)) * 10) / 10);
+export function maintenanceStatus(
+  totalDroneHours: number,
+  record: MaintenanceRecord | undefined,
+): { propsSince: number; propsDue: boolean; serviceSince: number; serviceDue: boolean } {
+  const propsSince = Math.max(0, Math.round((totalDroneHours - (record?.propsHoursAtCheck ?? 0)) * 10) / 10);
+  const serviceSince = Math.max(0, Math.round((totalDroneHours - (record?.serviceHoursAtCheck ?? 0)) * 10) / 10);
   return {
     propsSince,
     propsDue: propsSince >= PROPS_INTERVAL_H,

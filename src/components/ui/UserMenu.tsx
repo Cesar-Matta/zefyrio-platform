@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
-  FileBadge, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Bookmark, Award, Calculator, Shield,
+  Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
+  Calculator, Shield,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -229,9 +229,9 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
           </div>
 
-          {/* Map-only Wind layer toggle (search removed: already in top bar) */}
+          {/* Map-only Wind layer toggle */}
           {activeTab === 'mapa' && onToggleWindy && (
-            <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
               <MenuItem
                 icon={Wind}
                 label={showWindy ? 'Volver al mapa aeronáutico' : 'Abrir capa de viento animado'}
@@ -240,36 +240,53 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
           )}
 
-          {/* Credenciales del piloto */}
-          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
-              Piloto y credenciales
+          {/* Compact 2x2 Cards (zero scroll!): Piloto, Equipo, Carnet, Negocio */}
+          <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
+              Centro de piloto
             </p>
-            <MenuItem icon={ShieldCheck} label="Carnet de inspección" onClick={() => { setOpen(false); setProfileView('wallet'); }} />
-            <MenuItem icon={Award} label="Pasaporte de piloto" onClick={() => { setOpen(false); setProfileView('passport'); }} />
-            <MenuItem icon={FileBadge} label="Licencias y documentos" onClick={() => { setOpen(false); setProfileView('docs'); }} />
-            <MenuItem icon={User} label="Mi perfil completo" onClick={() => { setOpen(false); setProfileView('home'); }} />
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { view: 'home' as ProfileView, label: 'Piloto', sub: 'Perfil, docs y CV', icon: User },
+                { view: 'batteries' as ProfileView, label: 'Equipo', sub: 'Baterías y mant.', icon: BatteryCharging },
+                { view: 'wallet' as ProfileView, label: 'Carnet', sub: 'Anverso y reverso', icon: ShieldCheck },
+                { view: 'quotes' as ProfileView, label: 'Cotizador', sub: 'PDF e ingresos', icon: Calculator },
+              ]).map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.view}
+                    type="button"
+                    onClick={() => { setOpen(false); setProfileView(card.view); }}
+                    className="rounded-2xl p-2.5 flex items-center gap-2 text-left transition active:scale-[0.97]"
+                    style={{
+                      background: 'var(--z-card)',
+                      border: '1px solid var(--z-border)',
+                      color: 'var(--z-text)',
+                    }}
+                  >
+                    <div
+                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold leading-tight truncate">{card.label}</p>
+                      <p className="text-[10px] truncate" style={{ opacity: 0.65 }}>{card.sub}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Equipo y operación diaria */}
-          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
-              Equipo y operación
-            </p>
-            <MenuItem icon={DroneIcon} label="Mis drones" onClick={() => { setOpen(false); setProfileView('drones'); }} />
-            <MenuItem icon={BatteryCharging} label="Baterías y mantenimiento" onClick={() => { setOpen(false); setProfileView('batteries'); }} />
-            <MenuItem icon={Bookmark} label="Mis Spots y resumen" onClick={() => { setOpen(false); setProfileView('spots'); }} />
-            <MenuItem icon={Calculator} label="Cotizador e ingresos" onClick={() => { setOpen(false); setProfileView('quotes'); }} />
-          </div>
-
-          {/* Configuración */}
-          <div className="py-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
+          {/* Configuración afuera + Alertas */}
+          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <MenuItem icon={Settings} label="Configuración y límites" onClick={() => { setOpen(false); setProfileView('config'); }} />
           </div>
 
-          {/* Weather alerts */}
-          <div className="p-3.5 flex flex-col gap-1.5 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Alertas</p>
+          <div className="px-3.5 py-2.5 flex flex-col gap-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <PushNotificationManager />
           </div>
 
