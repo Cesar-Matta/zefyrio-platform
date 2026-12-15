@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
+  Bookmark, Award, Calculator,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -15,6 +16,7 @@ import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
 import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileSheet';
+import type { SpotLocation } from '@/components/profile/SpotsManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
 
@@ -36,6 +38,8 @@ interface UserMenuProps {
   onOpenSearch?: () => void;
   showWindy?: boolean;
   onToggleWindy?: () => void;
+  currentLocation?: SpotLocation | null;
+  onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
 }
 
 const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
@@ -47,7 +51,7 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; sub: string; icon: typeof Clo
   { id: 'bitacora', label: 'Bitácora', sub: 'Vuelos y PDF',   icon: BookOpen },
 ];
 
-export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWindy, onToggleWindy }: UserMenuProps) {
+export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(
     isDevBypass ? { email: 'dev@zefyrio.local', user_metadata: { full_name: 'Dev Mode' } } : null
@@ -242,6 +246,9 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
               Piloto y equipo
             </p>
             <MenuItem icon={ShieldCheck} label="Carnet de inspección" onClick={() => { setOpen(false); setProfileView('wallet'); }} />
+            <MenuItem icon={Bookmark} label="Mis Spots y resumen" onClick={() => { setOpen(false); setProfileView('spots'); }} />
+            <MenuItem icon={Award} label="Pasaporte de piloto" onClick={() => { setOpen(false); setProfileView('passport'); }} />
+            <MenuItem icon={Calculator} label="Cotizador e ingresos" onClick={() => { setOpen(false); setProfileView('quotes'); }} />
             <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); setProfileView('home'); }} />
             <MenuItem icon={DroneIcon} label="Mis drones" onClick={() => { setOpen(false); setProfileView('drones'); }} />
             <MenuItem icon={BatteryCharging} label="Baterías y mantenimiento" onClick={() => { setOpen(false); setProfileView('batteries'); }} />
@@ -273,7 +280,14 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
       )}
 
       {profileView && (
-        <ProfileSheet key={profileView} open onClose={() => setProfileView(null)} startView={profileView} />
+        <ProfileSheet
+          key={profileView}
+          open
+          onClose={() => setProfileView(null)}
+          startView={profileView}
+          currentLocation={currentLocation}
+          onSelectSpot={onSelectSpot}
+        />
       )}
 
       <Sheet

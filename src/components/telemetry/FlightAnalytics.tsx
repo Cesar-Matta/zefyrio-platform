@@ -11,7 +11,8 @@ import {
 import DroneIcon from "@/components/ui/DroneIcon";
 import { kmhToKt } from '@/lib/units';
 import { loadCachedSessions, fetchSessions, type FlightSessionRow } from "@/lib/api/sessions";
-import { usePilotData } from "@/components/profile/usePilotData";
+import { usePilotData, usePilotSettings } from "@/components/profile/usePilotData";
+import { computeMonthlyIncome, formatMoney, type QuoteCurrency } from "@/lib/quotes";
 import { droneLabel } from "@/lib/api/pilot";
 import { computeTotals, formatHours, type TotalsRow, type PeriodBucket } from "@/lib/flightTotals";
 import { fromFt } from "@/lib/flightForm";
@@ -167,6 +168,10 @@ export default function FlightAnalytics() {
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
   const [copied, setCopied] = useState(false);
   const { drones, profile, documents } = usePilotData();
+  const pilotSettings = usePilotSettings();
+  const income = useMemo(() => computeMonthlyIncome(pilotSettings.quotes ?? []), [pilotSettings.quotes]);
+  const paidMonthEntries = Object.entries(income.monthPaidByCurrency) as Array<[QuoteCurrency, number]>;
+  const pendingMonthEntries = Object.entries(income.monthPendingByCurrency) as Array<[QuoteCurrency, number]>;
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
 
   const totals = useMemo(() => computeTotals(sessions, {
@@ -419,6 +424,26 @@ export default function FlightAnalytics() {
       {/* Drone & Client breakdowns (no "Horas por piloto") */}
       <HoursList title="Horas por dron" rows={totals.byDrone} />
       <HoursList title="Horas por cliente o misión" rows={totals.byClient} />
+
+      {/* Monthly income card from Cotizador */}
+      {income.totalQuotes > 0 && (
+        <div className="rounded-[22px] p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] font-bold" style={{ color: 'var(--z-text)' }}>Ingresos del mes (Cotizador)</p>
+            <span className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>{income.totalPaidCount} pagadas</span>
+          </div>
+          <p className="text-[20px] font-extrabold font-data" style={{ color: 'var(--color-system-green)' }}>
+            {paidMonthEntries.length > 0
+              ? paidMonthEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')
+              : 'Sin cobros este mes'}
+          </p>
+          {pendingMonthEntries.length > 0 && (
+            <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
+              En curso / por cobrar: <b className="font-data">{pendingMonthEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
+            </p>
+          )}
+        </div>
+      )}
 
       {totals.flights === 0 && (
         <div className="rounded-[20px] p-3.5 flex items-center gap-2.5 text-[12px]" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}>

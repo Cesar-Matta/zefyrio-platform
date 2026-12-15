@@ -9,6 +9,8 @@
 
 import { createClient } from '@/lib/supabase/client';
 import type { DroneBattery, MaintenanceRecord } from '@/lib/batteries';
+import type { FavoriteSpot, MorningBriefPref } from '@/lib/spots';
+import type { MissionQuote } from '@/lib/quotes';
 import { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem } from '@/lib/pilotExpiry';
 
 export { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem };
@@ -50,6 +52,13 @@ export interface PilotSettings {
   // Battery health & drone maintenance records
   batteries?: DroneBattery[];
   maintenance?: MaintenanceRecord[];
+
+  // Favorite spots & morning briefing (Fase 4)
+  favoriteSpots?: FavoriteSpot[];
+  morningBrief?: MorningBriefPref;
+
+  // Mission quotes & monthly income tracking (Fase 6)
+  quotes?: MissionQuote[];
 }
 
 const LOCAL_SETTINGS_KEY = 'zefyrio_pilot_settings_v1';

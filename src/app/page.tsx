@@ -361,6 +361,17 @@ export default function Home() {
 
   const isMapTab = activeTab === 'mapa';
 
+  const currentSpotLocation = hasLocation && effectiveLat !== null && effectiveLon !== null
+    ? { name: placeTitle, lat: effectiveLat, lon: effectiveLon }
+    : null;
+
+  const handleSelectSpot = async (spot: { name: string; lat: number; lon: number }, targetTab: 'vuelo' | 'mapa') => {
+    setViewingAirport({ icao: 'SPOT', name: spot.name, lat: spot.lat, lon: spot.lon });
+    setActiveTab(targetTab);
+    if (targetTab === 'mapa') setShowWindy(false);
+    await handleSyncLocation(spot.lat, spot.lon);
+  };
+
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex items-center justify-center p-0 md:p-4 font-sans theme-transition"
       style={{ backgroundColor: 'var(--z-bg)' }}>
@@ -407,6 +418,8 @@ export default function Home() {
                 onOpenSearch={() => setSearchOpen(true)}
                 showWindy={showWindy}
                 onToggleWindy={() => setShowWindy((v) => !v)}
+                currentLocation={currentSpotLocation}
+                onSelectSpot={handleSelectSpot}
               />
             </div>
 
@@ -496,6 +509,8 @@ export default function Home() {
                       onOpenSearch={() => setSearchOpen(true)}
                       showWindy={showWindy}
                       onToggleWindy={() => setShowWindy((v) => !v)}
+                      currentLocation={currentSpotLocation}
+                      onSelectSpot={handleSelectSpot}
                     />
                   </div>
                   <div className="flex-1 relative overflow-hidden">
@@ -556,6 +571,8 @@ export default function Home() {
                         onOpenSearch={() => setSearchOpen(true)}
                         showWindy={showWindy}
                         onToggleWindy={() => setShowWindy((v) => !v)}
+                        currentLocation={currentSpotLocation}
+                        onSelectSpot={handleSelectSpot}
                       />
                     </div>
                   </div>

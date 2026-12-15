@@ -9,6 +9,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Plan «Hábito Diario» (Fases 4–6) y Plan de Superadministrador
+
+- **Fase 4 · «Mis Spots» Favoritos y Resumen Matutino Automático:** nueva pantalla completa desde el menú de usuario y perfil para guardar lugares habituales de vuelo en 1 toque (con notas de obstáculos/permisos), saltar directo a su clima o mapa, y configurar el aviso matutino automático (hora y spot preferido) con activación directa de notificaciones Push.
+- **Fase 5 · «Pasaporte de Piloto»:** tarjeta compartible estilo Apple Fitness con horas acumuladas, vuelos, lugares volados y 8 logros desbloqueables automáticos, con exportación a PDF y texto listo para compartir (con ícono de dron).
+- **Fase 6 · Cotizador Rápido y Control de Ingresos:** calculadora en 30 segundos (cliente, proyecto, servicio, moneda COP/USD/MXN/HNL/EUR, horas, baterías, desplazamiento, edición, descuento e impuestos), estados (`Borrador`, `Enviada`, `Aprobada`, `Pagada`), exportación a PDF con membrete Zefyrio, copiado rápido para WhatsApp y resumen de ingresos del mes tanto en el Cotizador como en Bitácora → Totales.
+- **Plan de Superadministrador (`SUPERADMIN_PLAN.md`):** diseño de seguridad y fases listo para revisión antes de programar.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build` (OK), prueba móvil Playwright `390×844` (OK: guardar spot, activar resumen matutino, abrir Pasaporte, crear cotización y marcar pagada actualizando ingresos del mes, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Plan «Hábito Diario» (Fases 1–3) y limpieza de aviso ADS-B
 
 - **Mapa limpio sin aviso flotante de tráfico aéreo:** retirado el cartel flotante de «TRÁFICO ADS-B NO DISPONIBLE / SIN TRÁFICO» (se conserva la protección contra respuestas viejas al mover el mapa). Si no hay aeronaves o el servicio no responde, el mapa simplemente permanece limpio.
