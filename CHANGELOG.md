@@ -9,6 +9,22 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 — Panel Superadministrador completo (Nivel SaaS), sin publicar
+
+- **Base de datos y seguridad (`src/lib/supabase/migrations/0009_superadmin_platform.sql`):** creadas las tablas `admin_user_meta`, `platform_visits`, `payments`, `support_tickets`, `global_announcements` y el enchufe futuro para cuentas de empresas (`organizations` y `organization_members`), todas con RLS estricto (solo servidor `service_role`). Configurado `SUPERADMIN_EMAILS=arexatc@gmail.com` en `.env.local`.
+- **Registros, entradas reales y gráficas (`POST /api/telemetry/visit`, `src/components/VisitTracker.tsx`, `GET /api/admin/overview`, `OverviewTab.tsx`):** conteo privado de entradas únicas (visitantes, `/demo` y pilotos activos DAU/WAU/MAU), gráfica diaria `7d / 30d / 90d`, embudo de conversión, proveedores y top países.
+- **Administración total de usuarios (`GET /api/admin/users`, `GET /api/admin/users/[id]`, `POST /api/admin/actions`, `UsersTab.tsx`, `UserDetailModal.tsx`):** listado paginado sin tope de 500, filtros combinables, ficha completa, confirmar correo manualmente, recuperación de clave, suspender/reactivar, forzar cierre de sesión, cambiar plan/vigencia/etiquetas, invitar usuarios, eliminar con doble confirmación (con bloqueo anti-auto-eliminación) y CSV completo.
+- **Planes, pagos y facturación (`GET/POST/PATCH /api/admin/payments`, `BillingTab.tsx`):** KPIs de ingresos/MRR, registro manual de pagos (Nequi, PSE, transferencia, Stripe, etc.) con activación automática de plan y estructura lista para webhooks futuros.
+- **Bandeja de soporte y comunicados (`POST /api/support/tickets`, `GET/PATCH /api/admin/tickets`, `SupportTicketForm.tsx`, `GET /api/announcements/active`, `GET/POST/PATCH/DELETE /api/admin/announcements`, `GlobalAnnouncementBanner.tsx`):** formulario trilingüe (`ES/EN/PT-BR`) integrado en `UserMenu.tsx` y `/login`, bandeja de tickets en `/admin` con contador de no leídos, y avisos globales activables desde `/admin`. Manual operativo en `MANUAL_SUPERADMIN.md`.
+- **Pendiente de activación:** ejecutar `0009_superadmin_platform.sql` en Supabase y agregar `SUPERADMIN_EMAILS=arexatc@gmail.com` + `SUPABASE_SERVICE_ROLE_KEY` en Vercel (y `SUPABASE_SERVICE_ROLE_KEY` en `.env.local`). Publicación sujeta a aprobación explícita de César.
+
+### 15 de diciembre de 2026 — Idiomas en fichas y puntos del mapa
+
+- Las descripciones de obstáculos, alturas, elevaciones, sitios de vuelo libre y direcciones de viento usan el idioma activo ES/EN/PT. También se traducen los descriptores generados entre paréntesis en nombres de obstáculos, conservando nombres propios, códigos, frecuencias y cifras.
+- Las capas de puntos de Leaflet se recrean al cambiar de idioma para actualizar el texto asociado a sus marcadores, sin volver a consultar los datos.
+- Los límites y clases del espacio aéreo usan etiquetas trilingües. Las plantillas conocidas de restricciones de aeródromos, áreas protegidas y sitios sensibles tienen traducción. Se conserva íntegro y se identifica como original cualquier aviso externo sin traducción catalogada. Ya no se recortan las observaciones a 220 caracteres.
+- Pruebas de regresión para los tres idiomas, nombres propios, frecuencias, unidades, direcciones cardinales, restricciones y escape HTML. Validación completa de dos rondas limpias con `node scripts/validate-core.cjs`, código 0. No se completó verificación visual en móvil.
+
 ### 15 de diciembre de 2026 — Correcciones locales de fiabilidad, sin publicar
 
 - Preparación de publicación autorizada por César. El reporte de misión compacta la portada para conservar el QR en ella y agrupa sus siete secciones para evitar cortes dentro de bloques que caben en una hoja. Los títulos se mantienen con el contenido y las filas de checklist y firmas evitan cortes internos. Comprobada la generación HTML en ES, EN y PT. Pendiente confirmación visual de impresión en el navegador del usuario.

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
+import SupportTicketForm from '@/components/ui/SupportTicketForm';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
@@ -412,6 +413,12 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
         subtitle={tr('Atención a pilotos y empresas RPAS', 'Support for RPAS pilots and companies', 'Atendimento a pilotos e empresas RPAS')}
       >
         <div className="flex flex-col gap-3">
+          <SupportTicketForm
+            defaultEmail={user?.email ?? ''}
+            defaultName={profile?.full_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? ''}
+            route="/"
+          />
+
           <div
             className="rounded-[20px] p-4 flex flex-col gap-2"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}

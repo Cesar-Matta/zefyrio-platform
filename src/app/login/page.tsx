@@ -13,6 +13,8 @@ const GoogleIcon = () => (
 );
 import { createClient } from '@/lib/supabase/client';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import Sheet from '@/components/ui/Sheet';
+import SupportTicketForm from '@/components/ui/SupportTicketForm';
 
 // Passwordless only: Google or a one-time code sent by email. Zefyrio stores
 // no passwords, so there is nothing to leak or to check against breach lists.
@@ -33,6 +35,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState(() => {
     // Surface any error returned by the OAuth callback (?error=...)
@@ -259,7 +262,28 @@ export default function LoginPage() {
             >
               {tr('Probar demo sin cuenta →', 'Try demo without account →', 'Testar demo sem conta →')}
             </a>
+
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="w-full text-center py-2 text-[11px] text-gray-400 hover:text-gray-200 transition-colors"
+            >
+              {tr(
+                '¿Problemas para entrar o consulta de empresas? Escríbenos',
+                'Trouble signing in or enterprise inquiry? Contact us',
+                'Problemas para entrar ou consulta empresarial? Fale conosco'
+              )}
+            </button>
           </div>
+
+          <Sheet
+            open={supportOpen}
+            onClose={() => setSupportOpen(false)}
+            title={tr('Contacto y soporte', 'Contact & support', 'Contato e suporte')}
+            subtitle={tr('Te responderemos pronto a tu correo', 'We will reply to your email soon', 'Responderemos ao seu e-mail em breve')}
+          >
+            <SupportTicketForm defaultEmail={email} route="/login" />
+          </Sheet>
 
           <p className="text-center text-gray-500 text-[10px] mt-8 leading-relaxed">
             {tr('Al continuar aceptas los ', 'By continuing you accept the ', 'Ao continuar você aceita os ')}

@@ -12,6 +12,7 @@ import path from 'path';
 
 const IGNORE_FILES = new Set([
   'AdminDashboard.tsx', // panel interno solo del fundador
+  'VisitTracker.tsx',   // tracker invisible sin interfaz
   'ThemeProvider.tsx',
   'PwaRegistry.tsx',
   'DroneIcon.tsx',
@@ -48,6 +49,7 @@ for (const file of files) {
   const base = path.basename(file);
   if (IGNORE_FILES.has(base)) continue;
   const rel = path.relative(process.cwd(), file);
+  if (rel.replace(/\\/g, '/').startsWith('src/components/admin/')) continue;
   const src = fs.readFileSync(file, 'utf8');
   const hasHook = src.includes('useTranslation');
 
