@@ -21,7 +21,7 @@ import ForecastBar8Day from "@/components/weather/ForecastBar8Day";
 import WindForecastTable from "@/components/weather/WindForecastTable";
 import ForecastCards from "@/components/weather/ForecastCards";
 import BestHours from "@/components/weather/BestHours";
-import Sheet from "@/components/ui/Sheet";
+import LocationSearchSheet from "@/components/ui/LocationSearchSheet";
 import Segmented from "@/components/ui/Segmented";
 
 // FIX: Leaflet SSR Error - Import Map component ONLY on client
@@ -45,9 +45,6 @@ export default function Home() {
   // True when neither the IP lookup nor the browser GPS gave a position
   const [locationFailed, setLocationFailed] = useState(false);
   const [viewingAirport, setViewingAirport] = useState<{icao: string; name: string; lat: number; lon: number} | null>(null);
-  const [icaoInput, setIcaoInput] = useState('');
-  const [icaoLoading, setIcaoLoading] = useState(false);
-  const [icaoError, setIcaoError] = useState('');
 
   const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
@@ -270,50 +267,9 @@ export default function Home() {
     return `${degStr}°${String(min).padStart(2, '0')}'${String(sec).padStart(2, '0')}"${sign}`;
   };
 
-  const handleIcaoSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const query = icaoInput.trim();
-    if (query.length < 2) {
-      setIcaoError('Ingresa al menos 2 letras');
-      return;
-    }
-    setIcaoLoading(true);
-    setIcaoError('');
-    try {
-      // 1. Si son 4 letras, intentar primero como Aeropuerto (OACI)
-      if (query.length === 4) {
-        const code = query.toUpperCase();
-        const res = await fetch(`/api/airport?icao=${code}`);
-        if (res.ok) {
-          const airport = await res.json() as { icao: string; name: string; lat: number; lon: number };
-          setViewingAirport({ icao: airport.icao, name: airport.name, lat: airport.lat, lon: airport.lon });
-          setIcaoInput('');
-          await handleSyncLocation(airport.lat, airport.lon);
-          setIcaoLoading(false);
-          return;
-        }
-      }
-
-      // 2. Búsqueda de Población / Ciudad usando Open-Meteo Geocoding
-      const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=es&format=json`);
-      if (geoRes.ok) {
-        const geoData = await geoRes.json();
-        if (geoData.results && geoData.results.length > 0) {
-          const city = geoData.results[0];
-          const name = `${city.name}, ${city.country || city.admin1 || ''}`.replace(/, $/, '');
-          setViewingAirport({ icao: 'MAPA', name: name, lat: city.latitude, lon: city.longitude });
-          setIcaoInput('');
-          await handleSyncLocation(city.latitude, city.longitude);
-          setIcaoLoading(false);
-          return;
-        }
-      }
-
-      setIcaoError(`No se encontró aeropuerto o población: ${query}`);
-    } catch {
-      setIcaoError('Error de red. Intenta de nuevo.');
-    }
-    setIcaoLoading(false);
+  const handleSelectSearchPlace = async (pick: { icao: string; name: string; lat: number; lon: number }) => {
+    setViewingAirport(pick);
+    await handleSyncLocation(pick.lat, pick.lon);
   };
 
   const exitAirportView = async () => {
@@ -659,9 +615,9 @@ export default function Home() {
               <>
                 <Segmented
                   options={[
-                    { id: 'horas', label: tr('Próximas horas', 'Hourly') },
-                    { id: 'dias', label: tr('8 días', '8 days') },
-                    { id: 'viento', label: tr('Viento y Kp', 'Wind & Kp') },
+                    { id: 'horas', label: tr('Próximas horas', 'Hourly', 'Próximas horas') },
+                    { id: 'dias', label: tr('8 días', '8 days', '8 dias') },
+                    { id: 'viento', label: tr('Viento y Kp', 'Wind & Kp', 'Vento e Kp') },
                   ]}
                   value={climaView}
                   onChange={setClimaView}
@@ -698,9 +654,9 @@ export default function Home() {
               <>
                 <Segmented
                   options={[
-                    { id: 'vuelos', label: tr('Vuelos', 'Flights') },
-                    { id: 'mapa', label: tr('Mapa', 'Map') },
-                    { id: 'stats', label: tr('Totales', 'Totals') },
+                    { id: 'vuelos', label: tr('Vuelos', 'Flights', 'Voos') },
+                    { id: 'mapa', label: tr('Mapa', 'Map', 'Mapa') },
+                    { id: 'stats', label: tr('Totales', 'Totals', 'Totais') },
                   ]}
                   value={logView}
                   onChange={setLogView}
@@ -726,48 +682,14 @@ export default function Home() {
         {/* Portal target for sheets — above Leaflet controls and top bar */}
         <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[1200]" />
 
-        {/* Search a place: airport code or town */}
-        <Sheet open={searchOpen} onClose={() => setSearchOpen(false)} title={tr('Buscar lugar', 'Search place')} subtitle={tr('Código de aeropuerto (MHTG) o ciudad (Tegucigalpa)', 'Airport code (MMMX) or city (Mexico City)')}>
-          <form onSubmit={handleIcaoSearch} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-[14px] px-3 py-2.5"
-              style={{
-                background: 'var(--z-card)',
-                border: `1px solid ${icaoError ? 'var(--color-system-red)' : 'var(--z-border)'}`,
-              }}>
-              <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
-              <input
-                type="text"
-                autoFocus
-                value={icaoInput}
-                onChange={(e) => { setIcaoInput(e.target.value); setIcaoError(''); }}
-                placeholder={tr('Aeropuerto o ciudad', 'Airport or city')}
-                className="flex-1 bg-transparent outline-none text-[15px]"
-                style={{ color: 'var(--z-text)' }}
-              />
-            </div>
-            {icaoError && (
-              <p className="text-[12px] px-1" style={{ color: 'var(--color-system-red)' }}>{icaoError}</p>
-            )}
-            <button
-              type="submit"
-              disabled={icaoLoading || icaoInput.trim().length < 2}
-              className="w-full py-3 rounded-[14px] text-[15px] font-semibold transition disabled:opacity-50 flex items-center justify-center"
-              style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
-            >
-              {icaoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : tr('Buscar', 'Search')}
-            </button>
-            {viewingAirport && (
-              <button
-                type="button"
-                onClick={() => { setSearchOpen(false); exitAirportView(); }}
-                className="w-full py-3 rounded-[14px] text-[15px] font-medium"
-                style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
-              >
-                Volver a mi ubicación
-              </button>
-            )}
-          </form>
-        </Sheet>
+        {/* Search a place: Meteoblue-style live list with flag, region, elevation & coords */}
+        <LocationSearchSheet
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          hasCustomLocation={!!viewingAirport}
+          onSelect={handleSelectSearchPlace}
+          onReturnToMyLocation={exitAirportView}
+        />
       </main>
     </div>
   );

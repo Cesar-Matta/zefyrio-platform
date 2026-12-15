@@ -144,8 +144,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Conditions ──
   const visKm = data.visibility === null ? null : parseFloat(data.visibility);
   const condDetail = [
-    visKm !== null && Number.isFinite(visKm) ? `${tr('Visibilidad', 'Visibility')} ${formatDistKm(visKm, distUnit)}` : tr('Visibilidad sin dato', 'Visibility N/A'),
-    data.clouds !== null ? `${tr('nubes', 'clouds')} ${Math.round(data.clouds)}%` : null,
+    visKm !== null && Number.isFinite(visKm) ? `${tr('Visibilidad', 'Visibility', 'Visibilidade')} ${formatDistKm(visKm, distUnit)}` : tr('Visibilidad sin dato', 'Visibility N/A', 'Visibilidade N/D'),
+    data.clouds !== null ? `${tr('nubes', 'clouds', 'nuvens')} ${Math.round(data.clouds)}%` : null,
   ].filter(Boolean).join(' · ');
   const rainNow = data.precipMm !== null && data.precipMm > 0;
 
@@ -155,42 +155,42 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
 
       <div className="grid grid-cols-2 gap-3">
         <SummaryCard
-          icon={Wind} title={tr('Viento', 'Wind')}
+          icon={Wind} title={tr('Viento', 'Wind', 'Vento')}
           value={windKnown ? String(fromKmh(windKmh, windUnit)) : '—'} unit={windKnown ? WIND_UNIT_LABEL[windUnit] : undefined}
-          detail={sample ? tr('Buscando…', 'Loading…') : gustKnown ? `${tr('Ráfagas', 'Gusts')} ${fromKmh(gustKmh as number, windUnit)} ${WIND_UNIT_LABEL[windUnit]} · ${data.surfaceWind.direction}` : tr('Ráfagas sin dato', 'Gusts N/A')}
+          detail={sample ? tr('Buscando…', 'Loading…', 'Carregando…') : gustKnown ? `${tr('Ráfagas', 'Gusts', 'Rajadas')} ${fromKmh(gustKmh as number, windUnit)} ${WIND_UNIT_LABEL[windUnit]} · ${data.surfaceWind.direction}` : tr('Ráfagas sin dato', 'Gusts N/A', 'Rajadas N/D')}
           tone={windTone} onClick={() => setSheet('wind')}
         />
         <SummaryCard
-          icon={Activity} title={tr('Índice Kp', 'Kp Index')}
+          icon={Activity} title={tr('Índice Kp', 'Kp Index', 'Índice Kp')}
           value={kp === null ? '—' : kp.toFixed(1)}
-          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading') : '', data.kpTime ? formatKpBlock(data.kpTime) : ''].filter(Boolean).join(' · ')}
+          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime) : ''].filter(Boolean).join(' · ')}
           tone={kpTone} onClick={() => setSheet('kp')}
         />
         <SummaryCard
           icon={RadioTower} title="METAR"
-          value={nearest ? nearest.icaoId : lat === null ? '—' : metar.loading ? '…' : tr('Ninguno', 'None')}
+          value={nearest ? nearest.icaoId : lat === null ? '—' : metar.loading ? '…' : tr('Ninguno', 'None', 'Nenhum')}
           unit={nearest?.fltcat}
           detail={nearest
-            ? (nearest.distanceKm != null ? tr(`A ${formatDistKm(nearest.distanceKm, distUnit)} de ti`, `${formatDistKm(nearest.distanceKm, distUnit)} away`) : nearest.name ?? '')
-            : metar.loading ? tr('Buscando estaciones', 'Searching stations') : metar.error ? tr('No respondió el servicio', 'Service unavailable') : tr('Sin aeropuerto con METAR cerca', 'No nearby METAR station')}
+            ? (nearest.distanceKm != null ? tr(`A ${formatDistKm(nearest.distanceKm, distUnit)} de ti`, `${formatDistKm(nearest.distanceKm, distUnit)} away`, `A ${formatDistKm(nearest.distanceKm, distUnit)} de você`) : nearest.name ?? '')
+            : metar.loading ? tr('Buscando estaciones', 'Searching stations', 'Buscando estações') : metar.error ? tr('No respondió el servicio', 'Service unavailable', 'Serviço indisponível') : tr('Sin aeropuerto con METAR cerca', 'No nearby METAR station', 'Sem aeroporto com METAR próximo')}
           tone={fltcatTone(nearest?.fltcat)} onClick={() => setSheet('metar')}
         />
         <SummaryCard
-          icon={AirspaceIcon} title={tr('Espacio aéreo', 'Airspace')}
+          icon={AirspaceIcon} title={tr('Espacio aéreo', 'Airspace', 'Espaço aéreo')}
           value={airValue} detail={airDetail} tone={airTone}
           onClick={() => setSheet('airspace')}
         />
         <SummaryCard
-          icon={Thermometer} title={tr('Condiciones', 'Conditions')}
+          icon={Thermometer} title={tr('Condiciones', 'Conditions', 'Condições')}
           value={sample ? '—' : `${fromC(data.temperature, tempUnit)}${tempUnitLabel(tempUnit)}`}
-          detail={sample ? tr('Buscando…', 'Loading…') : rainNow ? `${tr('Lloviendo', 'Raining')} · ${condDetail}` : condDetail}
+          detail={sample ? tr('Buscando…', 'Loading…', 'Carregando…') : rainNow ? `${tr('Lloviendo', 'Raining', 'Chovendo')} · ${condDetail}` : condDetail}
           tone={sample ? 'neutral' : rainNow ? 'bad' : 'neutral'}
           onClick={() => setSheet('conditions')}
         />
         <SummaryCard
-          icon={Sunrise} title={tr('Luz del día', 'Daylight')}
+          icon={Sunrise} title={tr('Luz del día', 'Daylight', 'Luz do dia')}
           value={!sample && data.sun.sunset ? data.sun.sunset : '—'}
-          detail={!sample && data.sun.sunrise ? tr(`Atardecer · amanece ${data.sun.sunrise}`, `Sunset · sunrise ${data.sun.sunrise}`) : tr('Sin dato de sol', 'Sun data N/A')}
+          detail={!sample && data.sun.sunrise ? tr(`Atardecer · amanece ${data.sun.sunrise}`, `Sunset · sunrise ${data.sun.sunrise}`, `Pôr do sol · nasce ${data.sun.sunrise}`) : tr('Sin dato de sol', 'Sun data N/A', 'Sem dado solar')}
           onClick={() => setSheet('sun')}
         />
       </div>
@@ -205,8 +205,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         >
           <Satellite className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
           <div className="flex-1 min-w-0">
-            <p className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>{tr('Satélites GNSS', 'GNSS Satellites')}</p>
-            <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{tr('Recepción satelital y señal GPS por horas', 'Hourly satellite reception & GPS lock')}</p>
+            <p className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--z-text)' }}>{tr('Satélites GNSS', 'GNSS Satellites', 'Satélites GNSS')}</p>
+            <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{tr('Recepción satelital y señal GPS por horas', 'Hourly satellite reception & GPS lock', 'Recepção de satélites e sinal GPS por hora')}</p>
           </div>
           <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
         </button>

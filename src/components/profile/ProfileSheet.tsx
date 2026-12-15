@@ -71,31 +71,31 @@ export default function ProfileSheet({
 
 
   const titles: Record<ProfileView, string> = {
-    home: tr('Mi perfil', 'My Profile'),
-    wallet: tr('Carnet de inspección', 'Inspection ID Pass'),
-    datos: tr('Datos personales', 'Personal Details'),
-    docs: tr('Licencias y certificados', 'Licenses & Certificates'),
-    courses: tr('Cursos y Hoja de Vida', 'Courses & Resume'),
-    drones: tr('Mis drones', 'My Drones'),
-    batteries: tr('Baterías y mantenimiento', 'Batteries & Maintenance'),
-    spots: tr('Mis Spots y resumen', 'My Spots & Briefing'),
-    passport: tr('Pasaporte de piloto', 'Pilot Passport'),
-    quotes: tr('Cotizador e ingresos', 'Quotes & Income'),
-    config: tr('Configuración', 'Settings'),
+    home: tr('Mi perfil', 'My Profile', 'Meu perfil'),
+    wallet: tr('Carnet de inspección', 'Inspection ID Pass', 'Carteirinha de inspeção'),
+    datos: tr('Datos personales', 'Personal Details', 'Dados pessoais'),
+    docs: tr('Licencias y certificados', 'Licenses & Certificates', 'Licenças e certificados'),
+    courses: tr('Cursos y Hoja de Vida', 'Courses & Resume', 'Cursos e Currículo'),
+    drones: tr('Mis drones', 'My Drones', 'Meus drones'),
+    batteries: tr('Baterías y mantenimiento', 'Batteries & Maintenance', 'Baterias e manutenção'),
+    spots: tr('Mis Spots y resumen', 'My Spots & Briefing', 'Meus Spots e resumo'),
+    passport: tr('Pasaporte de piloto', 'Pilot Passport', 'Passaporte de piloto'),
+    quotes: tr('Cotizador e ingresos', 'Quotes & Income', 'Orçamentos e receita'),
+    config: tr('Configuración', 'Settings', 'Configurações'),
   };
   const backTarget: ProfileView = startView === 'wallet' && view !== 'home' ? 'home' : 'home';
-  const backLabel = editingDoc ? tr('Licencias y certificados', 'Licenses & Certificates') : tr('Mi perfil', 'My Profile');
+  const backLabel = editingDoc ? tr('Licencias y certificados', 'Licenses & Certificates', 'Licenças e certificados') : tr('Mi perfil', 'My Profile', 'Meu perfil');
   const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView(backTarget)) : null;
 
   const subtitleMap: Partial<Record<ProfileView, string>> = {
-    home: tr('Identidad, equipo, operación y ajustes', 'Identity, gear, operations & settings'),
-    wallet: tr('Anverso y reverso listos para inspección o impresión', 'Front & back ready for field inspection or print'),
-    courses: tr('Especializaciones en drones y Hoja de Vida en PDF', 'Drone specializations & PDF Pilot Resume'),
-    batteries: tr('Ciclos LiPo (-1 / +1) y mantenimiento administrable', 'LiPo cycles (-1 / +1) & manageable maintenance'),
-    spots: tr('Tus sitios favoritos de vuelo y aviso matutino', 'Favorite flying spots & morning briefing'),
-    passport: tr('Rangos, logros y tarjeta compartible', 'Ranks, achievements & shareable card'),
-    quotes: tr('Cotizaciones en PDF y control de ingresos mensuales', 'PDF quotes & monthly income tracking'),
-    config: tr('Unidades, límites de vuelo y satélites GNSS', 'Units, flight limits & GNSS satellites'),
+    home: tr('Identidad, equipo, operación y ajustes', 'Identity, gear, operations & settings', 'Identidade, equipamento, operação e ajustes'),
+    wallet: tr('Anverso y reverso listos para inspección o impresión', 'Front & back ready for field inspection or print', 'Frente e verso prontos para inspeção ou impressão'),
+    courses: tr('Especializaciones en drones y Hoja de Vida en PDF', 'Drone specializations & PDF Pilot Resume', 'Especializações em drones e Currículo em PDF'),
+    batteries: tr('Ciclos LiPo (-1 / +1) y mantenimiento administrable', 'LiPo cycles (-1 / +1) & manageable maintenance', 'Ciclos LiPo (-1 / +1) e manutenção gerenciável'),
+    spots: tr('Tus sitios favoritos de vuelo y aviso matutino', 'Favorite flying spots & morning briefing', 'Seus locais favoritos de voo e aviso matinal'),
+    passport: tr('Rangos, logros y tarjeta compartible', 'Ranks, achievements & shareable card', 'Patentes, conquistas e cartão compartilhável'),
+    quotes: tr('Cotizaciones en PDF y control de ingresos mensuales', 'PDF quotes & monthly income tracking', 'Orçamentos em PDF e controle de receita mensal'),
+    config: tr('Unidades, límites de vuelo y satélites GNSS', 'Units, flight limits & GNSS satellites', 'Unidades, limites de voo e satélites GNSS'),
   };
 
   return (
@@ -181,26 +181,26 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
         </Group>
       )}
 
-      <Group title={tr('Credenciales del piloto', 'Pilot Credentials')}>
-        <NavRow icon={<User className="w-4 h-4" />} label={tr('Datos personales', 'Personal details')} detail={profile?.full_name ? undefined : tr('Pendiente', 'Pending')} onClick={() => go('datos')} />
-        <NavRow icon={<FileBadge className="w-4 h-4" />} label={tr('Licencias y certificados', 'Licenses & certificates')} detail={String(documents.length)} onClick={() => go('docs')} />
-        <NavRow icon={<GraduationCap className="w-4 h-4" />} label={tr('Cursos y Hoja de Vida PDF', 'Courses & Resume PDF')} detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
-        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label={tr('Carnet de inspección', 'Inspection ID Pass')} detail={tr('Anverso / Reverso', 'Front / Back')} onClick={() => go('wallet')} />
-        <NavRow icon={<Award className="w-4 h-4" />} label={tr('Pasaporte de piloto', 'Pilot Passport')} detail={tr('Rangos', 'Ranks')} onClick={() => go('passport')} />
+      <Group title={tr('Credenciales del piloto', 'Pilot Credentials', 'Credenciais do piloto')}>
+        <NavRow icon={<User className="w-4 h-4" />} label={tr('Datos personales', 'Personal details', 'Dados pessoais')} detail={profile?.full_name ? undefined : tr('Pendiente', 'Pending', 'Pendente')} onClick={() => go('datos')} />
+        <NavRow icon={<FileBadge className="w-4 h-4" />} label={tr('Licencias y certificados', 'Licenses & certificates', 'Licenças e certificados')} detail={String(documents.length)} onClick={() => go('docs')} />
+        <NavRow icon={<GraduationCap className="w-4 h-4" />} label={tr('Cursos y Hoja de Vida PDF', 'Courses & Resume PDF', 'Cursos e Currículo PDF')} detail={String(profile?.settings?.courses?.length ?? 0)} onClick={() => go('courses')} />
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label={tr('Carnet de inspección', 'Inspection ID Pass', 'Carteirinha de inspeção')} detail={tr('Anverso / Reverso', 'Front / Back', 'Frente / Verso')} onClick={() => go('wallet')} />
+        <NavRow icon={<Award className="w-4 h-4" />} label={tr('Pasaporte de piloto', 'Pilot Passport', 'Passaporte de piloto')} detail={tr('Rangos', 'Ranks', 'Patentes')} onClick={() => go('passport')} />
       </Group>
 
-      <Group title={tr('Mi equipo', 'My Gear')}>
-        <NavRow icon={<DroneIcon className="w-4 h-4" />} label={tr('Mis drones', 'My drones')} detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
-        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label={tr('Baterías y mantenimiento', 'Batteries & maintenance')} detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
+      <Group title={tr('Mi equipo', 'My Gear', 'Meu equipamento')}>
+        <NavRow icon={<DroneIcon className="w-4 h-4" />} label={tr('Mis drones', 'My drones', 'Meus drones')} detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
+        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label={tr('Baterías y mantenimiento', 'Batteries & maintenance', 'Baterias e manutenção')} detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
       </Group>
 
-      <Group title={tr('Operación y negocio', 'Operations & Business')}>
-        <NavRow icon={<Bookmark className="w-4 h-4" />} label={tr('Mis Spots y resumen', 'My Spots & briefing')} detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
-        <NavRow icon={<Calculator className="w-4 h-4" />} label={tr('Cotizador e ingresos', 'Quotes & income')} detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
+      <Group title={tr('Operación y negocio', 'Operations & Business', 'Operação e negócio')}>
+        <NavRow icon={<Bookmark className="w-4 h-4" />} label={tr('Mis Spots y resumen', 'My Spots & briefing', 'Meus Spots e resumo')} detail={String(profile?.settings?.favoriteSpots?.length ?? 0)} onClick={() => go('spots')} />
+        <NavRow icon={<Calculator className="w-4 h-4" />} label={tr('Cotizador e ingresos', 'Quotes & income', 'Orçamentos e receita')} detail={String(profile?.settings?.quotes?.length ?? 0)} onClick={() => go('quotes')} />
       </Group>
 
-      <Group title={tr('Preferencias', 'Preferences')}>
-        <NavRow icon={<Settings className="w-4 h-4" />} label={tr('Configuración y límites', 'Settings & limits')} onClick={() => go('config')} />
+      <Group title={tr('Preferencias', 'Preferences', 'Preferências')}>
+        <NavRow icon={<Settings className="w-4 h-4" />} label={tr('Configuración y límites', 'Settings & limits', 'Configurações e limites')} onClick={() => go('config')} />
       </Group>
     </div>
   );

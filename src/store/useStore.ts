@@ -3,7 +3,7 @@ import type { DroneLimits } from '@/lib/limits';
 
 // Drone-only HUD — single profile for now. Type kept for future expansion.
 export type PilotProfile = 'dron';
-export type Locale = 'en' | 'es';
+export type Locale = 'en' | 'es' | 'pt';
 
 export type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
 

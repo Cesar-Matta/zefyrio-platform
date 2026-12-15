@@ -9,6 +9,18 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Buscador estilo Meteoblue, Aeropuertos de México en el Mapa y Selector de 3 Idiomas con Banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`)
+
+- **Aeropuertos y etiquetas de México en el mapa (`InteractiveMapView.tsx`, `openaip.ts`):**
+  - El mapa ahora carga los **69 aeropuertos principales** y los **494 aeródromos vigentes de México** (`/data/aip/mx-ad.geojson`) directamente como marcadores clicables, además de Colombia y Honduras.
+  - Los aeropuertos principales se muestran desde `zoom >= 5` (y todos los aeródromos desde `zoom >= 8`), resolviendo la ausencia de aeropuertos en el norte de México cuando no hay reporte METAR en vivo.
+  - Se generalizaron las etiquetas de zonas de aeropuerto/aeródromo/helipuerto en `openaip.ts` para no mostrar distancias fijas de Honduras sobre las zonas de México (que muestran su regla `9.2 km NOM-107`).
+- **Buscador interactivo estilo Meteoblue (`LocationSearchSheet.tsx`, `page.tsx`):**
+  - Al escribir (desde 2 letras), despliega una lista en tiempo real de hasta 30 lugares coincidentes con **bandera del país**, **nombre**, **región/distrito**, **elevación (`m s.n.m.`)**, **coordenadas (Lat/Lon)** y **paginación** (8 por página), además de detectar códigos de aeropuerto OACI de 4 letras en la primera fila.
+- **Portugués de Brasil (`pt`) y selector de 3 banderas (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) (`pt.ts`, `useStore.ts`, `useTranslation.ts`, `UserMenu.tsx`, `page.tsx`, `FlightHome.tsx`, `FlightPerformanceCards.tsx`, `ProfileSheet.tsx`, `BestHours.tsx`, `FlightLog.tsx`):**
+  - Botón prominente de 3 banderas en el menú principal justo debajo de *Secciones*, *Centro de Piloto* y *Configuración y límites*, persistente en el dispositivo y con traducción en español, inglés y portugués de Brasil.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` en `/demo` (3 banderas visibles, cambio ES/EN/PT-BR, buscador «la palma» con múltiples resultados y elevación, mapa en Monterrey México con **59 polígonos** de espacio aéreo y **26 marcadores** de aeropuertos, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK).
+
 ### 15 de diciembre de 2026 · En copia de prueba · Traducción ES / EN (Fase 1: idioma persistente, Menú, Pestañas, Buscador, Vuelo y Mi Perfil)
 
 - **Selector `ES | EN` funcional y persistente (`useStore.ts`, `useTranslation.ts`, `UserMenu.tsx`):** nuevo botón `ES | EN` dentro del menú principal que guarda el idioma en el dispositivo (`localStorage`) y actualiza `html[lang]`.

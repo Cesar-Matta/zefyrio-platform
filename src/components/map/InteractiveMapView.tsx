@@ -46,8 +46,8 @@ interface AirspaceFeature {
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
 
-/** Colombian airport details shown in the airport popup. */
-type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; [key: string]: unknown };
+/** Local airport details (CO, HN, MX) shown in the airport popup. */
+type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; isMajor?: boolean; [key: string]: unknown };
 
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
@@ -271,7 +271,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   const [goesTile, setGoesTile] = useState<{ url: string; iso: string | null } | null>(null);
   const [irTile, setIrTile] = useState<{ url: string; iso: string | null } | null>(null);
   const [visTile, setVisTile] = useState<{ url: string; iso: string | null } | null>(null);
-  // Local airport directory (Colombia + Honduras controlled airports) for fallback markers & popup info
+  // Local airport directory (Colombia + Honduras + Mexico) for markers & popup info
   const [localAirports, setLocalAirports] = useState<Record<string, AirportProps>>({});
   const lastAeroFetch = React.useRef<{ lat: number; lon: number; zoom: number }>({ lat: -999, lon: -999, zoom: -1 });
   
@@ -281,31 +281,50 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   });
 
   useEffect(() => {
-    // Load local airports (Colombia + Honduras controlled airports) for markers & enriched popups
+    // Load local airports (Colombia + Honduras + Mexico) for markers & enriched popups
+    type AipAdFeature = { properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } };
+    const ingestAipAirports = (
+      col: { features?: AipAdFeature[] } | null,
+      target: Record<string, AirportProps>,
+      prefix: string,
+    ) => {
+      if (!col?.features) return;
+      col.features.forEach((f, idx) => {
+        if (f.properties.type !== 130 && f.properties.type !== 131) return;
+        const rawId = f.properties.aip?.id?.trim();
+        const code = (rawId && rawId.length > 0 ? rawId : `${prefix}-${idx}`).toUpperCase();
+        const ring = f.geometry?.coordinates?.[0];
+        if (!ring?.length) return;
+        const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+        const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+        const cleanName = (f.properties.name ?? code)
+          .replace(/\s*·\s*Zona\s+[\d.]+\s*km/i, '')
+          .replace(/\s*\(no vuelo[^)]*\)/i, '')
+          .trim();
+        const isMajor = f.properties.type === 130;
+        // Prefer major (130) entry if the same code appears twice
+        if (!target[code] || isMajor) {
+          target[code] = { icaoCode: code, name: cleanName || code, lat, lon, isMajor };
+        }
+      });
+    };
+
     Promise.all([
       fetch('/data/co_airports.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/data/aip/hn-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([co, hn]) => {
+      fetch('/data/aip/mx-ad.geojson').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([co, hn, mx]) => {
       const map: Record<string, AirportProps> = {};
       if (co?.features) {
         (co.features as Array<{ properties: AirportProps & { icaoCode?: string }; geometry?: { coordinates?: number[] } }>).forEach(f => {
           const icao = f.properties.icaoCode;
           if (icao && f.geometry?.coordinates) {
-            map[icao.toUpperCase()] = { ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+            map[icao.toUpperCase()] = { ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], isMajor: true };
           }
         });
       }
-      if (hn?.features) {
-        (hn.features as Array<{ properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } }>).forEach(f => {
-          if (f.properties.type !== 130) return; // controlled international airports
-          const icao = f.properties.aip?.id;
-          const ring = f.geometry?.coordinates?.[0];
-          if (!icao || !ring?.length) return;
-          const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-          const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
-          map[icao.toUpperCase()] = { icaoCode: icao.toUpperCase(), name: f.properties.name, lat, lon };
-        });
-      }
+      ingestAipAirports(hn, map, 'HN');
+      ingestAipAirports(mx, map, 'MX');
       setLocalAirports(map);
     });
   }, []);
@@ -704,13 +723,15 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                   airportInfo={localAirports[m.icaoId.toUpperCase()]}
                 />
               ))}
-            {/* Render local airports (Colombia + Honduras) in the visible area when zoomed in enough */}
-            {mapState.zoom >= 8 && (() => {
+            {/* Render local airports (Colombia + Honduras + Mexico): major airports from zoom 5, all aerodromes from zoom 8 */}
+            {mapState.zoom >= 5 && (() => {
               const [s, w, n, e] = mapState.bbox.split(',').map(Number);
               const pad = 0.5;
+              const includeMinor = mapState.zoom >= 8;
               return Object.values(localAirports)
                 .filter((ap): ap is AirportProps & { icaoCode: string } =>
                   !!ap.icaoCode &&
+                  (includeMinor || ap.isMajor !== false) &&
                   !metars.find(m => m.icaoId === ap.icaoCode?.toUpperCase()) &&
                   ap.lat >= s - pad && ap.lat <= n + pad && ap.lon >= w - pad && ap.lon <= e + pad
                 )

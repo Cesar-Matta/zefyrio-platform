@@ -45,11 +45,22 @@ interface UserMenuProps {
 
 const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
 
-const NAV_ITEMS: Array<{ id: TabId; labelEs: string; labelEn: string; subEs: string; subEn: string; icon: typeof CloudSun | typeof DroneIcon }> = [
-  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  subEs: 'Resumen hoy',    subEn: 'Today summary', icon: DroneIcon },
-  { id: 'clima',    labelEs: 'Clima',    labelEn: 'Weather', subEs: 'Horas y 8 días', subEn: 'Hourly & 8-day', icon: CloudSun },
-  { id: 'mapa',     labelEs: 'Mapa',     labelEn: 'Map',     subEs: 'Zonas y radar',  subEn: 'Zones & radar',  icon: MapIcon },
-  { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  icon: BookOpen },
+const NAV_ITEMS: Array<{
+  id: TabId;
+  labelEs: string; labelEn: string; labelPt: string;
+  subEs: string; subEn: string; subPt: string;
+  icon: typeof CloudSun | typeof DroneIcon;
+}> = [
+  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  labelPt: 'Voo',    subEs: 'Resumen hoy',    subEn: 'Today summary', subPt: 'Resumo hoje',    icon: DroneIcon },
+  { id: 'clima',    labelEs: 'Clima',    labelEn: 'Weather', labelPt: 'Clima',  subEs: 'Horas y 8 días', subEn: 'Hourly & 8-day', subPt: 'Horas e 8 dias', icon: CloudSun },
+  { id: 'mapa',     labelEs: 'Mapa',     labelEn: 'Map',     labelPt: 'Mapa',   subEs: 'Zonas y radar',  subEn: 'Zones & radar',  subPt: 'Zonas e radar',  icon: MapIcon },
+  { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', labelPt: 'Diário', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  subPt: 'Voos e PDF',     icon: BookOpen },
+];
+
+const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; flag: string; label: string; aria: string }> = [
+  { id: 'es', flag: '🇨🇴', label: 'ES', aria: 'Español' },
+  { id: 'en', flag: '🇺🇸', label: 'EN', aria: 'English' },
+  { id: 'pt', flag: '🇧🇷', label: 'PT', aria: 'Português (Brasil)' },
 ];
 
 export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
@@ -181,14 +192,14 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{displayName}</p>
-              <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{user?.email || tr('Perfil de piloto', 'Pilot profile')}</p>
+              <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{user?.email || tr('Perfil de piloto', 'Pilot profile', 'Perfil do piloto')}</p>
             </div>
           </button>
 
           {/* Main App Navigation (replaces bottom floating bar) */}
           <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
-              {tr('Secciones', 'Sections')}
+              {tr('Secciones', 'Sections', 'Seções')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {NAV_ITEMS.map((item) => {
@@ -214,8 +225,8 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold leading-tight truncate">{tr(item.labelEs, item.labelEn)}</p>
-                      <p className="text-[10px] truncate" style={{ opacity: active ? 0.85 : 0.65 }}>{tr(item.subEs, item.subEn)}</p>
+                      <p className="text-[13px] font-semibold leading-tight truncate">{tr(item.labelEs, item.labelEn, item.labelPt)}</p>
+                      <p className="text-[10px] truncate" style={{ opacity: active ? 0.85 : 0.65 }}>{tr(item.subEs, item.subEn, item.subPt)}</p>
                     </div>
                     {showBadge && (
                       <span
@@ -236,7 +247,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
               <MenuItem
                 icon={Wind}
-                label={showWindy ? tr('Volver al mapa aeronáutico', 'Back to aeronautical map') : tr('Abrir capa de viento animado', 'Open animated wind layer')}
+                label={showWindy ? tr('Volver al mapa aeronáutico', 'Back to aeronautical map', 'Voltar ao mapa aeronáutico') : tr('Abrir capa de viento animado', 'Open animated wind layer', 'Abrir camada de vento animado')}
                 onClick={() => { setOpen(false); onToggleWindy(); }}
               />
             </div>
@@ -245,14 +256,14 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           {/* Compact 2x2 Cards (zero scroll!): Piloto, Equipo, Carnet, Negocio */}
           <div className="p-3 border-b" style={{ borderColor: 'var(--z-border)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider px-1 mb-2" style={{ color: 'var(--z-muted)' }}>
-              {tr('Centro de piloto', 'Pilot Hub')}
+              {tr('Centro de piloto', 'Pilot Hub', 'Central do Piloto')}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { view: 'home' as ProfileView, label: tr('Piloto', 'Pilot'), sub: tr('Perfil, docs y CV', 'Profile, docs & CV'), icon: User },
-                { view: 'batteries' as ProfileView, label: tr('Equipo', 'Gear'), sub: tr('Baterías y mant.', 'Batteries & maint.'), icon: BatteryCharging },
-                { view: 'wallet' as ProfileView, label: tr('Carnet', 'ID Pass'), sub: tr('Anverso y reverso', 'Front & back'), icon: ShieldCheck },
-                { view: 'quotes' as ProfileView, label: tr('Cotizador', 'Quotes'), sub: tr('PDF e ingresos', 'PDF & income'), icon: Calculator },
+                { view: 'home' as ProfileView, label: tr('Piloto', 'Pilot', 'Piloto'), sub: tr('Perfil, docs y CV', 'Profile, docs & CV', 'Perfil, docs e CV'), icon: User },
+                { view: 'batteries' as ProfileView, label: tr('Equipo', 'Gear', 'Equipamento'), sub: tr('Baterías y mant.', 'Batteries & maint.', 'Baterias e manut.'), icon: BatteryCharging },
+                { view: 'wallet' as ProfileView, label: tr('Carnet', 'ID Pass', 'Carteirinha'), sub: tr('Anverso y reverso', 'Front & back', 'Frente e verso'), icon: ShieldCheck },
+                { view: 'quotes' as ProfileView, label: tr('Cotizador', 'Quotes', 'Orçamentos'), sub: tr('PDF e ingresos', 'PDF & income', 'PDF e receita'), icon: Calculator },
               ]).map((card) => {
                 const Icon = card.icon;
                 return (
@@ -283,29 +294,35 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             </div>
           </div>
 
-          {/* Configuración afuera + Idioma ES/EN + Alertas */}
+          {/* Configuración + Selector de idioma con 3 banderas (ES / EN / PT-BR) */}
           <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <MenuItem icon={Settings} label={tr('Configuración y límites', 'Settings & Limits')} onClick={() => { setOpen(false); setProfileView('config'); }} />
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2">
-              <span className="flex items-center gap-3 text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>
-                <Languages className="w-4 h-4 shrink-0" style={{ opacity: 0.8 }} />
-                {tr('Idioma', 'Language')}
+            <MenuItem icon={Settings} label={tr('Configuración y límites', 'Settings & Limits', 'Configurações e limites')} onClick={() => { setOpen(false); setProfileView('config'); }} />
+            <div className="px-3.5 pt-1 pb-2.5 flex flex-col gap-1.5">
+              <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+                <Languages className="w-3.5 h-3.5 shrink-0" />
+                {tr('Idioma', 'Language', 'Idioma')}
               </span>
-              <div className="flex p-0.5 rounded-xl" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
-                {(['es', 'en'] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() => setLocale(lang)}
-                    className="px-2.5 h-7 rounded-lg text-[11px] font-bold uppercase transition"
-                    style={{
-                      background: locale === lang ? 'var(--z-cyan)' : 'transparent',
-                      color: locale === lang ? '#ffffff' : 'var(--z-muted)',
-                    }}
-                  >
-                    {lang}
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+                {LANG_OPTIONS.map((lang) => {
+                  const active = locale === lang.id;
+                  return (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      aria-label={lang.aria}
+                      aria-pressed={active}
+                      onClick={() => setLocale(lang.id)}
+                      className="h-8 rounded-xl text-[12px] font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
+                      style={{
+                        background: active ? 'var(--z-cyan)' : 'transparent',
+                        color: active ? '#ffffff' : 'var(--z-text)',
+                      }}
+                    >
+                      <span className="text-[15px] leading-none" aria-hidden="true">{lang.flag}</span>
+                      <span>{lang.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -318,22 +335,22 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           <div className="py-1.5">
             <MenuItem
               icon={isDark ? Sun : Moon}
-              label={isDark ? tr('Cambiar a modo claro', 'Switch to light mode') : tr('Cambiar a modo oscuro', 'Switch to dark mode')}
+              label={isDark ? tr('Cambiar a modo claro', 'Switch to light mode', 'Mudar para modo claro') : tr('Cambiar a modo oscuro', 'Switch to dark mode', 'Mudar para modo escuro')}
               onClick={toggleTheme}
             />
             <MenuItem
               icon={Mail}
-              label={tr('Contacto y soporte', 'Contact & support')}
+              label={tr('Contacto y soporte', 'Contact & support', 'Contato e suporte')}
               onClick={() => { setOpen(false); setSupportOpen(true); }}
             />
             {isSuperadmin && (
               <MenuItem
                 icon={Shield}
-                label={tr('Panel Superadmin', 'Superadmin Panel')}
+                label={tr('Panel Superadmin', 'Superadmin Panel', 'Painel Superadmin')}
                 onClick={() => { setOpen(false); router.push('/admin'); }}
               />
             )}
-            <MenuItem icon={LogOut} label={tr('Cerrar sesión', 'Sign out')} onClick={handleSignOut} danger />
+            <MenuItem icon={LogOut} label={tr('Cerrar sesión', 'Sign out', 'Sair da conta')} onClick={handleSignOut} danger />
           </div>
         </div>
       )}

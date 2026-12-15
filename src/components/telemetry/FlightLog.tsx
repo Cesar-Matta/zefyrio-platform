@@ -104,7 +104,7 @@ function allMap(items: ChecklistItem[], value: boolean): Record<string, boolean>
 }
 
 export default function FlightLog({ focusId, onFocusDone }: { focusId?: string | null; onFocusDone?: () => void }) {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const { drones, profile, documents } = usePilotData();
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
@@ -300,7 +300,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
           >
             <DroneIcon className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Mis drones</span>
+            <span className="truncate">{tr('Mis drones', 'My drones', 'Meus drones')}</span>
           </button>
           <button
             type="button"
@@ -308,10 +308,10 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             disabled={sessions.length === 0}
             className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: sessions.length > 0 ? 'var(--z-cyan)' : 'var(--z-muted)' }}
-            aria-label="Exportar bitácora en PDF"
+            aria-label={tr('Exportar bitácora en PDF', 'Export logbook PDF', 'Exportar diário em PDF')}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Exportar PDF</span>
+            <span className="truncate">{tr('Exportar PDF', 'Export PDF', 'Exportar PDF')}</span>
           </button>
           <button
             type="button"

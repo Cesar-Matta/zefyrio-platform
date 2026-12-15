@@ -51,12 +51,12 @@ export default function FlightPerformanceCards({
         : 'var(--color-system-green)';
 
   const daLabel = densityAltitudeFt == null
-    ? tr('Sin dato de elevación', 'No elevation data')
+    ? tr('Sin dato de elevación', 'No elevation data', 'Sem dado de altitude')
     : densityAltitudeFt >= 7000
-      ? tr('Aire muy delgado · menos empuje', 'Very thin air · reduced lift')
+      ? tr('Aire muy delgado · menos empuje', 'Very thin air · reduced lift', 'Ar muito rarefeito · menos sustentação')
       : densityAltitudeFt >= 4500
-        ? tr('Altura moderada · menor autonomía', 'Moderate altitude · less flight time')
-        : tr('Buena densidad del aire', 'Good air density');
+        ? tr('Altura moderada · menor autonomía', 'Moderate altitude · less flight time', 'Altitude moderada · menor autonomia')
+        : tr('Buena densidad del aire', 'Good air density', 'Boa densidade do ar');
 
   const nominalMin = activeDrone?.flight_time_min ?? 30;
   const endurance = estimatedFlightMinutes(nominalMin, densityAltitudeFt, windKmh);
@@ -72,7 +72,7 @@ export default function FlightPerformanceCards({
           <div className="flex items-center gap-1.5">
             <Droplet className="w-3.5 h-3.5" style={{ color: condColor }} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              {tr('Punto de rocío', 'Dew Point')}
+              {tr('Punto de rocío', 'Dew Point', 'Ponto de orvalho')}
             </span>
           </div>
           <div>
@@ -87,7 +87,7 @@ export default function FlightPerformanceCards({
               )}
             </div>
             <p className="text-[11px] font-semibold mt-1" style={{ color: condColor }}>
-              {cond ? cond.label : tr('Sin lectura', 'No reading')}
+              {cond ? cond.label : tr('Sin lectura', 'No reading', 'Sem leitura')}
             </p>
           </div>
           <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
@@ -103,7 +103,7 @@ export default function FlightPerformanceCards({
           <div className="flex items-center gap-1.5">
             <Mountain className="w-3.5 h-3.5" style={{ color: daColor }} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              {tr('Altitud densidad', 'Density Altitude')}
+              {tr('Altitud densidad', 'Density Altitude', 'Altitude densidade')}
             </span>
           </div>
           <div>
