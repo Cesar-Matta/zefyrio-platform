@@ -335,7 +335,7 @@ export default function Home() {
       <main
         className={`w-full h-full relative overflow-hidden flex flex-col border-0 md:border-[8px] shadow-2xl theme-transition ${
           isMapTab
-            ? 'md:w-[min(94vw,1120px)] md:h-[min(calc(100dvh-2rem),630px)] md:rounded-[2rem]'
+            ? 'md:w-[min(96vw,1240px)] md:h-[calc(100dvh-2rem)] md:rounded-[2rem]'
             : 'md:w-[min(94vw,920px)] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2rem]'
         }`}
         style={{

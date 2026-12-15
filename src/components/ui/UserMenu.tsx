@@ -162,14 +162,19 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
         </span>
       </button>
 
-      {/* Complete Apple-style Menu Panel */}
+      {/* Complete Apple-style Menu Panel — fixed viewport positioning + scroll isolation so Leaflet never clips or hijacks scroll */}
       {open && (
         <div
-          className="absolute right-0 top-12 w-[min(88vw,310px)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-[24px] shadow-2xl z-[1250] animate-in fade-in slide-in-from-top-2 duration-200"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          className="fixed right-3 w-[min(88vw,310px)] overflow-y-auto overscroll-contain rounded-[24px] shadow-2xl z-[2000] animate-in fade-in slide-in-from-top-2 duration-200"
           style={{
+            top: 'max(3.75rem, calc(env(safe-area-inset-top) + 3.25rem))',
+            maxHeight: 'calc(100dvh - max(4.5rem, env(safe-area-inset-top) + 4rem))',
             background: 'var(--z-surface)',
             border: '1px solid var(--z-border)',
             boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           {/* Pilot header */}
