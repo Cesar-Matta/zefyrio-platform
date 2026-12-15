@@ -36,9 +36,12 @@ export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; 
     file: 'br.geojson',
     countryName: 'Brasil',
     aerodromes: 'br-ad.geojson',
-    extraZones: ['br-pa.geojson'],
+    extraZones: ['br-pa.geojson', 'br-ctl.geojson'],
   },
 };
+
+/** Official extra drone/protected-area layers for countries whose main airspace comes live (e.g. CO Aerocivil). */
+const STANDALONE_EXTRA_FILES = ['co-pa.geojson'];
 
 interface AipCollection {
   metadata: { country: string; authority: string; airac: string; url: string };
@@ -100,7 +103,10 @@ export async function loadAerodromeZones(): Promise<AirspaceFeature[] | null> {
 /** Protected areas (133–134) and sensitive sites (135) for countries that define them.
  *  Returns null if any file fails to load so callers never treat it as clear. */
 export async function loadExtraDroneZones(): Promise<AirspaceFeature[] | null> {
-  const files = Object.values(AIP_COUNTRIES).flatMap((c) => c.extraZones ?? []);
+  const files = [
+    ...Object.values(AIP_COUNTRIES).flatMap((c) => c.extraZones ?? []),
+    ...STANDALONE_EXTRA_FILES,
+  ];
   const cols = await Promise.all(files.map(loadFile));
   const features: AirspaceFeature[] = [];
   for (const col of cols) {

@@ -9,7 +9,21 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 · En copia de prueba · Traducción 100 % Trilingüe + Veredictos Seguros + QA Críticos/Altos (`ZEF-01`–`ZEF-12`) + OpenAIP Global + Catálogo 92 Drones
+### 15 de diciembre de 2026 · En copia de prueba · Capas Oficiales Extra de Brasil (DECEA) y Colombia (Aerocivil / RUNAP)
+
+- **Brasil — DECEA oficial (`scripts/aip/build-br-extra.mjs`, `public/data/aip/br-ctl.geojson`, `br-navaids.geojson`, `br-obstacles.geojson`):**
+  - **147 espacios controlados (`CTR`, `TMA`, `ATZ`)** integrados en el mapa y motor de decisión (`584 KB`).
+  - **272 radioayudas oficiales (`VOR`, `NDB`, `DME`)** (`60 KB`).
+  - **7,598 obstáculos oficiales OPEA ≥ 100 m** filtrados de 224,975 registros (`1.4 MB`).
+- **Colombia — Aerocivil / RUNAP oficial (`scripts/aip/build-co-official.mjs`, `public/data/aip/co-pa.geojson`, `co-navaids.geojson`):**
+  - **1,556 Áreas Protegidas oficiales** (`58` Parques Nacionales Naturales + `1,837` RUNAP deduplicadas y simplificadas a `1.6 MB`).
+  - **114 radioayudas oficiales de la Aerocivil** (`51` VOR + `49` ILS + `16` radares, `18 KB`), reemplazando la copia no comercial de OpenAIP.
+- **Conexión en servidor (`src/lib/aipBackup.ts`, `src/app/api/openaip-points/route.ts`):** prioridad automática a las capas oficiales de `BR` y `CO` sin dependencia no comercial de OpenAIP.
+- **Auditoría (2 rondas limpias consecutivas):**
+  - Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0), `next build --webpack` (OK).
+  - Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), `node scripts/i18n-audit.mjs` (0/0) + verificación en vivo en São Paulo (`597` zonas incl. `18` CTR/TMA, `2,047` obstáculos, `21` radioayudas) y Bogotá (`593` zonas incl. `235` áreas protegidas RUNAP, `23` radioayudas Aerocivil).
+
+### 15 de diciembre de 2026 · Publicado · Traducción 100 % Trilingüe + Veredictos Seguros + QA Críticos/Altos (`ZEF-01`–`ZEF-12`) + OpenAIP Global + Catálogo 92 Drones
 
 - **Traducción 100 % verificada (`scripts/i18n-audit.mjs`):** escáner automático que garantiza **0 componentes sin `useTranslation`** y **0 cadenas JSX/atributos en español sin traducir**.
 - **Nuevos veredictos legales y claros (`es.ts`, `en.ts`, `pt.ts`):** `APTO PARA VOLAR / NO VOLAR AQUÍ` (`GOOD TO FLY / DO NOT FLY HERE` · `APTO PARA VOAR / NÃO VOAR AQUI`) en reemplazo de *Despegue autorizado / Vuelo cancelado*.
