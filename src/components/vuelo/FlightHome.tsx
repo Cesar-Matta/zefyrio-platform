@@ -33,6 +33,10 @@ import NotamAlert from '@/components/telemetry/NotamAlert';
 import WeatherCards from '@/components/telemetry/WeatherCards';
 import AtmosphereCards from '@/components/telemetry/AtmosphereCards';
 import FlightWindow from '@/components/telemetry/FlightWindow';
+import dynamic from 'next/dynamic';
+
+// Leaflet needs window, so the zone map loads only in the browser.
+const AirspaceMap = dynamic(() => import('./AirspaceMap'), { ssr: false });
 
 type SheetId = 'status' | 'wind' | 'kp' | 'metar' | 'airspace' | 'conditions' | 'sun' | 'gnss' | null;
 
@@ -254,6 +258,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title="Espacio aéreo" subtitle="Zonas y avisos a 15 NM de tu punto">
         {lat !== null && lon !== null ? (
           <>
+            <AirspaceMap lat={lat} lon={lon} />
             <NoFlyZones lat={lat} lon={lon} />
             <ObstaclesNote {...obstacles} locationName={data.locationName} nearestAirportKm={nearest?.distanceKm ?? null} />
             <NotamAlert lat={lat} lon={lon} />

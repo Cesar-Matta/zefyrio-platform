@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { ChevronRight, Plus, Loader2 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone } from '@/lib/api/pilot';
-import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
+import { usePilotData, patchPilotData, stateMessage, usePilotSettings, savePilotSettings } from './usePilotData';
+import { ALL_GNSS, constellationsFor, type Gnss } from '@/lib/droneGnss';
 import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
 import PhotoStrip from './PhotoStrip';
 import { DRONE_LIMITS } from '@/lib/limits';
@@ -111,7 +112,18 @@ function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
 
 function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_id'>; canSave: boolean; onDone: () => void }) {
   const { drones } = usePilotData();
+  const settings = usePilotSettings();
   const [d, setD] = useState(initial);
+  // Satellites this drone uses: null until the pilot taps one, so the maker's
+  // list follows the model as it is typed.
+  const [gnssPick, setGnssPick] = useState<Gnss[] | null>(null);
+  const gnssNow = constellationsFor(d, settings);
+  const gnssList = gnssPick ?? gnssNow.list;
+  const toggleGnss = (c: Gnss) => {
+    const on = gnssList.includes(c);
+    if (on && gnssList.length <= 1) return;
+    setGnssPick(ALL_GNSS.filter((x) => (x === c ? !on : gnssList.includes(x))));
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isNew = !drones.some((x) => x.id === initial.id);
@@ -158,6 +170,7 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
       const dropped = initial.photo_paths.filter((p) => !d.photo_paths.includes(p));
       if (dropped.length) removeFiles(dropped);
       patchPilotData({ drones: [...drones.filter((x) => x.id !== res.data!.id), res.data] });
+      if (gnssPick) await savePilotSettings({ ...settings, droneGnss: { ...(settings.droneGnss ?? {}), [res.data.id]: gnssPick } });
       onDone();
     } else {
       setError(stateMessage(res.state) ?? 'No se pudo guardar el dron.');
@@ -205,6 +218,38 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
       >
         <NumRow label="Ráfagas máximas" hint="nudos" value={num.max_gust_kmh} onChange={setField('max_gust_kmh')} placeholder={String(kt(DRONE_LIMITS.gustsKmh))} />
         <NumRow label="Viento máx. a 400 ft" hint="nudos" value={num.max_wind120_kmh} onChange={setField('max_wind120_kmh')} placeholder={String(kt(DRONE_LIMITS.wind120mKmh))} />
+      </Group>
+      <Group
+        title="Satélites que usa"
+        footer={
+          gnssPick ? 'Tu elección. La vista de satélites contará solo estas constelaciones.'
+          : gnssNow.origin === 'saved' ? 'Tu elección guardada. Toca para cambiarla.'
+          : gnssNow.preset ? `Según la ficha del fabricante (${gnssNow.preset.source}).${gnssNow.preset.note ? ` ${gnssNow.preset.note}` : ''}`
+          : 'No tenemos confirmado este modelo: marca las que dice el manual de tu dron.'
+        }
+      >
+        <div className="grid grid-cols-4 gap-1.5 p-2" role="group" aria-label="Constelaciones que usa este dron">
+          {ALL_GNSS.map((c) => {
+            const on = gnssList.includes(c);
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleGnss(c)}
+                disabled={!canSave}
+                className="h-9 rounded-xl text-[11px] font-bold transition"
+                style={{
+                  background: on ? 'var(--z-cyan)' : 'var(--z-surface)',
+                  color: on ? '#ffffff' : 'var(--z-muted)',
+                  border: `1px solid ${on ? 'var(--z-cyan)' : 'var(--z-border)'}`,
+                }}
+              >
+                {c}
+              </button>
+            );
+          })}
+        </div>
       </Group>
       <Group title="Registro ante la autoridad" footer="La app te avisa 30 días antes de que venza.">
         <TextRow label="Matrícula o registro" value={d.registration ?? ''} onChange={(v) => up({ registration: txt(v) })} />

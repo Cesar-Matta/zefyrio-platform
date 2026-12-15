@@ -12,7 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════
 import fs from 'fs/promises';
 import path from 'path';
-import type { AirspaceFeature, GeoPolygon } from '@/lib/types/api';
+import type { AirspaceFeature } from '@/lib/types/api';
 import type { AipBackupInfo } from '@/lib/airac';
 
 export type AipSource = AipBackupInfo;
@@ -98,47 +98,5 @@ export async function loadExtraDroneZones(): Promise<AirspaceFeature[] | null> {
   return features;
 }
 
-// ─── Geometría: distancia real a una zona ────────────────────────────────────
-// La distancia a una zona grande no es la distancia a su centro: si el piloto
-// está dentro, la distancia es 0; si está fuera, es la distancia al borde.
-
-const NM_PER_DEG_LAT = 60;
-
-function rings(geom: GeoPolygon | null | undefined): number[][][] {
-  if (!geom) return [];
-  if (geom.type === 'Polygon') return [(geom.coordinates[0] as number[][]) ?? []];
-  if (geom.type === 'MultiPolygon') return (geom.coordinates as number[][][][]).map((p) => p[0] ?? []);
-  return [];
-}
-
-function insideRing(ring: number[][], lon: number, lat: number): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/** Distancia en NM desde el punto al borde de la zona; 0 si está dentro. */
-export function distanceToZoneNm(geom: GeoPolygon | null | undefined, lat: number, lon: number): number | null {
-  const rs = rings(geom).filter((r) => r.length >= 3);
-  if (rs.length === 0) return null;
-  if (rs.some((r) => insideRing(r, lon, lat))) return 0;
-  // Proyección local plana: suficiente a las distancias de un dron.
-  const kx = NM_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
-  let best = Infinity;
-  for (const r of rs) {
-    for (let i = 1; i < r.length; i++) {
-      const ax = (r[i - 1][0] - lon) * kx, ay = (r[i - 1][1] - lat) * NM_PER_DEG_LAT;
-      const bx = (r[i][0] - lon) * kx, by = (r[i][1] - lat) * NM_PER_DEG_LAT;
-      const dx = bx - ax, dy = by - ay;
-      const len2 = dx * dx + dy * dy;
-      const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
-      const px = ax + t * dx, py = ay + t * dy;
-      best = Math.min(best, Math.hypot(px, py));
-    }
-  }
-  return Number.isFinite(best) ? best : null;
-}
+// Geometría de zonas: en zoneGeometry.ts, para que el navegador también la use.
+export { distanceToZoneNm } from './zoneGeometry';

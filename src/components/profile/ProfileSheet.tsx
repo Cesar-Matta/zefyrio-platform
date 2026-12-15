@@ -624,7 +624,10 @@ function ConfigForm() {
           ]}
         />
         <div className="px-3.5 py-3 flex flex-col gap-2">
-          <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>Constelaciones de tu dron</span>
+          <span className="text-[13px]" style={{ color: 'var(--z-text)' }}>
+            Constelaciones sin dron elegido
+            <span className="block text-[11px]" style={{ color: 'var(--z-muted)' }}>Cada dron guarda las suyas en Mis drones.</span>
+          </span>
           <div className="grid grid-cols-4 gap-1.5">
             {ALL_CONSTELLATIONS.map((c) => {
               const on = activeConsts.includes(c);

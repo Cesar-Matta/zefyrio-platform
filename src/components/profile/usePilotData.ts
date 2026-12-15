@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
+  saveProfile,
   loadDrones, loadProfile, loadDocuments,
   cachedDrones, cachedProfile, cachedDocuments,
   readLocalSettings, writeLocalSettings,
@@ -53,6 +54,20 @@ export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'pro
     writeLocalSettings(next.localSettings);
   }
   set(next);
+}
+
+/**
+ * Applies new settings on this device at once and, when the pilot's account is
+ * reachable, saves them to the profile too. Resolves to true when the cloud copy
+ * was saved, false when they stay on this device only.
+ */
+export async function savePilotSettings(next: PilotSettings): Promise<boolean> {
+  patchPilotData({ localSettings: next });
+  const p = snap.profile;
+  if (!p || snap.state !== 'live') return false;
+  const res = await saveProfile({ ...p, settings: next });
+  if (res.data) { patchPilotData({ profile: res.data }); return true; }
+  return false;
 }
 
 function subscribe(cb: () => void) {

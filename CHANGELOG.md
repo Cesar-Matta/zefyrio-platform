@@ -9,6 +9,14 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Mapa de zonas y satélites según tu dron
+
+- **Mapa en Espacio aéreo:** la hoja de espacio aéreo muestra un mapa con tu punto, las zonas cercanas (5 NM) pintadas por tipo (prohibida, restringida, peligrosa, CTR, sitios sensibles, militar…) y una línea con la distancia al borde de las 3 más cercanas. Debajo, la lista de zonas con su distancia; al tocar una se resalta. Las formas son las del AIP oficial, OpenAIP o la Aerocivil: no se dibuja ninguna inventada.
+- **Satélites según tu dron:** en la vista de Satélites GNSS eliges tu dron (o «Sin dron») y solo se cuentan las constelaciones que usa. Se rellenan solas para 8 modelos DJI confirmados en la ficha oficial (Mavic Mini, Mini SE, Mini 2, Mini 2 SE, Mini 3, Mini 4 Pro, Air 3, Mavic 3 Pro); el Mini 3 Pro y los demás modelos los marca el piloto. El Mini 2 avisa que con el firmware de fábrica usa solo GPS y GLONASS.
+- **Mis drones:** cada dron tiene «Satélites que usa». La elección se guarda en la configuración del piloto (sin cambios en la base de datos).
+- **Texto honesto:** la vista aclara que los satélites salen de las órbitas públicas de CelesTrak (los que pasan sobre el horizonte), no de lo que recibe el teléfono.
+- **Pruebas:** 9 pruebas nuevas (modelos, orden de elección, distancia al borde), `tsc` y `eslint` limpios.
+
 ### 14 de diciembre de 2026 · Publicado · Nubes infrarrojas a colores y nuevo lema «Centro de Operaciones para Pilotos de Drones»
 
 - **Nubes infrarrojas a colores (ambos hemisferios):** cambiada la capa infrarroja de escala de grises (`globalir`) a infrarrojo realzado a colores (`globalir-ott`), que resalta en **azul, verde, amarillo, naranja y rojo** los topes nubosos fríos y núcleos de tormenta las 24 h (día y noche) en todo el planeta, con leyenda discreta `IR · Tormenta` en la esquina inferior izquierda cuando la capa está activa.

@@ -39,6 +39,8 @@ export interface PilotSettings {
   minSatellites?: number;
   gnssMaskDeg?: 5 | 15 | 25;
   gnssConstellations?: GnssConstellation[];
+  /** Constellations each drone uses, by drone id (kept here so no table change is needed). */
+  droneGnss?: Record<string, GnssConstellation[]>;
 
   // Log & document reminders
   /** Days before an expiry date when the app starts warning. */
