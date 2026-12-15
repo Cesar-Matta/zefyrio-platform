@@ -38,7 +38,7 @@ const MET_NO_UA = 'Zefyrio/1.0 https://zefyrio.vercel.app';
  * label uses the place's solar offset (longitude / 15), which can differ from
  * the legal time zone by an hour in some places. No visibility in this source.
  */
-export function parseMetNoHourly(d: any, lon: number, now: Date = new Date()): HourlyForecast[] {
+function parseMetNoHourly(d: any, lon: number, now: Date = new Date()): HourlyForecast[] {
   const ts = d?.properties?.timeseries;
   if (!Array.isArray(ts)) return [];
   const offH = Math.round(lon / 15);

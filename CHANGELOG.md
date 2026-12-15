@@ -9,6 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Corrección de Impresión PDF móvil/PWA y sesión Google en Perfil/Carnet
+
+- **Impresión PDF confiable en celular y PWA (`printHtml.ts`, `globals.css`):** al tocar *Imprimir PDF* (en Carnet, Cotizador, Pasaporte o Reporte de Misión) ahora abre una **vista previa limpia en pantalla completa** con barra superior fija: **«Imprimir / PDF»** (100 % síncrono al toque para que Safari/Chrome móvil no lo bloquee) y **«Descargar»** (archivo HTML listo para abrir/compartir incluso si la app instalada bloquea `window.print()`).
+- **Sesión de Google en Perfil y subida de foto (`pilot.ts`, `usePilotData.ts`, `InspectionWallet.tsx`, `ProfileSheet.tsx`):** `currentUserId()` ahora lee primero la sesión hidratada local (`getSession()`) evitando carreras al abrir la app; `usePilotData` ahora escucha `INITIAL_SESSION` y `TOKEN_REFRESHED` (antes solo `SIGNED_IN`); al subir foto en el Carnet verifica la sesión real en vivo y muestra el motivo exacto si Storage falla.
+- **Compilación Next.js (`src/app/api/forecast/route.ts`):** quitado `export` innecesario de la función interna `parseMetNoHourly` para cumplir la regla estricta de rutas Next.js.
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK), Playwright móvil `390×844` (OK: vista previa imprimible Anverso/Reverso, impresión síncrona, cierre y repetición 2x, 0 errores). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · Publicado · Carnet de Piloto RPAS doble cara (Anverso y Reverso) con foto directa e impresión PDF CR80
 
 - **Foto tipo carnet en 1 toque (`InspectionWallet.tsx`):** recuadro vertical 3:4 clickeable y botón «Subir / cambiar foto» directo dentro del Carnet (con vista previa instantánea y guardado en Supabase Storage).

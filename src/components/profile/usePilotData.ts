@@ -105,12 +105,23 @@ function subscribe(cb: () => void) {
       localSettings: Object.keys(localSettings).length ? localSettings : (p?.settings ?? {}),
     };
     reloadPilotData();
-    createClient().auth.onAuthStateChange((event) => {
-      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
-      authGen++;
-      inflight = null;
-      if (event === 'SIGNED_OUT') { writeLocalSettings({}); set({ localSettings: {} }); }
-      reloadPilotData();
+    createClient().auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        authGen++;
+        inflight = null;
+        writeLocalSettings({});
+        set({ localSettings: {}, userId: null, state: 'signed-out', profileState: 'signed-out' });
+        reloadPilotData();
+        return;
+      }
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+        const nextUid = session?.user?.id ?? null;
+        if (event === 'SIGNED_IN' || (nextUid && nextUid !== snap.userId)) {
+          authGen++;
+          inflight = null;
+          reloadPilotData();
+        }
+      }
     });
   }
   return () => { listeners.delete(cb); };

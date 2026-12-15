@@ -199,8 +199,14 @@ function stateFromError(err: PgError | null): DataState {
 
 async function currentUserId(): Promise<string | null> {
   try {
-    const { data } = await createClient().auth.getUser();
-    const uid = data.user?.id ?? null;
+    const sb = createClient();
+    // Read local hydrated session first (instant, avoids 3 parallel /auth/v1/user races on mobile)
+    const { data: sessionData } = await sb.auth.getSession();
+    let uid = sessionData.session?.user?.id ?? null;
+    if (!uid) {
+      const { data } = await sb.auth.getUser();
+      uid = data.user?.id ?? null;
+    }
     if (uid && typeof window !== 'undefined') {
       try { localStorage.setItem(LAST_UID, uid); } catch {}
     }

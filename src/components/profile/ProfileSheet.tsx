@@ -4,7 +4,7 @@
 // the drones (the same list the log uses) and the app settings.
 // Everything is private to the pilot: rows and files are only theirs.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2, ShieldCheck, BatteryCharging, Bookmark, Award, Calculator } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -133,7 +133,10 @@ export default function ProfileSheet({
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 function Home({ go }: { go: (v: ProfileView) => void }) {
-  const { profile, documents, drones, state, userId } = usePilotData();
+  const { profile, documents, drones, state, userId, reload } = usePilotData();
+  useEffect(() => {
+    void reload();
+  }, [reload]);
   const blocked = stateMessage(state);
   const warn = expiringItems(documents, drones, profile?.settings?.warnDays ?? 30);
   const country = COUNTRIES.find(([c]) => c === profile?.country)?.[1];

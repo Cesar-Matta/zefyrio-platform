@@ -10,7 +10,8 @@ import {
   Printer, RotateCw, Loader2,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
-import { usePilotData, patchPilotData } from './usePilotData';
+import { usePilotData, patchPilotData, reloadPilotData } from './usePilotData';
+import { createClient } from '@/lib/supabase/client';
 import {
   daysUntil, DOC_KIND_LABEL, droneLabel, signedUrls, uploadFile,
   saveProfile, removeFiles, emptyProfile,
@@ -48,7 +49,7 @@ export default function InspectionWallet({ onEditProfile, onEditDocs, onEditDron
   onEditDocs?: () => void;
   onEditDrones?: () => void;
 }) {
-  const { profile, documents, drones, state, profileState, userId } = usePilotData();
+  const { profile, documents, drones, state, userId } = usePilotData();
   const warnDays = profile?.settings?.warnDays ?? 30;
   const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
   const defaultDroneId = profile?.settings?.defaultDroneId ?? activeDrones[0]?.id ?? '';
@@ -112,8 +113,6 @@ export default function InspectionWallet({ onEditProfile, onEditDocs, onEditDron
   const insuranceDoc = sortedDocs.find((d) => d.kind === 'insurance') ?? null;
   const hoursLabel = `${formatHours(totals.seconds + totals.priorHours * 3600)} voladas`;
 
-  const canUploadPhoto = profileState === 'live' && Boolean(userId);
-
   const handlePhotoChange = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
@@ -123,8 +122,22 @@ export default function InspectionWallet({ onEditProfile, onEditDocs, onEditDron
     const preview = URL.createObjectURL(file);
     setLocalPreview(preview);
 
-    if (!canUploadPhoto || !userId) {
-      setPhotoError('Inicia sesión con conexión para guardar tu foto en la nube.');
+    // Resolve real session directly so a stale/loading snapshot never blocks an authenticated user
+    let activeUid = userId;
+    if (!activeUid) {
+      try {
+        const sb = createClient();
+        const { data: s } = await sb.auth.getSession();
+        activeUid = s.session?.user?.id ?? null;
+        if (!activeUid) {
+          const { data: u } = await sb.auth.getUser();
+          activeUid = u.user?.id ?? null;
+        }
+      } catch {}
+    }
+
+    if (!activeUid) {
+      setPhotoError('Inicia sesión con tu cuenta para guardar tu foto en la nube.');
       return;
     }
 
@@ -136,14 +149,15 @@ export default function InspectionWallet({ onEditProfile, onEditDocs, onEditDron
         setUploadingPhoto(false);
         return;
       }
-      const base = profile ?? emptyProfile(userId);
+      const base = profile ?? emptyProfile(activeUid);
       const oldPath = base.photo_path;
       const saved = await saveProfile({ ...base, photo_path: up.path });
       if (saved.data) {
         patchPilotData({ profile: saved.data });
         if (oldPath && oldPath !== up.path) void removeFiles([oldPath]);
+        void reloadPilotData();
       } else {
-        setPhotoError('Se subió la foto pero no se pudo actualizar tu perfil.');
+        setPhotoError(saved.message ? `No se pudo guardar: ${saved.message}` : 'Se subió la foto pero no se pudo actualizar tu perfil.');
       }
     } catch {
       setPhotoError('Error al subir la foto del carnet.');
