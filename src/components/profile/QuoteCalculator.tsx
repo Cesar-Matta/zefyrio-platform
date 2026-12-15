@@ -14,6 +14,7 @@ import {
   type MissionQuote, type QuoteCurrency, type QuoteStatus,
 } from '@/lib/quotes';
 import { Group, TextRow, SelectRow, TextArea, Button } from '@/components/ui/Form';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const CURRENCIES: Array<{ value: QuoteCurrency; label: string }> = [
   { value: 'COP', label: 'COP · Peso colombiano' },
@@ -23,15 +24,15 @@ const CURRENCIES: Array<{ value: QuoteCurrency; label: string }> = [
   { value: 'EUR', label: 'EUR · Euro' },
 ];
 
-const STATUS_STEPS: Array<{ id: QuoteStatus; step: string }> = [
-  { id: 'draft', step: '1. Borrador' },
-  { id: 'sent', step: '2. Enviada' },
-  { id: 'approved', step: '3. Aprobada' },
-  { id: 'paid', step: '4. Pagada' },
-];
-
 export default function QuoteCalculator() {
+  const { tr } = useTranslation();
   const { profile, documents, profileState } = usePilotData();
+  const statusStepsLoc: Array<{ id: QuoteStatus; step: string }> = [
+    { id: 'draft', step: tr('1. Borrador', '1. Draft', '1. Rascunho') },
+    { id: 'sent', step: tr('2. Enviada', '2. Sent', '2. Enviado') },
+    { id: 'approved', step: tr('3. Aprobada', '3. Approved', '3. Aprovado') },
+    { id: 'paid', step: tr('4. Pagada', '4. Paid', '4. Pago') },
+  ];
   const settings = usePilotSettings();
   const quotes: MissionQuote[] = settings.quotes ?? [];
 
@@ -229,7 +230,9 @@ export default function QuoteCalculator() {
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Ingresos cobrados este mes</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+                {tr('Ingresos cobrados este mes', 'Paid income this month', 'Receita recebida este mês')}
+              </p>
               <p className="text-[19px] font-extrabold font-data leading-tight" style={{ color: 'var(--z-text)' }}>
                 {paidEntries.length > 0
                   ? paidEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')
@@ -243,17 +246,20 @@ export default function QuoteCalculator() {
             className="flex items-center gap-1 px-3 h-9 rounded-full text-[12px] font-semibold text-white shrink-0"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Plus className="w-4 h-4" /> {creating ? 'Ver lista' : 'Nueva'}
+            <Plus className="w-4 h-4" /> {creating ? tr('Ver lista', 'View list', 'Ver lista') : tr('Nueva', 'New', 'Novo')}
           </button>
         </div>
 
         <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-          Cuando marcas una cotización como <b style={{ color: 'var(--color-system-green)' }}>4. Pagada</b>, su total se suma aquí automáticamente.
+          {tr('Cuando marcas una cotización como', 'When you mark a quote as', 'Quando você marca um orçamento como')}{' '}
+          <b style={{ color: 'var(--color-system-green)' }}>{tr('4. Pagada', '4. Paid', '4. Pago')}</b>
+          {tr(', su total se suma aquí automáticamente.', ', its total is added here automatically.', ', o valor é somado aqui automaticamente.')}
         </p>
 
         {pendingEntries.length > 0 && (
           <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
-            Por cobrar (enviadas / aprobadas): <b className="font-data">{pendingEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
+            {tr('Por cobrar (enviadas / aprobadas):', 'Pending (sent / approved):', 'A receber (enviados / aprovados):')}{' '}
+            <b className="font-data">{pendingEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
           </p>
         )}
       </div>
@@ -350,10 +356,10 @@ export default function QuoteCalculator() {
                 {/* Clear step-by-step status selector */}
                 <div className="rounded-2xl p-2.5 flex flex-col gap-1.5" style={{ background: 'var(--z-surface)' }}>
                   <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-                    Etapa (toca para cambiar y guardar)
+                    {tr('Etapa (toca para cambiar y guardar)', 'Stage (tap to update & save)', 'Etapa (toque para alterar e salvar)')}
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {STATUS_STEPS.map(({ id, step }) => {
+                    {statusStepsLoc.map(({ id, step }) => {
                       const active = q.status === id;
                       const isPaid = id === 'paid';
                       return (
@@ -385,7 +391,7 @@ export default function QuoteCalculator() {
                     className="flex-1 min-w-[120px] h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 text-white"
                     style={{ background: 'var(--z-cyan)' }}
                   >
-                    <Printer className="w-3.5 h-3.5" /> Exportar PDF
+                    <Printer className="w-3.5 h-3.5" /> {tr('Exportar PDF', 'Export PDF', 'Exportar PDF')}
                   </button>
                   <button
                     type="button"
@@ -394,7 +400,7 @@ export default function QuoteCalculator() {
                     style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
                   >
                     {copiedId === q.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedId === q.id ? 'Copiado' : 'WhatsApp'}
+                    {copiedId === q.id ? tr('Copiado', 'Copied', 'Copiado') : 'WhatsApp'}
                   </button>
                   <button
                     type="button"
@@ -428,7 +434,11 @@ export default function QuoteCalculator() {
         >
           <Calculator className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>
-            Crea cotizaciones profesionales en 30 segundos y lleva el control de tus ingresos mensuales.
+            {tr(
+              'Crea cotizaciones profesionales en 30 segundos y lleva el control de tus ingresos mensuales.',
+              'Create professional quotes in 30 seconds and track your monthly drone income.',
+              'Crie orçamentos profissionais em 30 segundos e acompanhe sua receita mensal.'
+            )}
           </p>
         </div>
       )}

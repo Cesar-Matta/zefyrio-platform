@@ -426,6 +426,7 @@ function ConfigForm() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const { isDark, toggleTheme } = useTheme();
+  const { tr } = useTranslation();
   const locale = useStore((s) => s.locale);
   const setLocale = useStore((s) => s.setLocale);
 
@@ -527,50 +528,59 @@ function ConfigForm() {
   return (
     <div className="flex flex-col gap-4 pb-6">
       {/* Screen & language */}
-      <Group title="Pantalla e idioma" footer="El tema y el idioma se aplican al momento.">
-        <Row label="Modo oscuro">
+      <Group title={tr('Pantalla e idioma', 'Display & Language', 'Tela e idioma')} footer={tr('El tema y el idioma se aplican al momento.', 'Theme and language apply immediately.', 'Tema e idioma são aplicados na hora.')}>
+        <Row label={tr('Modo oscuro', 'Dark mode', 'Modo escuro')}>
           <input type="checkbox" className="ml-auto w-5 h-5 accent-[var(--z-cyan)]" checked={isDark} onChange={toggleTheme} />
         </Row>
-        <SelectRow label="Idioma" value={locale} onChange={(v) => v && setLocale(v)} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
+        <SelectRow
+          label={tr('Idioma', 'Language', 'Idioma')}
+          value={locale}
+          onChange={(v) => v && setLocale(v)}
+          options={[
+            { value: 'es', label: '🇨🇴 Español' },
+            { value: 'en', label: '🇺🇸 English' },
+            { value: 'pt', label: '🇧🇷 Português (Brasil)' },
+          ]}
+        />
       </Group>
 
       {/* Units */}
-      <Group title="Unidades de medida" footer="Se aplican en Vuelo, Clima, Bitácora y Reportes PDF.">
+      <Group title={tr('Unidades de medida', 'Units', 'Unidades de medida')} footer={tr('Se aplican en Vuelo, Clima, Bitácora y Reportes PDF.', 'Applied across Flight, Weather, Logbook and PDF Reports.', 'Aplicadas em Voo, Clima, Diário e Relatórios PDF.')}>
         <SelectRow
-          label="Viento"
+          label={tr('Viento', 'Wind', 'Vento')}
           value={windUnit}
           onChange={(v) => upS({ windUnit: (v || 'kt') as WindUnit }, true)}
           options={[
-            { value: 'kt', label: 'Nudos (kt)' },
+            { value: 'kt', label: tr('Nudos (kt)', 'Knots (kt)', 'Nós (kt)') },
             { value: 'kmh', label: 'km/h' },
             { value: 'ms', label: 'm/s' },
             { value: 'mph', label: 'mph' },
           ]}
         />
         <SelectRow
-          label="Temperatura"
+          label={tr('Temperatura', 'Temperature', 'Temperatura')}
           value={draft.tempUnit ?? 'c'}
           onChange={(v) => upS({ tempUnit: (v || 'c') as 'c' | 'f' })}
           options={[{ value: 'c', label: 'Celsius (°C)' }, { value: 'f', label: 'Fahrenheit (°F)' }]}
         />
         <SelectRow
-          label="Altura"
+          label={tr('Altura', 'Altitude', 'Altitude')}
           value={draft.altitudeUnit ?? 'ft'}
           onChange={(v) => upS({ altitudeUnit: (v || 'ft') as 'ft' | 'm' })}
-          options={[{ value: 'ft', label: 'Pies (ft)' }, { value: 'm', label: 'Metros (m)' }]}
+          options={[{ value: 'ft', label: tr('Pies (ft)', 'Feet (ft)', 'Pés (ft)') }, { value: 'm', label: tr('Metros (m)', 'Meters (m)', 'Metros (m)') }]}
         />
         <SelectRow
-          label="Distancia / visibilidad"
+          label={tr('Distancia / visibilidad', 'Distance / visibility', 'Distância / visibilidade')}
           value={distUnit}
           onChange={(v) => upS({ distanceUnit: (v || 'km') as 'km' | 'mi' })}
-          options={[{ value: 'km', label: 'Kilómetros (km)' }, { value: 'mi', label: 'Millas (mi)' }]}
+          options={[{ value: 'km', label: tr('Kilómetros (km)', 'Kilometers (km)', 'Quilômetros (km)') }, { value: 'mi', label: tr('Millas (mi)', 'Miles (mi)', 'Milhas (mi)') }]}
         />
       </Group>
 
       {/* One-tap drone threshold presets */}
       <div className="flex flex-col gap-1.5">
         <p className="text-[11px] font-semibold uppercase tracking-wider px-1" style={{ color: 'var(--z-muted)' }}>
-          Perfiles rápidos de límites
+          {tr('Perfiles rápidos de límites', 'Quick limit presets', 'Perfis rápidos de limites')}
         </p>
         <div className="grid grid-cols-3 gap-2">
           {THRESHOLD_PRESETS.map((preset) => (
@@ -762,16 +772,16 @@ function ConfigForm() {
             gnssConstellations: [...ALL_CONSTELLATIONS],
           }, true)}
         >
-          Restablecer
+          {tr('Restablecer', 'Reset', 'Redefinir')}
         </Button>
         <div className="flex-1">
-          <Button full onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar configuración'}</Button>
+          <Button full onClick={save} disabled={saving}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar configuración', 'Save settings', 'Salvar configurações')}</Button>
         </div>
       </div>
 
       {!p && (
         <p className="text-[11px] text-center px-2" style={{ color: 'var(--z-muted)' }}>
-          Sin cuenta, tus preferencias de unidades y límites se guardan solo en este equipo.
+          {tr('Sin cuenta, tus preferencias de unidades y límites se guardan solo en este equipo.', 'Without an account, your unit and limit preferences are saved only on this device.', 'Sem conta, suas preferências de unidades e limites ficam salvas apenas neste aparelho.')}
         </p>
       )}
     </div>

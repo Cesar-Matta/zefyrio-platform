@@ -12,6 +12,7 @@ import {
 } from '@/lib/spots';
 import { Group, TextRow, TextArea, SelectRow, Button } from '@/components/ui/Form';
 import PushNotificationManager from '@/components/ui/PushNotificationManager';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export interface SpotLocation {
   name: string;
@@ -26,6 +27,7 @@ export default function SpotsManager({
   currentLocation?: SpotLocation | null;
   onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
 }) {
+  const { tr } = useTranslation();
   const { profile, profileState, userId } = usePilotData();
   const settings = usePilotSettings();
   const spots: FavoriteSpot[] = settings.favoriteSpots ?? [];
@@ -103,10 +105,10 @@ export default function SpotsManager({
           </div>
           <div className="min-w-0">
             <p className="text-[14px] font-bold truncate" style={{ color: 'var(--z-text)' }}>
-              {spots.length} {spots.length === 1 ? 'spot guardado' : 'spots guardados'}
+              {spots.length} {spots.length === 1 ? tr('spot guardado', 'saved spot', 'spot salvo') : tr('spots guardados', 'saved spots', 'spots salvos')}
             </p>
             <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>
-              {currentLocation ? `Actual: ${currentLocation.name}` : 'Guarda tus sitios habituales de vuelo'}
+              {currentLocation ? `${tr('Actual:', 'Current:', 'Atual:')} ${currentLocation.name}` : tr('Guarda tus sitios habituales de vuelo', 'Save your favorite flying spots', 'Salve seus locais frequentes de voo')}
             </p>
           </div>
         </div>
@@ -116,21 +118,21 @@ export default function SpotsManager({
           className="flex items-center gap-1 px-3 h-9 rounded-full text-[12px] font-semibold text-white shrink-0"
           style={{ background: 'var(--z-cyan)' }}
         >
-          <Plus className="w-4 h-4" /> Guardar
+          <Plus className="w-4 h-4" /> {tr('Guardar', 'Save', 'Salvar')}
         </button>
       </div>
 
       {/* Add spot form */}
       {adding && (
-        <Group title="Nuevo spot de vuelo">
-          <TextRow label="Nombre" value={name} onChange={setName} placeholder="Ej. Parque Simón Bolívar" />
-          <TextRow label="Latitud" value={latText} onChange={setLatText} inputMode="decimal" placeholder="4.6580" />
-          <TextRow label="Longitud" value={lonText} onChange={setLonText} inputMode="decimal" placeholder="-74.0938" />
-          <TextArea value={notes} onChange={setNotes} placeholder="Notas del sitio: cables al norte, portería, mejor luz…" />
+        <Group title={tr('Nuevo spot de vuelo', 'New flying spot', 'Novo spot de voo')}>
+          <TextRow label={tr('Nombre', 'Name', 'Nome')} value={name} onChange={setName} placeholder={tr('Ej. Parque Simón Bolívar', 'e.g. Central Park', 'Ex: Parque Ibirapuera')} />
+          <TextRow label={tr('Latitud', 'Latitude', 'Latitude')} value={latText} onChange={setLatText} inputMode="decimal" placeholder="4.6580" />
+          <TextRow label={tr('Longitud', 'Longitude', 'Longitude')} value={lonText} onChange={setLonText} inputMode="decimal" placeholder="-74.0938" />
+          <TextArea value={notes} onChange={setNotes} placeholder={tr('Notas del sitio: cables al norte, portería, mejor luz…', 'Site notes: power lines north, access, best light…', 'Notas do local: fios ao norte, acesso, melhor luz…')} />
           <div className="flex gap-2 p-3">
-            <Button tone="plain" onClick={() => setAdding(false)}>Cancelar</Button>
+            <Button tone="plain" onClick={() => setAdding(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
             <div className="flex-1">
-              <Button full disabled={!canSaveForm} onClick={saveSpot}>Guardar spot</Button>
+              <Button full disabled={!canSaveForm} onClick={saveSpot}>{tr('Guardar spot', 'Save spot', 'Salvar spot')}</Button>
             </div>
           </div>
         </Group>
@@ -144,7 +146,11 @@ export default function SpotsManager({
         >
           <MapPin className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>
-            Guarda tus lugares frecuentes de vuelo con notas de obstáculos o permisos para consultar su clima y mapa en un toque.
+            {tr(
+              'Guarda tus lugares frecuentes de vuelo con notas de obstáculos o permisos para consultar su clima y mapa en un toque.',
+              'Save your frequent flying spots with obstacle or permit notes to check weather and map in one tap.',
+              'Salve seus locais frequentes de voo com notas de obstáculos ou permissões para consultar clima e mapa em um toque.'
+            )}
           </p>
         </div>
       ) : (
@@ -185,7 +191,7 @@ export default function SpotsManager({
                     className="flex-1 h-9 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 text-white"
                     style={{ background: 'var(--z-cyan)' }}
                   >
-                    <CloudSun className="w-3.5 h-3.5" /> Ver clima
+                    <CloudSun className="w-3.5 h-3.5" /> {tr('Ver clima', 'Check weather', 'Ver clima')}
                   </button>
                   <button
                     type="button"

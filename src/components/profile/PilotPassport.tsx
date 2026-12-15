@@ -13,6 +13,7 @@ import {
 } from '@/lib/passport';
 import { formatHours } from '@/lib/flightTotals';
 import { printReportHtml } from '@/lib/printHtml';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const CATEGORIES: BadgeCategory[] = ['vuelos', 'horas', 'exploracion', 'maestria'];
 
@@ -21,6 +22,7 @@ function esc(s: string): string {
 }
 
 export default function PilotPassport() {
+  const { tr } = useTranslation();
   const { profile } = usePilotData();
   const [copied, setCopied] = useState(false);
   const [showRanks, setShowRanks] = useState(false);
@@ -114,7 +116,7 @@ export default function PilotPassport() {
               <DroneIcon className="w-5 h-5 text-white" />
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/75">Pasaporte de Piloto</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/75">{tr('Pasaporte de Piloto', 'Pilot Passport', 'Passaporte de Piloto')}</p>
               <p className="text-[12px] font-bold" style={{ color: stats.rank.accent }}>
                 {stats.rank.title}
               </p>
@@ -131,7 +133,7 @@ export default function PilotPassport() {
         <div>
           <h3 className="text-[24px] font-extrabold tracking-tight leading-tight">{pilotName}</h3>
           <p className="text-[12px] text-white/75 mt-0.5">
-            {[profile?.city, profile?.country].filter(Boolean).join(', ') || 'Bitácora verificada en Zefyrio'}
+            {[profile?.city, profile?.country].filter(Boolean).join(', ') || tr('Bitácora verificada en Zefyrio', 'Verified Zefyrio Logbook', 'Diário verificado no Zefyrio')}
           </p>
         </div>
 
@@ -144,8 +146,8 @@ export default function PilotPassport() {
             </span>
             <span className="text-white/80">
               {stats.nextRank
-                ? `Siguiente: ${stats.nextRank.title} (-${stats.xpToNext.toLocaleString('es')} XP)`
-                : '¡Rango máximo alcanzado!'}
+                ? `${tr('Siguiente:', 'Next:', 'Próximo:')} ${stats.nextRank.title} (-${stats.xpToNext.toLocaleString('es')} XP)`
+                : tr('¡Rango máximo alcanzado!', 'Max rank reached!', 'Patente máxima alcançada!')}
             </span>
           </div>
           <div className="h-2 rounded-full overflow-hidden bg-white/15">
@@ -159,15 +161,15 @@ export default function PilotPassport() {
         <div className="grid grid-cols-4 gap-1.5">
           <div className="rounded-2xl p-2.5 bg-white/12 text-center">
             <p className="text-[15px] font-extrabold font-data leading-tight">{formatHours(stats.totalSeconds)}</p>
-            <p className="text-[9px] text-white/75 mt-0.5">Horas</p>
+            <p className="text-[9px] text-white/75 mt-0.5">{tr('Horas', 'Hours', 'Horas')}</p>
           </div>
           <div className="rounded-2xl p-2.5 bg-white/12 text-center">
             <p className="text-[15px] font-extrabold font-data leading-tight">{stats.totalFlights}</p>
-            <p className="text-[9px] text-white/75 mt-0.5">Vuelos</p>
+            <p className="text-[9px] text-white/75 mt-0.5">{tr('Vuelos', 'Flights', 'Voos')}</p>
           </div>
           <div className="rounded-2xl p-2.5 bg-white/12 text-center">
             <p className="text-[15px] font-extrabold font-data leading-tight">{stats.places.length}</p>
-            <p className="text-[9px] text-white/75 mt-0.5">Lugares</p>
+            <p className="text-[9px] text-white/75 mt-0.5">{tr('Lugares', 'Places', 'Locais')}</p>
           </div>
           <div className="rounded-2xl p-2.5 bg-white/12 text-center">
             <p className="text-[15px] font-extrabold font-data leading-tight">{stats.activeDays}</p>

@@ -9,6 +9,11 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 · En copia de prueba · Traducción Trilingüe (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Sub-pantallas del Centro de Piloto
+
+- **Sub-pantallas traducidas (`BatteryManager.tsx`, `QuoteCalculator.tsx`, `PilotPassport.tsx`, `SpotsManager.tsx`, `CoursesManager.tsx`, `ProfileSheet.tsx`):** Baterías, Cotizador e Ingresos, Pasaporte de Piloto, Mis Spots, Cursos y Hoja de Vida PDF, y Configuración y Límites (incluyendo `🇧🇷 Português (Brasil)` en el selector de idioma dentro de Configuración).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0), `next build --webpack` (OK). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0).
+
 ### 15 de diciembre de 2026 · Publicado · Traducción Trilingüe Completa (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) en Clima, Mapa, Bitácora, Analítica, Carnet y Login
 
 - **Clima (`ForecastCards.tsx`, `ForecastBar8Day.tsx`, `WindForecastTable.tsx`, `BestHours.tsx`):** tarjetas horarias, pronóstico de 8 días (con fechas localizadas), tabla de viento 24 h y mejores horas para volar traducidos a español, inglés y portugués de Brasil.

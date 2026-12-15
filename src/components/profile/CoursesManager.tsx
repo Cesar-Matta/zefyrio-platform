@@ -9,8 +9,10 @@ import { COURSE_CATEGORIES, printPilotCvPdf, type PilotCourse } from '@/lib/cour
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { computePassport } from '@/lib/passport';
 import { Group, SelectRow, TextRow, TextArea, Button } from '@/components/ui/Form';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export default function CoursesManager() {
+  const { tr } = useTranslation();
   const { profile, documents, drones, profileState, state } = usePilotData();
   const settings = usePilotSettings();
   const courses: PilotCourse[] = settings.courses ?? [];
@@ -103,10 +105,10 @@ export default function CoursesManager() {
             </div>
             <div className="min-w-0">
               <p className="text-[14px] font-bold truncate" style={{ color: 'var(--z-text)' }}>
-                {courses.length} {courses.length === 1 ? 'curso registrado' : 'cursos registrados'}
+                {courses.length} {courses.length === 1 ? tr('curso registrado', 'course registered', 'curso registrado') : tr('cursos registrados', 'courses registered', 'cursos registrados')}
               </p>
               <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-                Se combinan con tus horas, drones y licencias en tu Hoja de Vida PDF
+                {tr('Se combinan con tus horas, drones y licencias en tu Hoja de Vida PDF', 'Combined with your hours, drones & licenses in your PDF Resume', 'Combinados com suas horas, drones e licenças no seu Currículo PDF')}
               </p>
             </div>
           </div>
@@ -116,7 +118,7 @@ export default function CoursesManager() {
             className="flex items-center gap-1 px-3 h-9 rounded-full text-[12px] font-semibold text-white shrink-0"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Plus className="w-4 h-4" /> Curso
+            <Plus className="w-4 h-4" /> {tr('Curso', 'Course', 'Curso')}
           </button>
         </div>
 
@@ -126,29 +128,29 @@ export default function CoursesManager() {
           className="w-full h-10 rounded-xl text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
           style={{ background: 'linear-gradient(135deg, #0A84FF 0%, #0369a1 100%)' }}
         >
-          <Printer className="w-4 h-4" /> Exportar Hoja de Vida RPAS (PDF)
+          <Printer className="w-4 h-4" /> {tr('Exportar Hoja de Vida RPAS (PDF)', 'Export RPAS Pilot Resume (PDF)', 'Exportar Currículo RPAS (PDF)')}
         </button>
       </div>
 
       {/* Add course form */}
       {adding && (
-        <Group title="Agregar curso o especialización">
+        <Group title={tr('Agregar curso o especialización', 'Add course or specialization', 'Adicionar curso ou especialização')}>
           <SelectRow
-            label="Especialidad"
+            label={tr('Especialidad', 'Specialty', 'Especialidade')}
             value={category}
             onChange={(v) => setCategory(v || COURSE_CATEGORIES[0])}
             options={COURSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
           />
-          <TextRow label="Nombre del curso" value={title} onChange={setTitle} placeholder="Ej. Fotogrametría con Pix4D" />
-          <TextRow label="Institución" value={institution} onChange={setInstitution} placeholder="Ej. Academia Aérea / DJI Academy" />
-          <TextRow label="Intensidad (h)" type="number" inputMode="numeric" value={hours} onChange={setHours} placeholder="Ej. 40" />
-          <TextRow label="Fecha" type="date" value={completedOn} onChange={setCompletedOn} />
-          <TextRow label="N.º certificado" value={certNum} onChange={setCertNum} placeholder="Opcional" />
-          <TextArea value={notes} onChange={setNotes} placeholder="Notas o habilidades adquiridas (opcional)" rows={2} />
+          <TextRow label={tr('Nombre del curso', 'Course name', 'Nome do curso')} value={title} onChange={setTitle} placeholder={tr('Ej. Fotogrametría con Pix4D', 'e.g. Photogrammetry with Pix4D', 'Ex: Fotogrametria com Pix4D')} />
+          <TextRow label={tr('Institución', 'Institution', 'Instituição')} value={institution} onChange={setInstitution} placeholder={tr('Ej. Academia Aérea / DJI Academy', 'e.g. DJI Academy', 'Ex: Academia Aérea / DJI Academy')} />
+          <TextRow label={tr('Intensidad (h)', 'Duration (h)', 'Carga horária (h)')} type="number" inputMode="numeric" value={hours} onChange={setHours} placeholder="40" />
+          <TextRow label={tr('Fecha', 'Date', 'Data')} type="date" value={completedOn} onChange={setCompletedOn} />
+          <TextRow label={tr('N.º certificado', 'Certificate #', 'N.º certificado')} value={certNum} onChange={setCertNum} placeholder={tr('Opcional', 'Optional', 'Opcional')} />
+          <TextArea value={notes} onChange={setNotes} placeholder={tr('Notas o habilidades adquiridas (opcional)', 'Notes or skills acquired (optional)', 'Notas ou habilidades adquiridas (opcional)')} rows={2} />
           <div className="flex gap-2 p-3">
-            <Button tone="plain" onClick={() => setAdding(false)}>Cancelar</Button>
+            <Button tone="plain" onClick={() => setAdding(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
             <div className="flex-1">
-              <Button full onClick={addCourse}>Guardar curso</Button>
+              <Button full onClick={addCourse}>{tr('Guardar curso', 'Save course', 'Salvar curso')}</Button>
             </div>
           </div>
         </Group>
@@ -162,7 +164,11 @@ export default function CoursesManager() {
         >
           <GraduationCap className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>
-            Agrega tus cursos de fotogrametría, termografía, LiDAR, HSE, vuelo nocturno o agricultura para generar tu Hoja de Vida RPAS automática.
+            {tr(
+              'Agrega tus cursos de fotogrametría, termografía, LiDAR, HSE, vuelo nocturno o agricultura para generar tu Hoja de Vida RPAS automática.',
+              'Add your photogrammetry, thermal, LiDAR, HSE, night flight or agriculture courses to generate your automatic RPAS Pilot Resume.',
+              'Adicione seus cursos de fotogrametria, termografia, LiDAR, HSE, voo noturno ou agricultura para gerar seu Currículo RPAS automático.'
+            )}
           </p>
         </div>
       ) : (

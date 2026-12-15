@@ -15,6 +15,7 @@ import {
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { computeTotals } from '@/lib/flightTotals';
 import { Group, TextRow, SelectRow, TextArea, Button } from '@/components/ui/Form';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const TONE_COLOR = {
   good: 'var(--color-system-green)',
@@ -30,6 +31,7 @@ function fmtDate(iso: string | null): string {
 }
 
 export default function BatteryManager() {
+  const { tr } = useTranslation();
   const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
   const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
@@ -243,12 +245,17 @@ export default function BatteryManager() {
           </div>
           <div>
             <p className="text-[14px] font-bold" style={{ color: 'var(--z-text)' }}>
-              {shownBatteries.length} {shownBatteries.length === 1 ? 'batería registrada' : 'baterías registradas'}
+              {shownBatteries.length}{' '}
+              {shownBatteries.length === 1
+                ? tr('batería registrada', 'battery registered', 'bateria registrada')
+                : tr('baterías registradas', 'batteries registered', 'baterias registradas')}
             </p>
             <p className="text-[11px]" style={{ color: alertCount > 0 ? 'var(--color-system-orange)' : 'var(--z-muted)' }}>
               {alertCount > 0
-                ? `${alertCount} ${alertCount === 1 ? 'batería requiere' : 'baterías requieren'} atención`
-                : 'Todas las baterías en buen estado'}
+                ? `${alertCount} ${alertCount === 1
+                    ? tr('batería requiere atención', 'battery needs attention', 'bateria requer atenção')
+                    : tr('baterías requieren atención', 'batteries need attention', 'baterias requerem atenção')}`
+                : tr('Todas las baterías en buen estado', 'All batteries in good condition', 'Todas as baterias em bom estado')}
             </p>
           </div>
         </div>
@@ -258,30 +265,30 @@ export default function BatteryManager() {
           className="flex items-center gap-1 px-3 h-9 rounded-full text-[12px] font-semibold text-white shrink-0"
           style={{ background: 'var(--z-cyan)' }}
         >
-          <Plus className="w-4 h-4" /> Nueva
+          <Plus className="w-4 h-4" /> {tr('Nueva', 'New', 'Nova')}
         </button>
       </div>
 
       {/* Add battery form */}
       {adding && (
-        <Group title="Registrar batería">
-          <TextRow label="Etiqueta" value={label} onChange={setLabel} placeholder={`B${shownBatteries.length + 1}`} />
-          <TextRow label="Ciclos actuales" type="number" inputMode="numeric" value={cycles} onChange={setCycles} />
-          <TextRow label="Vida útil máx." hint="ciclos" type="number" inputMode="numeric" value={maxCycles} onChange={setMaxCycles} />
+        <Group title={tr('Registrar batería', 'Register battery', 'Registrar bateria')}>
+          <TextRow label={tr('Etiqueta', 'Label', 'Etiqueta')} value={label} onChange={setLabel} placeholder={`B${shownBatteries.length + 1}`} />
+          <TextRow label={tr('Ciclos actuales', 'Current cycles', 'Ciclos atuais')} type="number" inputMode="numeric" value={cycles} onChange={setCycles} />
+          <TextRow label={tr('Vida útil máx.', 'Max lifespan', 'Vida útil máx.')} hint={tr('ciclos', 'cycles', 'ciclos')} type="number" inputMode="numeric" value={maxCycles} onChange={setMaxCycles} />
           <SelectRow
-            label="Estado actual"
+            label={tr('Estado actual', 'Current status', 'Estado atual')}
             value={status}
             onChange={(v) => setStatus((v || 'storage') as 'storage' | 'charged')}
             options={[
-              { value: 'storage', label: 'En almacenamiento (40–60%)' },
-              { value: 'charged', label: 'Cargada al 100%' },
+              { value: 'storage', label: tr('En almacenamiento (40–60%)', 'Storage (40–60%)', 'Em armazenamento (40–60%)') },
+              { value: 'charged', label: tr('Cargada al 100%', 'Charged 100%', 'Carregada 100%') },
             ]}
           />
-          <TextRow label="Serie (opcional)" value={serial} onChange={setSerial} placeholder="Opcional" />
+          <TextRow label={tr('Serie (opcional)', 'Serial (optional)', 'Série (opcional)')} value={serial} onChange={setSerial} placeholder={tr('Opcional', 'Optional', 'Opcional')} />
           <div className="flex gap-2 p-3">
-            <Button tone="plain" onClick={() => setAdding(false)}>Cancelar</Button>
+            <Button tone="plain" onClick={() => setAdding(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
             <div className="flex-1">
-              <Button full onClick={addBattery}>Guardar batería</Button>
+              <Button full onClick={addBattery}>{tr('Guardar batería', 'Save battery', 'Salvar bateria')}</Button>
             </div>
           </div>
         </Group>
@@ -295,7 +302,11 @@ export default function BatteryManager() {
         >
           <BatteryCharging className="w-8 h-8" style={{ color: 'var(--z-muted)' }} />
           <p className="text-[13px]" style={{ color: 'var(--z-muted)' }}>
-            Numera tus baterías (B1, B2, B3…) para llevar sus ciclos y recibir avisos si alguna lleva varios días cargada al 100%.
+            {tr(
+              'Numera tus baterías (B1, B2, B3…) para llevar sus ciclos y recibir avisos si alguna lleva varios días cargada al 100%.',
+              'Label your batteries (B1, B2, B3…) to track cycles and get alerts if one stays charged at 100% for too long.',
+              'Numere suas baterias (B1, B2, B3…) para acompanhar os ciclos e receber avisos se alguma ficar dias carregada a 100%.'
+            )}
           </p>
         </div>
       ) : (
@@ -324,11 +335,11 @@ export default function BatteryManager() {
                           color: b.status === 'charged' ? 'var(--color-system-orange)' : 'var(--color-system-green)',
                         }}
                       >
-                        {b.status === 'charged' ? 'Cargada 100%' : 'Almacenamiento'}
+                        {b.status === 'charged' ? tr('Cargada 100%', 'Charged 100%', 'Carregada 100%') : tr('Almacenamiento', 'Storage', 'Armazenamento')}
                       </span>
                     </div>
                     <p className="text-[11px] font-data mt-0.5" style={{ color: 'var(--z-muted)' }}>
-                      {b.cycles} / {b.maxCycles} ciclos · Salud est. {a.healthPct}%
+                      {b.cycles} / {b.maxCycles} {tr('ciclos', 'cycles', 'ciclos')} · {tr('Salud est.', 'Est. health', 'Saúde est.')} {a.healthPct}%
                       {b.serial ? ` · ${b.serial}` : ''}
                     </p>
                   </div>
