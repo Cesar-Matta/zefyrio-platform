@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Shield, RefreshCw, ArrowLeft, AlertTriangle,
-  LayoutDashboard, Users, CreditCard, Inbox, Megaphone, HeartPulse, History,
+  LayoutDashboard, Users, CreditCard, Inbox, Megaphone, HeartPulse, History, LogOut,
 } from 'lucide-react';
 import type { AdminAuditEntry, AdminOverviewData } from '@/lib/admin/types';
 import type { ServiceHealthItem } from '@/app/api/admin/health/route';
@@ -31,6 +31,7 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [signingOutAll, setSigningOutAll] = useState(false);
 
   const notify = useCallback((tone: 'ok' | 'error', text: string) => {
     setToast({ tone, text });
@@ -41,6 +42,29 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
     setLoading(true);
     setRefreshKey((k) => k + 1);
   }, []);
+
+  const handleSignOutAll = async () => {
+    if (!window.confirm('¿Cerrar sesión a TODOS los pilotos registrados (excepto tu cuenta Superadmin)? Cuando vuelvan a abrir Zefyrio tendrán que iniciar sesión y completar su país/perfil.')) return;
+    setSigningOutAll(true);
+    try {
+      const res = await fetch('/api/admin/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sign_out_all_users' }),
+      });
+      const data = await res.json() as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        notify('error', data.error || 'No se pudo ejecutar el cierre masivo.');
+      } else {
+        notify('ok', data.message || 'Cierre de sesión masivo aplicado.');
+        refreshAll();
+      }
+    } catch {
+      notify('error', 'Error de red.');
+    } finally {
+      setSigningOutAll(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -279,6 +303,29 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                   );
                 })}
               </div>
+            </section>
+
+            {/* Global Session Control */}
+            <section
+              className="rounded-[22px] p-4 flex flex-wrap items-center justify-between gap-3"
+              style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
+            >
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-bold">Control global de sesiones</h2>
+                <p className="text-[12px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
+                  Cierra la sesión de todos los pilotos (sin cerrar la tuya) para que al volver a entrar inicien sesión y completen su perfil y país.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={signingOutAll}
+                onClick={() => void handleSignOutAll()}
+                className="px-3.5 h-9 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                style={{ background: 'rgba(255,149,0,0.16)', color: 'var(--color-system-orange)', border: '1px solid rgba(255,149,0,0.35)' }}
+              >
+                <LogOut className="w-4 h-4" />
+                {signingOutAll ? 'Aplicando…' : 'Cerrar sesión a todos'}
+              </button>
             </section>
 
             {/* Full Audit Log */}

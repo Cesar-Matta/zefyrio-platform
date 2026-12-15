@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadmin, createServiceRoleClient, isSuperadminEmail } from '@/lib/admin/auth';
-import { isMissingTableError, writeAuditLog } from '@/lib/admin/audit';
+import { isMissingTableError, listAllAuthUsers, writeAuditLog } from '@/lib/admin/audit';
 import type { PlanId } from '@/lib/admin/types';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,8 @@ type AdminActionBody =
   | { action: 'sign_out_user'; targetUserId: string; targetEmail?: string }
   | { action: 'update_plan_tags'; targetUserId: string; targetEmail?: string; plan: PlanId; planExpiresAt?: string | null; tags?: string[] }
   | { action: 'invite_user'; email: string; plan?: PlanId }
-  | { action: 'delete_user'; targetUserId: string; targetEmail: string; confirmEmail: string };
+  | { action: 'delete_user'; targetUserId: string; targetEmail: string; confirmEmail: string }
+  | { action: 'sign_out_all_users' };
 
 export async function POST(req: Request) {
   const auth = await requireSuperadmin();
@@ -235,6 +236,27 @@ export async function POST(req: Request) {
 
     await writeAuditLog(admin, auth.email, 'delete_user', userId, targetEmail);
     return NextResponse.json({ ok: true, message: `Cuenta ${targetEmail} eliminada permanentemente.` });
+  }
+
+  // 11. Force sign-out all non-superadmin pilots (so next open asks them to sign in & complete profile)
+  if (body.action === 'sign_out_all_users') {
+    const allUsers = await listAllAuthUsers(admin);
+    const nowIso = new Date().toISOString();
+    let affected = 0;
+
+    for (const u of allUsers) {
+      if (u.id === auth.userId || isSuperadminEmail(u.email)) continue;
+      const { error } = await admin.auth.admin.updateUserById(u.id, {
+        app_metadata: { ...(u.app_metadata ?? {}), force_logout_at: nowIso },
+      });
+      if (!error) affected++;
+    }
+
+    await writeAuditLog(admin, auth.email, 'sign_out_all_users', null, null, { affected });
+    return NextResponse.json({
+      ok: true,
+      message: `Cierre de sesión aplicado a ${affected} usuarios. Al volver a entrar se les pedirá su perfil y país.`,
+    });
   }
 
   return NextResponse.json({ error: 'Acción no soportada.' }, { status: 400 });

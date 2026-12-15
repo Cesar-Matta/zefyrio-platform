@@ -9,7 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 — Panel Superadministrador completo (Nivel SaaS), sin publicar
+### 15 de diciembre de 2026 — Sin modo demo, Onboarding obligatorio (País/Perfil), Analítica de funciones y Cierre masivo de sesiones, sin publicar
+
+- **Registro obligatorio (`src/app/login/page.tsx`, `src/app/demo/page.tsx`):** eliminado el botón «Probar demo sin cuenta» en `/login` y redirigido `/demo` → `/login`. Cualquier sesión anónima previa se cierra automáticamente al abrir la app.
+- **Bienvenida rápida obligatoria (`src/components/ui/OnboardingGate.tsx`):** pantalla trilingüe (`ES/EN/PT-BR`) de 10 segundos para todo usuario que no tenga nombre y país en `pilot_profiles` (guarda nombre, país y ciudad).
+- **Analítica de funciones y páginas más usadas (`0010_feature_analytics.sql` ya aplicada en Supabase, `POST /api/telemetry/event`, `src/lib/telemetry/trackFeature.ts`, `OverviewTab.tsx`):** mide pestañas principales (`Vuelo`, `Clima`, `Mapa`, `Bitácora`, `Windy`) y herramientas del Centro de Piloto, con ranking de usos y pilotos únicos en `/admin → Resumen`.
+- **Cierre masivo de sesiones (`POST /api/admin/actions` `sign_out_all_users`, `AdminDashboard.tsx` → `Sistema`):** botón **«Cerrar sesión a todos»** que excluye a Superadmins y obliga al resto a iniciar sesión y completar su perfil/país.
+- **Auditoría:** 2 rondas consecutivas limpias con `node scripts/validate-core.cjs` (`tsc`, `eslint`, `i18n-audit` 0 fugas, regresión y `next build --webpack` en 0 errores).
+
+### 15 de diciembre de 2026 — Panel Superadministrador completo (Nivel SaaS)
 
 - **Base de datos y seguridad (`src/lib/supabase/migrations/0009_superadmin_platform.sql`):** creadas las tablas `admin_user_meta`, `platform_visits`, `payments`, `support_tickets`, `global_announcements` y el enchufe futuro para cuentas de empresas (`organizations` y `organization_members`), todas con RLS estricto (solo servidor `service_role`). Configurado `SUPERADMIN_EMAILS=arexatc@gmail.com` en `.env.local`.
 - **Registros, entradas reales y gráficas (`POST /api/telemetry/visit`, `src/components/VisitTracker.tsx`, `GET /api/admin/overview`, `OverviewTab.tsx`):** conteo privado de entradas únicas (visitantes, `/demo` y pilotos activos DAU/WAU/MAU), gráfica diaria `7d / 30d / 90d`, embudo de conversión, proveedores y top países.

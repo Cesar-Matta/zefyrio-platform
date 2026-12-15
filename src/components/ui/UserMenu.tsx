@@ -21,6 +21,7 @@ import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileShee
 import type { SpotLocation } from '@/components/profile/SpotsManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
+import { trackFeature, type TrackableFeature } from '@/lib/telemetry/trackFeature';
 
 export type TabId = 'vuelo' | 'clima' | 'mapa' | 'bitacora';
 
@@ -82,6 +83,28 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
   const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
   const photoPath = profile?.photo_path ?? null;
+
+  useEffect(() => {
+    if (!profileView) return;
+    const map: Record<ProfileView, TrackableFeature> = {
+      home: 'tool_profile',
+      datos: 'tool_profile',
+      docs: 'tool_profile',
+      wallet: 'tool_carnet',
+      courses: 'tool_courses',
+      drones: 'tool_drones',
+      batteries: 'tool_batteries',
+      spots: 'tool_spots',
+      passport: 'tool_passport',
+      quotes: 'tool_quotes',
+      config: 'tool_settings',
+    };
+    trackFeature(map[profileView] ?? 'tool_profile');
+  }, [profileView]);
+
+  useEffect(() => {
+    if (supportOpen) trackFeature('tool_support');
+  }, [supportOpen]);
 
   useEffect(() => {
     if (!photoPath) return;

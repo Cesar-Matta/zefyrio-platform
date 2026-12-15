@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import {
   Users, Eye, Activity, DollarSign, Inbox, Building2,
-  TrendingUp, Globe, Smartphone, AlertCircle,
+  TrendingUp, Globe, Smartphone, AlertCircle, BarChart3,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import type { AdminOverviewData } from '@/lib/admin/types';
@@ -194,6 +194,54 @@ export default function OverviewTab({ data, rangeDays, onRangeChange, onJumpTab 
             <span>{series[series.length - 1]?.day ?? ''}</span>
           </div>
         </div>
+      </section>
+
+      {/* Most Used Features / Pages */}
+      <section
+        className="rounded-[22px] p-4 flex flex-col gap-3"
+        style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
+            <h2 className="text-[14px] font-bold">Funciones y páginas más usadas ({rangeDays}d)</h2>
+          </div>
+          <span className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
+            Usos · pilotos únicos
+          </span>
+        </div>
+
+        {!data.featuresTableReady ? (
+          <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>
+            Pendiente aplicar migración <code className="font-data">0010_feature_analytics.sql</code> en Supabase para registrar el uso de cada función.
+          </p>
+        ) : data.topFeatures.length === 0 ? (
+          <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>
+            Aún no hay eventos registrados en este rango. Apenas los pilotos naveguen por las pestañas y herramientas aparecerán aquí ordenadas por uso.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {(() => {
+              const maxFeat = Math.max(1, data.topFeatures[0]?.count ?? 1);
+              return data.topFeatures.map((f) => {
+                const pct = Math.max(5, Math.round((f.count / maxFeat) * 100));
+                return (
+                  <div key={f.feature} className="flex flex-col gap-0.5">
+                    <div className="flex justify-between gap-2 text-[12px]">
+                      <span className="truncate font-medium">{f.label}</span>
+                      <span className="font-data text-[11px] shrink-0" style={{ color: 'var(--z-muted)' }}>
+                        <b style={{ color: 'var(--z-text)' }}>{f.count}</b> usos · {f.uniqueUsers} pilotos
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--z-surface)' }}>
+                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'var(--z-cyan)' }} />
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        )}
       </section>
 
       {/* Conversion Funnel + Breakdown */}

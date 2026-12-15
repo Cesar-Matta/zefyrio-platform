@@ -94,6 +94,35 @@ export interface AdminDailyPoint {
   demoVisits: number;
 }
 
+export const FEATURE_LABELS: Record<string, string> = {
+  tab_vuelo: 'Pestaña Vuelo (HUD)',
+  tab_clima: 'Pestaña Clima',
+  tab_mapa: 'Pestaña Mapa Aeronáutico',
+  tab_bitacora: 'Pestaña Bitácora',
+  tab_windy: 'Modo Viento (Windy)',
+  tool_profile: 'Mi Perfil y Documentos',
+  tool_drones: 'Mis Drones',
+  tool_batteries: 'Baterías y Mantenimiento',
+  tool_spots: 'Mis Spots Favoritos',
+  tool_passport: 'Pasaporte de Piloto',
+  tool_carnet: 'Carnet de Inspección',
+  tool_courses: 'Cursos y Hoja de Vida (CV)',
+  tool_quotes: 'Cotizador de Misiones',
+  tool_settings: 'Configuración y Límites',
+  tool_support: 'Contacto y Soporte',
+  action_new_flight: 'Registrar Nuevo Vuelo',
+  action_mission_pdf: 'Reporte de Misión PDF',
+  action_location_search: 'Buscador de Lugares',
+  onboarding_completed: 'Perfil Completado (Bienvenida)',
+};
+
+export interface AdminFeatureUsage {
+  feature: string;
+  label: string;
+  count: number;
+  uniqueUsers: number;
+}
+
 export interface AdminOverviewData {
   ready: boolean;
   missingEnv?: string;
@@ -146,6 +175,8 @@ export interface AdminOverviewData {
   };
   providers: Array<{ name: string; count: number }>;
   topCountries: Array<{ country: string; count: number }>;
+  topFeatures: AdminFeatureUsage[];
+  featuresTableReady: boolean;
   series: AdminDailyPoint[];
 }
 

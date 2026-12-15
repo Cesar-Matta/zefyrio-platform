@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadmin, createServiceRoleClient } from '@/lib/admin/auth';
 import { isMissingTableError, isUserBanned, listAllAuthUsers } from '@/lib/admin/audit';
-import type { AdminDailyPoint, AdminOverviewData, PlanId } from '@/lib/admin/types';
+import { FEATURE_LABELS, type AdminDailyPoint, type AdminFeatureUsage, type AdminOverviewData, type PlanId } from '@/lib/admin/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +48,7 @@ export async function GET(req: Request) {
       paymentsRes,
       ticketsRes,
       orgsRes,
+      featuresRes,
     ] = await Promise.all([
       listAllAuthUsers(admin),
       admin.from('pilot_profiles').select('user_id, full_name, city, country'),
@@ -62,10 +63,16 @@ export async function GET(req: Request) {
       admin.from('payments').select('amount_usd_cents, status, paid_at'),
       admin.from('support_tickets').select('status'),
       admin.from('organizations').select('id', { count: 'exact', head: true }),
+      admin
+        .from('feature_events')
+        .select('feature, user_id')
+        .gte('event_day', sinceStr)
+        .limit(50000),
     ]);
 
     const visitsTableReady = !isMissingTableError(visitsRes.error);
     const metaTableReady = !isMissingTableError(metaRes.error);
+    const featuresTableReady = !isMissingTableError(featuresRes.error);
     const migration0009Ready = visitsTableReady && metaTableReady;
 
     const profileMap = new Map<string, { hasProfile: boolean; country: string | null }>();
@@ -259,6 +266,29 @@ export async function GET(req: Request) {
       }
     }
 
+    // Feature usage aggregation
+    const featureMap = new Map<string, { count: number; users: Set<string> }>();
+    if (!featuresRes.error && featuresRes.data) {
+      for (const f of featuresRes.data) {
+        const key = String(f.feature || '');
+        if (!key) continue;
+        const entry = featureMap.get(key) ?? { count: 0, users: new Set<string>() };
+        entry.count++;
+        if (f.user_id) entry.users.add(String(f.user_id));
+        featureMap.set(key, entry);
+      }
+    }
+
+    const topFeatures: AdminFeatureUsage[] = [...featureMap.entries()]
+      .map(([feature, stats]) => ({
+        feature,
+        label: FEATURE_LABELS[feature] ?? feature,
+        count: stats.count,
+        uniqueUsers: stats.users.size,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12);
+
     const series: AdminDailyPoint[] = [...dailyMap.entries()].map(([day, val]) => ({
       day,
       signups: val.signups,
@@ -323,6 +353,8 @@ export async function GET(req: Request) {
         .map(([country, count]) => ({ country, count }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 6),
+      topFeatures,
+      featuresTableReady,
       series,
     };
 

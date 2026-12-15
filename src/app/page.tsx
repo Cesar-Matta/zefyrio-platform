@@ -32,6 +32,7 @@ const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMap
 
 import UserMenu, { type TabId } from "@/components/ui/UserMenu";
 import { useTheme } from "@/components/providers/ThemeProvider";
+import { trackFeature } from "@/lib/telemetry/trackFeature";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabId>('vuelo');
@@ -50,6 +51,18 @@ export default function Home() {
   const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
   const { t, tr } = useTranslation();
+
+  useEffect(() => {
+    if (showWindy) {
+      trackFeature('tab_windy');
+    } else {
+      trackFeature(`tab_${activeTab}`);
+    }
+  }, [activeTab, showWindy]);
+
+  useEffect(() => {
+    if (searchOpen) trackFeature('action_location_search');
+  }, [searchOpen]);
 
   // The usual drone + pilot custom thresholds judge GO / NO-GO.
   const activeDrone = useActiveDrone();

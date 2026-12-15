@@ -256,13 +256,6 @@ export default function LoginPage() {
               )}
             </p>
 
-            <a
-              href="/demo"
-              className="w-full text-center py-2.5 rounded-xl text-xs font-semibold text-sky-400 hover:text-sky-300 border border-sky-400/25 hover:border-sky-400/45 transition-colors"
-            >
-              {tr('Probar demo sin cuenta →', 'Try demo without account →', 'Testar demo sem conta →')}
-            </a>
-
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
