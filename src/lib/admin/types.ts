@@ -7,6 +7,65 @@ export type TicketCategory = 'support' | 'access' | 'billing' | 'feature' | 'ent
 export type TicketPriority = 'normal' | 'high' | 'urgent';
 export type TicketStatus = 'new' | 'in_progress' | 'resolved' | 'closed';
 export type AnnouncementTone = 'info' | 'success' | 'warning';
+export type ActivityEventType = 'page_enter' | 'login' | 'logout' | 'feature' | 'click' | 'action';
+
+export interface AdminActivityItem {
+  id: number;
+  createdAt: string;
+  userId: string | null;
+  userEmail: string | null;
+  eventType: ActivityEventType;
+  action: string;
+  route: string;
+  ip: string | null;
+  country: string | null;
+  city: string | null;
+  device: 'mobile' | 'desktop';
+  userAgent: string | null;
+}
+
+export interface AdminUserFlightItem {
+  id: string;
+  startedAt: string;
+  durationSeconds: number;
+  status: string | null;
+  droneLabel: string | null;
+  placeName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  notes: string | null;
+}
+
+export interface AdminUserDroneItem {
+  id: string;
+  nickname: string | null;
+  manufacturer: string | null;
+  model: string;
+  serialNumber: string | null;
+  registration: string | null;
+  registrationExpires: string | null;
+  retired: boolean;
+}
+
+export interface AdminUserDocumentItem {
+  id: string;
+  kind: string;
+  title: string | null;
+  authority: string | null;
+  category: string | null;
+  number: string | null;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  filePaths: string[];
+  notes: string | null;
+}
+
+export interface AdminUserSpotItem {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
 
 export const PLAN_LABELS: Record<PlanId, string> = {
   free: 'Gratis',
@@ -68,9 +127,20 @@ export interface AdminUserSummary {
 }
 
 export interface AdminUserDetail extends AdminUserSummary {
+  phone: string | null;
+  docType: string | null;
+  docNumber: string | null;
+  operatorName: string | null;
+  operatorNumber: string | null;
+  priorHours: number;
   batteriesCount: number;
   spotsCount: number;
   hasPush: boolean;
+  flights: AdminUserFlightItem[];
+  drones: AdminUserDroneItem[];
+  documents: AdminUserDocumentItem[];
+  spots: AdminUserSpotItem[];
+  recentActivity: AdminActivityItem[];
   payments: AdminPaymentItem[];
   tickets: AdminTicketItem[];
   auditLogs: AdminAuditEntry[];

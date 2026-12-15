@@ -18,7 +18,9 @@ type AdminActionBody =
   | { action: 'update_plan_tags'; targetUserId: string; targetEmail?: string; plan: PlanId; planExpiresAt?: string | null; tags?: string[] }
   | { action: 'invite_user'; email: string; plan?: PlanId }
   | { action: 'delete_user'; targetUserId: string; targetEmail: string; confirmEmail: string }
-  | { action: 'sign_out_all_users' };
+  | { action: 'sign_out_all_users' }
+  | { action: 'impersonate_user'; targetUserId: string; targetEmail: string; reason: string }
+  | { action: 'sign_file'; targetUserId: string; targetEmail?: string; path: string };
 
 export async function POST(req: Request) {
   const auth = await requireSuperadmin();
@@ -257,6 +259,50 @@ export async function POST(req: Request) {
       ok: true,
       message: `Cierre de sesión aplicado a ${affected} usuarios. Al volver a entrar se les pedirá su perfil y país.`,
     });
+  }
+
+  // 12. Impersonate user (generates 1-time magic link for incognito support session)
+  if (body.action === 'impersonate_user') {
+    const email = String(body.targetEmail || '').trim().toLowerCase();
+    const reason = String(body.reason || '').trim().slice(0, 240);
+    if (!email.includes('@')) return NextResponse.json({ error: 'Correo inválido.' }, { status: 400 });
+    if (reason.length < 3) {
+      return NextResponse.json({ error: 'Escribe un motivo breve para auditoría.' }, { status: 400 });
+    }
+    if (isSuperadminEmail(email)) {
+      return NextResponse.json({ error: 'No puedes generar acceso de soporte para otro Superadmin.' }, { status: 400 });
+    }
+    const origin = new URL(req.url).origin;
+    const { data: linkData, error } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email,
+      options: { redirectTo: `${origin}/auth/callback` },
+    });
+    if (error || !linkData?.properties?.action_link) {
+      return NextResponse.json({ error: error?.message || 'No se pudo generar el enlace de acceso.' }, { status: 500 });
+    }
+    await writeAuditLog(admin, auth.email, 'impersonate_user', body.targetUserId ?? null, email, { reason });
+    return NextResponse.json({
+      ok: true,
+      link: linkData.properties.action_link,
+      message: 'Enlace temporal de 1 solo uso generado. Ábrelo en ventana incógnito.',
+    });
+  }
+
+  // 13. Generate 5-minute signed URL to view a pilot document scan for support
+  if (body.action === 'sign_file') {
+    const filePath = String(body.path || '').trim();
+    if (!filePath) return NextResponse.json({ error: 'Ruta de archivo inválida.' }, { status: 400 });
+    const { data: signed, error } = await admin.storage
+      .from('pilot-files')
+      .createSignedUrl(filePath, 300);
+    if (error || !signed?.signedUrl) {
+      return NextResponse.json({ error: error?.message || 'No se pudo abrir el archivo.' }, { status: 500 });
+    }
+    await writeAuditLog(admin, auth.email, 'view_pilot_document', body.targetUserId ?? null, body.targetEmail ?? null, {
+      path: filePath,
+    });
+    return NextResponse.json({ ok: true, url: signed.signedUrl });
   }
 
   return NextResponse.json({ error: 'Acción no soportada.' }, { status: 400 });

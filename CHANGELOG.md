@@ -9,7 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 15 de diciembre de 2026 — Sin modo demo, Onboarding obligatorio (País/Perfil), Analítica de funciones y Cierre masivo de sesiones, sin publicar
+### 15 de diciembre de 2026 — Ficha 360° de usuario, Modo Soporte (Entrar como usuario) y Logbook en vivo, sin publicar
+
+- **Logbook de actividad en tiempo real (`0011_activity_logbook.sql` aplicada en Supabase, `POST /api/telemetry/activity`, `GET /api/admin/activity`, `ActivityTab.tsx`, `VisitTracker.tsx`):** registra entradas, logins, cierres de sesión, funciones y clics en botones/enlaces con IP, país, ciudad, dispositivo y navegador/SO, con actualización automática cada 5 s en `/admin → Logbook en vivo`.
+- **Ficha 360° del usuario (`GET /api/admin/users/[id]`, `UserDetailModal.tsx`):** 5 pestañas por piloto (`Resumen y Acciones`, `Vuelos`, `Drones y Spots`, `Licencias y Docs` con visor seguro de archivos vía URL firmada auditada `sign_file`, y `Actividad` individual).
+- **Entrar como usuario — Modo Soporte (`POST /api/admin/actions` `impersonate_user`):** genera enlace temporal de 1 solo uso para abrir en ventana incógnito sin cerrar la sesión del Superadmin, exigiendo motivo para la bitácora de auditoría.
+
+### 15 de diciembre de 2026 — Sin modo demo, Onboarding obligatorio (País/Perfil), Analítica de funciones y Cierre masivo de sesiones
 
 - **Registro obligatorio (`src/app/login/page.tsx`, `src/app/demo/page.tsx`):** eliminado el botón «Probar demo sin cuenta» en `/login` y redirigido `/demo` → `/login`. Cualquier sesión anónima previa se cierra automáticamente al abrir la app.
 - **Bienvenida rápida obligatoria (`src/components/ui/OnboardingGate.tsx`):** pantalla trilingüe (`ES/EN/PT-BR`) de 10 segundos para todo usuario que no tenga nombre y país en `pilot_profiles` (guarda nombre, país y ciudad).

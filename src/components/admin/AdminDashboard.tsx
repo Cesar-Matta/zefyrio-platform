@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Shield, RefreshCw, ArrowLeft, AlertTriangle,
-  LayoutDashboard, Users, CreditCard, Inbox, Megaphone, HeartPulse, History, LogOut,
+  LayoutDashboard, Users, CreditCard, Inbox, Megaphone, HeartPulse, History, LogOut, Radio,
 } from 'lucide-react';
 import type { AdminAuditEntry, AdminOverviewData } from '@/lib/admin/types';
 import type { ServiceHealthItem } from '@/app/api/admin/health/route';
@@ -14,10 +14,11 @@ import UsersTab from './UsersTab';
 import BillingTab from './BillingTab';
 import SupportTab from './SupportTab';
 import AnnouncementsTab from './AnnouncementsTab';
+import ActivityTab from './ActivityTab';
 import UserDetailModal from './UserDetailModal';
 import { fmtDateTime } from './formatters';
 
-type TabId = 'overview' | 'users' | 'billing' | 'support' | 'announcements' | 'system';
+type TabId = 'overview' | 'activity' | 'users' | 'billing' | 'support' | 'announcements' | 'system';
 
 export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const [tab, setTab] = useState<TabId>('overview');
@@ -99,6 +100,7 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
 
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Resumen', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+    { id: 'activity', label: 'Logbook en vivo', icon: <Radio className="w-3.5 h-3.5" /> },
     { id: 'users', label: 'Usuarios', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'billing', label: 'Planes y Pagos', icon: <CreditCard className="w-3.5 h-3.5" /> },
     { id: 'support', label: 'Soporte', icon: <Inbox className="w-3.5 h-3.5" />, badge: newTicketsCount },
@@ -240,6 +242,14 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
             rangeDays={rangeDays}
             onRangeChange={(d) => setRangeDays(d)}
             onJumpTab={(t) => setTab(t)}
+          />
+        )}
+
+        {ready && tab === 'activity' && (
+          <ActivityTab
+            refreshKey={refreshKey}
+            onSelectUser={(id) => setSelectedUserId(id)}
+            onNotify={notify}
           />
         )}
 
