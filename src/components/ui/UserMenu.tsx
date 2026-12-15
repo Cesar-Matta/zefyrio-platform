@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
-  FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2,
+  FileBadge, Search, Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -241,8 +241,10 @@ export default function UserMenu({ activeTab, onSelectTab, onOpenSearch, showWin
             <p className="text-[10px] font-semibold uppercase tracking-wider px-3.5 pt-1 pb-0.5" style={{ color: 'var(--z-muted)' }}>
               Piloto y equipo
             </p>
+            <MenuItem icon={ShieldCheck} label="Carnet de inspección" onClick={() => { setOpen(false); setProfileView('wallet'); }} />
             <MenuItem icon={User} label="Mi perfil" onClick={() => { setOpen(false); setProfileView('home'); }} />
             <MenuItem icon={DroneIcon} label="Mis drones" onClick={() => { setOpen(false); setProfileView('drones'); }} />
+            <MenuItem icon={BatteryCharging} label="Baterías y mantenimiento" onClick={() => { setOpen(false); setProfileView('batteries'); }} />
             <MenuItem icon={FileBadge} label="Licencias y documentos" onClick={() => { setOpen(false); setProfileView('docs'); }} />
             <MenuItem icon={Settings} label="Configuración y límites" onClick={() => { setOpen(false); setProfileView('config'); }} />
           </div>

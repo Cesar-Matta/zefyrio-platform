@@ -9,7 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 14 de diciembre de 2026 · Sin publicar · Revisión a fondo de los últimos 8 cambios
+### 15 de diciembre de 2026 · En copia de prueba · Plan «Hábito Diario» (Fases 1–3) y limpieza de aviso ADS-B
+
+- **Mapa limpio sin aviso flotante de tráfico aéreo:** retirado el cartel flotante de «TRÁFICO ADS-B NO DISPONIBLE / SIN TRÁFICO» (se conserva la protección contra respuestas viejas al mover el mapa). Si no hay aeronaves o el servicio no responde, el mapa simplemente permanece limpio.
+- **Fase 1 · Carnet de Inspección (estilo Apple Wallet):** pase digital de pantalla completa accesible desde el menú de usuario y el perfil, listo sin señal en campo, con credencial del piloto, estado de cumplimiento, dron activo (matrícula, serie, MTOW) y documentos priorizados con alertas de vencimiento y apertura directa de PDFs/escaneos.
+- **Fase 2 · Rendimiento de vuelo real (en tarjeta Condiciones):** cálculos en tiempo real de **Altitud de densidad**, **Punto de rocío y riesgo de condensación/empañamiento** y **Autonomía real estimada por batería** (descontando reserva RTH del 20 %, altura/calor y viento).
+- **Fase 3 · Control de Baterías LiPo y Mantenimiento Preventivo:** pantalla completa estilo Apple Battery desde el menú de usuario y perfil para numerar baterías por dron (`B1`, `B2`…), sumar ciclos en 1 toque (`+1 ciclo volado`), alternar `Cargada 100% ↔ Almacenamiento` con alerta automática tras 5 días cargada o 45 días sin uso, y barras de mantenimiento preventivo (hélices cada 50 h y servicio general cada 100 h).
+- **Auditoría (2 rondas limpias consecutivas):** Ronda 1: `tsc --noEmit` (0), `eslint src --quiet` (0, tras corregir memoización en `InspectionWallet.tsx` y usar `profileState` en `BatteryManager.tsx`), `next build` (OK), pruebas unitarias de densidad/rocío/autonomía/baterías (OK) y prueba móvil Playwright `390×844` (OK, 0 errores de consola). Ronda 2: `tsc --noEmit` (0), `eslint src --quiet` (0), revisión completa de diff sin código muerto.
+
+### 14 de diciembre de 2026 · Publicado · Revisión a fondo de los últimos 8 cambios
 
 Se revisó todo lo publicado desde el 14 de diciembre (zonas de Honduras, pantallas nuevas, bitácora guiada, importador, configuración del piloto). Se corrigió:
 

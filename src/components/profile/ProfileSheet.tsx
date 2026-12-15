@@ -5,7 +5,7 @@
 // Everything is private to the pilot: rows and files are only theirs.
 
 import { useState, type ReactNode } from 'react';
-import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2 } from 'lucide-react';
+import { ChevronRight, User, FileBadge, Settings, AlertTriangle, Plus, Loader2, ShieldCheck, BatteryCharging } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row } from '@/components/ui/Form';
@@ -17,6 +17,8 @@ import { usePilotData, usePilotSettings, patchPilotData, stateMessage } from './
 import { DRONE_LIMITS } from '@/lib/limits';
 import { fromKmh, toKmh, WIND_UNIT_LABEL, type WindUnit } from '@/lib/units';
 import DroneManager from './DroneManager';
+import BatteryManager from './BatteryManager';
+import InspectionWallet from './InspectionWallet';
 import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
@@ -24,7 +26,7 @@ import { OPERATION_TYPES, AUTHORITIES } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
 
-export type ProfileView = 'home' | 'datos' | 'docs' | 'drones' | 'config';
+export type ProfileView = 'home' | 'wallet' | 'datos' | 'docs' | 'drones' | 'batteries' | 'config';
 
 const COUNTRIES = [
   ['CO', 'Colombia'], ['HN', 'Honduras'], ['US', 'Estados Unidos'], ['MX', 'México'], ['GT', 'Guatemala'],
@@ -51,23 +53,25 @@ export default function ProfileSheet({ open, onClose, startView = 'home' }: { op
 
 
   const titles: Record<ProfileView, string> = {
-    home: 'Mi perfil', datos: 'Datos personales', docs: 'Licencias y certificados', drones: 'Mis drones', config: 'Configuración',
+    home: 'Mi perfil', wallet: 'Carnet de inspección', datos: 'Datos personales', docs: 'Licencias y certificados', drones: 'Mis drones', batteries: 'Baterías y mantenimiento', config: 'Configuración',
   };
   const back = view !== startView || editingDoc ? () => (editingDoc ? setEditingDoc(null) : setView('home')) : null;
 
   return (
     <Sheet open={open} onClose={onClose} fullScreen title={editingDoc ? DOC_KIND_LABEL[editingDoc.kind] : titles[view]}
-      subtitle={view === 'home' ? 'Solo tú puedes ver estos datos' : view === 'config' ? 'Unidades, límites de vuelo y satélites GNSS' : undefined}>
+      subtitle={view === 'home' ? 'Solo tú puedes ver estos datos' : view === 'wallet' ? 'Tus credenciales listas para inspección en campo' : view === 'batteries' ? 'Ciclos LiPo, almacenamiento y revisiones por horas' : view === 'config' ? 'Unidades, límites de vuelo y satélites GNSS' : undefined}>
       {back && (
         <button type="button" onClick={back} className="self-start text-[15px] -mt-1" style={{ color: 'var(--z-cyan)' }}>
           ‹ {editingDoc ? 'Licencias y certificados' : 'Mi perfil'}
         </button>
       )}
       {view === 'home' && <Home go={setView} />}
+      {view === 'wallet' && <InspectionWallet onEditDocs={() => setView('docs')} onEditDrones={() => setView('drones')} />}
       {view === 'datos' && <PersonalForm onDone={() => setView(startView === 'datos' ? 'datos' : 'home')} />}
       {view === 'docs' && !editingDoc && <DocsList onEdit={setEditingDoc} />}
       {view === 'docs' && editingDoc && <DocEditor initial={editingDoc} onDone={() => setEditingDoc(null)} />}
       {view === 'drones' && <DroneManager />}
+      {view === 'batteries' && <BatteryManager />}
       {view === 'config' && <ConfigForm />}
     </Sheet>
   );
@@ -124,9 +128,11 @@ function Home({ go }: { go: (v: ProfileView) => void }) {
       )}
 
       <Group>
+        <NavRow icon={<ShieldCheck className="w-4 h-4" />} label="Carnet de inspección" detail="En campo" onClick={() => go('wallet')} />
         <NavRow icon={<User className="w-4 h-4" />} label="Datos personales" detail={profile?.full_name ? undefined : 'Pendiente'} onClick={() => go('datos')} />
         <NavRow icon={<FileBadge className="w-4 h-4" />} label="Licencias y certificados" detail={String(documents.length)} onClick={() => go('docs')} />
         <NavRow icon={<DroneIcon className="w-4 h-4" />} label="Mis drones" detail={String(drones.filter((d) => !d.retired).length)} onClick={() => go('drones')} />
+        <NavRow icon={<BatteryCharging className="w-4 h-4" />} label="Baterías y mantenimiento" detail={String(profile?.settings?.batteries?.length ?? 0)} onClick={() => go('batteries')} />
         <NavRow icon={<Settings className="w-4 h-4" />} label="Configuración" onClick={() => go('config')} />
       </Group>
     </div>

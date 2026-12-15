@@ -70,6 +70,9 @@ export interface TelemetryData {
   feelsLike: number | null;
   dewPoint: number | null;    // °C — fog/condensation risk
   cloudBase: number | null;   // ft AGL, ESTIMATED from temp/dew point (Espy), not observed
+  elevationM?: number | null; // terrain elevation (m MSL)
+  pressureHpa?: number | null;// sea-level pressure QNH (hPa)
+  densityAltitudeFt?: number | null; // calculated ISA density altitude (ft)
   precipMm: number | null;    // rain amount in the current hour, mm
   clouds: number | null;      // % sky covered
   weatherSource?: string | null; // 'Open-Meteo' | 'MET Norway' | 'METAR'

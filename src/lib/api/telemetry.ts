@@ -4,7 +4,7 @@ import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sou
 import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 import { kt } from "@/lib/units";
 import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
-import { feelsLike, sunTimes, windAtHeight } from "@/lib/weather/derive";
+import { feelsLike, sunTimes, windAtHeight, densityAltitudeFt } from "@/lib/weather/derive";
 
 // Utils
 function degToCompass(num: number): string {
@@ -342,6 +342,9 @@ export async function fetchLiveTelemetry(
       feelsLike: w.feelsC,
       dewPoint: w.dewC,
       cloudBase: cloudBaseFt,
+      elevationM: w.elevationM ?? null,
+      pressureHpa: w.pressureHpa ?? null,
+      densityAltitudeFt: w.elevationM != null ? densityAltitudeFt(w.elevationM, w.tempC, w.pressureHpa ?? null) : null,
       precipMm: precip,
       clouds: w.cloudPct,
       weatherSource: w.source,

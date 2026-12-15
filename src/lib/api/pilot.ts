@@ -8,6 +8,7 @@
 // instead of pretending.
 
 import { createClient } from '@/lib/supabase/client';
+import type { DroneBattery, MaintenanceRecord } from '@/lib/batteries';
 import { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem } from '@/lib/pilotExpiry';
 
 export { DOC_KIND_LABEL, droneLabel, daysUntil, expiringItems, type ExpiryItem };
@@ -45,6 +46,10 @@ export interface PilotSettings {
   warnDays?: number;
   defaultOperation?: string;
   defaultDroneId?: string | null;
+
+  // Battery health & drone maintenance records
+  batteries?: DroneBattery[];
+  maintenance?: MaintenanceRecord[];
 }
 
 const LOCAL_SETTINGS_KEY = 'zefyrio_pilot_settings_v1';

@@ -32,6 +32,7 @@ import NoFlyZones from '@/components/telemetry/NoFlyZones';
 import NotamAlert from '@/components/telemetry/NotamAlert';
 import WeatherCards from '@/components/telemetry/WeatherCards';
 import AtmosphereCards from '@/components/telemetry/AtmosphereCards';
+import FlightPerformanceCards from '@/components/telemetry/FlightPerformanceCards';
 import FlightWindow from '@/components/telemetry/FlightWindow';
 
 type SheetId = 'status' | 'wind' | 'kp' | 'metar' | 'airspace' | 'conditions' | 'sun' | 'gnss' | null;
@@ -263,11 +264,19 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         ) : <Note tone="warn">Necesitamos tu ubicación para revisar las zonas cercanas.</Note>}
       </Sheet>
 
-      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title="Condiciones" subtitle="Temperatura, lluvia, visibilidad y techo de nubes">
+      <Sheet open={sheet === 'conditions'} onClose={close} fullScreen title="Condiciones" subtitle="Temperatura, lluvia, visibilidad, rocío y altitud de densidad">
         {sample ? <Searching /> : (
           <>
             <WeatherCards temperature={data.temperature} feelsLike={data.feelsLike} precipMm={data.precipMm} clouds={data.clouds} />
             <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} clouds={data.clouds} />
+            <FlightPerformanceCards
+              temperature={data.temperature}
+              dewPoint={data.dewPoint}
+              elevationM={data.elevationM ?? null}
+              pressureHpa={data.pressureHpa ?? null}
+              densityAltitudeFt={data.densityAltitudeFt ?? null}
+              windKmh={windKnown ? windKmh : 0}
+            />
             <SourceNotes data={data} />
           </>
         )}
