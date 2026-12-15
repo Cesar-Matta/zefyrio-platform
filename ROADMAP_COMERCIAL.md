@@ -35,6 +35,7 @@ Documento de referencia para activar la monetización, tiendas móviles y el Per
 ## 3. Publicación en tiendas (App Store y Google Play)
 
 - **Empaquetado nativo con Capacitor** reutilizando la base actual de Next.js (acceso a GPS nativo, notificaciones push, compras in-app y AdMob).
+- **Requisitos obligatorios App Store (Apple):** agregar «Iniciar sesión con Apple» (Regla 4.8, integrado gratis con Supabase Auth) y botón de «Eliminar mi cuenta» en *Mi perfil*.
 - **Costos de publicación:** Google Play (\$25 pago único) y Apple App Store (\$99/año).
 - **Programa de pequeños negocios:** comisión reducida del 15% en suscripciones dentro de la app.
 
@@ -47,3 +48,20 @@ Documento de referencia para activar la monetización, tiendas móviles y el Per
 - **«Mis spots» favoritos:** guardar puntos habituales de vuelo con notas y salto directo a clima/mapa.
 - **Altitud de densidad y punto de rocío visible** (calculados gratis con los datos actuales).
 - **Botón de «Contacto y soporte»** en el menú principal para recibir dudas, reportes y solicitudes de empresas desde el día uno.
+
+---
+
+## 5. Expansión internacional #1: México
+
+**Por qué primero México:** mayor volumen de pilotos comerciales de habla hispana (6,578+ drones comerciales registrados en AFAC a junio 2025), fuerte industria de fumigación agrícola con drones (Sinaloa, Jalisco, Michoacán, Bajío) y ciudades de alta elevación donde la altitud de densidad es crítica.
+
+### Fuentes oficiales requeridas antes de lanzar pauta comercial en México (sin depender de OpenAIP)
+1. **Regla oficial:** **NOM-107-SCT3-2019** (AFAC) — techo 122 m AGL, radio de **5 millas náuticas (9.26 km)** alrededor de aeródromos controlados y **0.5 MN (~900 m)** en helipuertos.
+2. **Aeródromos y helipuertos:** catálogo oficial de la **AFAC** / **SENEAM** (`AD 2` / base de datos de aeródromos civiles de México).
+3. **Zonas prohibidas, restringidas y peligrosas:** sección **`ENR 5.1`** del **eAIP México (SENEAM)** (polígonos oficiales con coordenadas y techos).
+4. **Áreas Naturales Protegidas (ANP):** capas vectoriales abiertas oficiales de la **CONANP** (GeoJSON / Shapefile público del gobierno de México).
+5. **Sitios sensibles / infraestructura crítica:** cárceles, bases militares, presas y centrales de energía (CFE / fuentes públicas + validación).
+
+### Licencias comerciales antes de cobrar suscripciones o publicidad
+- Confirmar que las capas de espacio aéreo de los países donde se cobre vengan 100 % de fuentes gubernamentales abiertas (o licencias comerciales vigentes), evitando usar capas no comerciales como OpenAIP en planes pagos.
+- Revisar licencias comerciales de APIs de clima y tráfico aéreo (Open-Meteo comercial / Flightradar24 comercial) al activar cobros.
