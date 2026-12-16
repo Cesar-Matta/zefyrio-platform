@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Scroll/impresión en `/verify` y mantenimiento específico por batería o componente
+
+- **Página de verificación `/verify` (`src/app/verify/page.tsx`, `src/app/globals.css`):** habilitado el scroll táctil fluido en celular y PC (`flex-1 h-full overflow-y-auto overscroll-y-contain`) y corregida la regla `@media print` (`body:has(#zefyrio-print-root)`) para que imprimir o guardar copia PDF desde el certificado verificado funcione completo sin quedar en blanco.
+- **Mantenimiento específico por batería y componente (`src/lib/batteries.ts`, `src/components/profile/BatteryManager.tsx`):** selector «¿A qué aplica?» al crear tareas y al registrar revisiones (`Dron completo`, `Batería` con selección exacta de `B1`, `B2`…, `Hélices`, `Motores`, `Cámara / Gimbal`, `Control remoto` u `Otro componente`), con etiqueta visible en cada tarea y en cada entrada del historial (100 % trilingüe `ES/EN/PT-BR`).
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — QR de enlace corto en Supabase (33×33) y corrección de Spanglish / idioma en carga, sin publicar
 
 - **Verificación por enlace corto en Supabase (`0013_verified_reports.sql` aplicada en Supabase, `POST /api/verify/sign`, `GET /api/verify`, `src/app/verify/page.tsx`, `src/lib/missionReportPrint.ts`):** los reportes firmados ahora se guardan en `public.verified_reports` (RLS activo, acceso exclusivo `service_role`) y el QR codifica solo `https://zefyrio.nodyt.com/verify?f=<FOLIO>` (~52 caracteres · versión 4 · **33×33** cuadros grandes, escaneo inmediato desde cualquier celular o PDF). Se conserva compatibilidad con tokens `?t=` anteriores.

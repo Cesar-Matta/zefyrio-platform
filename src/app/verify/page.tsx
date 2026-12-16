@@ -53,7 +53,7 @@ function VerifyContent() {
     iso ? new Date(iso).toLocaleString(dateLoc, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-[#0f172a] py-6 px-4 print:bg-white print:p-0">
+    <div className="flex-1 h-full overflow-y-auto overscroll-y-contain select-text bg-[#f4f7fb] text-[#0f172a] py-6 px-4 pb-16 print:h-auto print:overflow-visible print:bg-white print:p-0">
       <div className="max-w-[780px] mx-auto flex flex-col gap-5">
         {/* Top bar */}
         <header className="flex items-center justify-between gap-3 print:hidden">

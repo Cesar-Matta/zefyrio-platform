@@ -234,12 +234,13 @@ html, body, * {
   html, body {
     background: #ffffff !important;
     color: #0f172a !important;
+    display: block !important;
     height: auto !important;
     overflow: visible !important;
     user-select: text !important;
     -webkit-user-select: text !important;
   }
-  body > *:not(#zefyrio-print-root) {
+  body:has(#zefyrio-print-root) > *:not(#zefyrio-print-root) {
     display: none !important;
   }
   #zefyrio-print-toolbar {

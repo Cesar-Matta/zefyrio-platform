@@ -10,8 +10,8 @@ import {
 import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
 import { droneLabel, saveProfile } from '@/lib/api/pilot';
 import {
-  batteryAssessment, defaultTasksForDrone, localizeTaskTitle,
-  type DroneBattery, type MaintenanceTask, type MaintenanceLogEntry,
+  batteryAssessment, defaultTasksForDrone, localizeTaskTitle, maintenanceTargetLabel,
+  type DroneBattery, type MaintenanceTask, type MaintenanceLogEntry, type MaintenanceTargetType,
 } from '@/lib/batteries';
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { computeTotals } from '@/lib/flightTotals';
@@ -56,7 +56,13 @@ export default function BatteryManager() {
   const [addingTask, setAddingTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskInterval, setTaskInterval] = useState('30');
+  const [taskTargetType, setTaskTargetType] = useState<MaintenanceTargetType>('drone');
+  const [taskBatteryId, setTaskBatteryId] = useState<string>('');
+  const [taskCustomTarget, setTaskCustomTarget] = useState('');
   const [loggingTaskId, setLoggingTaskId] = useState<string | null>(null);
+  const [logTargetType, setLogTargetType] = useState<MaintenanceTargetType>('drone');
+  const [logBatteryId, setLogBatteryId] = useState<string>('');
+  const [logCustomTarget, setLogCustomTarget] = useState('');
   const [serviceNote, setServiceNote] = useState('');
 
   const noRecordsLabel = tr('Sin registros', 'No records', 'Sem registros');
@@ -156,10 +162,55 @@ export default function BatteryManager() {
         return row ? Math.round((row.seconds / 3600) * 10) / 10 : 0;
       })();
 
+  const targetOptions: { value: MaintenanceTargetType; label: string }[] = [
+    { value: 'drone', label: tr('Dron completo', 'Full aircraft', 'Drone completo') },
+    { value: 'battery', label: tr('Batería', 'Battery', 'Bateria') },
+    { value: 'propellers', label: tr('Hélices', 'Propellers', 'Hélices') },
+    { value: 'motors', label: tr('Motores', 'Motors', 'Motores') },
+    { value: 'gimbal', label: tr('Cámara / Gimbal', 'Camera / Gimbal', 'Câmera / Gimbal') },
+    { value: 'controller', label: tr('Control remoto', 'Remote controller', 'Controle remoto') },
+    { value: 'other', label: tr('Otro componente', 'Other component', 'Outro componente') },
+  ];
+
+  const shownBatteries = batteries.filter((b) =>
+    activeDrones.length === 0 ? true : b.droneId === selectedDroneId
+  );
+
+  const batterySelectOptions = [
+    { value: '', label: tr('Todas las baterías', 'All batteries', 'Todas as baterias') },
+    ...shownBatteries.map((b) => ({
+      value: b.id,
+      label: b.serial ? `${b.label} (${b.serial})` : b.label,
+    })),
+  ];
+
+  const resolveTargetMeta = (
+    targetType: MaintenanceTargetType,
+    batteryId: string,
+    customTarget: string,
+  ): { targetType: MaintenanceTargetType; batteryId?: string; targetLabel?: string } => {
+    if (targetType === 'battery') {
+      const bat = shownBatteries.find((b) => b.id === batteryId) ?? batteries.find((b) => b.id === batteryId);
+      return {
+        targetType: 'battery',
+        batteryId: bat?.id,
+        targetLabel: bat?.label,
+      };
+    }
+    if (targetType === 'other') {
+      return {
+        targetType: 'other',
+        targetLabel: customTarget.trim() || undefined,
+      };
+    }
+    return { targetType };
+  };
+
   const addCustomTask = () => {
     const title = taskTitle.trim();
     if (!title) return;
     const interval = Math.max(1, Math.round(Number(taskInterval) || 30));
+    const targetMeta = resolveTargetMeta(taskTargetType, taskBatteryId, taskCustomTarget);
     const newTask: MaintenanceTask = {
       id: crypto.randomUUID(),
       droneId: selectedDroneId,
@@ -167,10 +218,14 @@ export default function BatteryManager() {
       intervalHours: interval,
       lastDoneAtHours: droneHours,
       lastDoneAt: null,
+      ...targetMeta,
     };
     persist({ maintenanceTasks: ensureDroneTasksInStore([...droneTasks, newTask]) });
     setTaskTitle('');
     setTaskInterval('30');
+    setTaskTargetType('drone');
+    setTaskBatteryId('');
+    setTaskCustomTarget('');
     setAddingTask(false);
   };
 
@@ -180,8 +235,17 @@ export default function BatteryManager() {
     persist({ maintenanceTasks: ensureDroneTasksInStore(nextForDrone) });
   };
 
+  const openLogTask = (task: MaintenanceTask) => {
+    setLoggingTaskId(task.id);
+    setLogTargetType(task.targetType ?? 'drone');
+    setLogBatteryId(task.batteryId ?? '');
+    setLogCustomTarget(task.targetType === 'other' ? (task.targetLabel ?? '') : '');
+    setServiceNote('');
+  };
+
   const completeTask = (task: MaintenanceTask) => {
     const nowIso = new Date().toISOString();
+    const targetMeta = resolveTargetMeta(logTargetType, logBatteryId, logCustomTarget);
     const nextForDrone = droneTasks.map((t) =>
       t.id === task.id ? { ...t, lastDoneAtHours: droneHours, lastDoneAt: nowIso } : t
     );
@@ -192,6 +256,7 @@ export default function BatteryManager() {
       hoursAtService: droneHours,
       date: nowIso,
       notes: serviceNote.trim() || undefined,
+      ...targetMeta,
     };
     persist({
       maintenanceTasks: ensureDroneTasksInStore(nextForDrone),
@@ -204,10 +269,6 @@ export default function BatteryManager() {
   const deleteLogEntry = (id: string) => {
     persist({ maintenanceLog: maintLog.filter((e) => e.id !== id) });
   };
-
-  const shownBatteries = batteries.filter((b) =>
-    activeDrones.length === 0 ? true : b.droneId === selectedDroneId
-  );
 
   const droneLog = maintLog.filter((e) => e.droneId === selectedDroneId);
   const alertCount = batteries.filter((b) => batteryAssessment(b, undefined, locale).alert !== null).length;
@@ -436,7 +497,35 @@ export default function BatteryManager() {
 
         {addingTask && (
           <Group title={tr('Agregar tarea de mantenimiento', 'Add maintenance task', 'Adicionar tarefa de manutenção')}>
-            <TextRow label={tr('Tarea', 'Task', 'Tarefa')} value={taskTitle} onChange={setTaskTitle} placeholder={tr('Ej. Limpieza de motores / Firmware', 'e.g. Motor cleaning / Firmware', 'Ex: Limpeza de motores / Firmware')} />
+            <SelectRow
+              label={tr('¿A qué aplica?', 'Applies to', 'Aplica-se a')}
+              value={taskTargetType}
+              onChange={(v) => {
+                const next = (v || 'drone') as MaintenanceTargetType;
+                setTaskTargetType(next);
+                if (next === 'battery' && !taskBatteryId && shownBatteries[0]) {
+                  setTaskBatteryId(shownBatteries[0].id);
+                }
+              }}
+              options={targetOptions}
+            />
+            {taskTargetType === 'battery' && (
+              <SelectRow
+                label={tr('Batería', 'Battery', 'Bateria')}
+                value={taskBatteryId}
+                onChange={setTaskBatteryId}
+                options={batterySelectOptions}
+              />
+            )}
+            {taskTargetType === 'other' && (
+              <TextRow
+                label={tr('Componente', 'Component', 'Componente')}
+                value={taskCustomTarget}
+                onChange={setTaskCustomTarget}
+                placeholder={tr('Ej. Tren de aterrizaje / Antena RTK', 'e.g. Landing gear / RTK antenna', 'Ex: Trem de pouso / Antena RTK')}
+              />
+            )}
+            <TextRow label={tr('Tarea', 'Task', 'Tarefa')} value={taskTitle} onChange={setTaskTitle} placeholder={tr('Ej. Balanceo / Limpieza de motores / Firmware', 'e.g. Cell balance / Motor cleaning / Firmware', 'Ex: Balanceamento / Limpeza de motores')} />
             <TextRow label={tr('Cada cuántas h', 'Every X hours', 'A cada quantas h')} type="number" inputMode="numeric" value={taskInterval} onChange={setTaskInterval} />
             <div className="flex gap-2 p-3">
               <Button tone="plain" onClick={() => setAddingTask(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
@@ -450,6 +539,7 @@ export default function BatteryManager() {
         <div className="flex flex-col gap-2">
           {droneTasks.map((task) => {
             const title = localizeTaskTitle(task, locale);
+            const targetBadge = maintenanceTargetLabel(task.targetType, task.targetLabel, locale);
             const since = Math.max(0, Math.round((droneHours - task.lastDoneAtHours) * 10) / 10);
             const due = since >= task.intervalHours;
             const pct = Math.min(100, Math.round((since / Math.max(1, task.intervalHours)) * 100));
@@ -460,8 +550,19 @@ export default function BatteryManager() {
               <div key={task.id} className="rounded-2xl p-3 flex flex-col gap-2" style={{ background: 'var(--z-surface)' }}>
                 <div className="flex items-start justify-between gap-2 text-[12px]">
                   <div className="min-w-0">
-                    <p className="font-semibold" style={{ color: 'var(--z-text)' }}>{title}</p>
-                    <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>
+                    <div className="flex items-center flex-wrap gap-1.5">
+                      <p className="font-semibold" style={{ color: 'var(--z-text)' }}>{title}</p>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                        style={{
+                          background: task.targetType === 'battery' ? 'rgba(52,199,89,0.14)' : 'rgba(10,132,255,0.12)',
+                          color: task.targetType === 'battery' ? 'var(--color-system-green)' : 'var(--z-cyan)',
+                        }}
+                      >
+                        {targetBadge}
+                      </span>
+                    </div>
+                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
                       {tr('Última revisión:', 'Last inspection:', 'Última revisão:')} {fmtDate(task.lastDoneAt, locale, noRecordsLabel)}
                     </p>
                   </div>
@@ -492,7 +593,7 @@ export default function BatteryManager() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => { setLoggingTaskId(task.id); setServiceNote(''); }}
+                      onClick={() => openLogTask(task)}
                       className="flex items-center gap-1 px-3 h-7 rounded-full text-[11px] font-semibold text-white shrink-0"
                       style={{ background: 'var(--z-cyan)' }}
                     >
@@ -501,10 +602,40 @@ export default function BatteryManager() {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2 pt-1">
+                    <div className="rounded-xl overflow-hidden" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+                      <SelectRow
+                        label={tr('Elemento revisado', 'Serviced item', 'Item revisado')}
+                        value={logTargetType}
+                        onChange={(v) => {
+                          const next = (v || 'drone') as MaintenanceTargetType;
+                          setLogTargetType(next);
+                          if (next === 'battery' && !logBatteryId && shownBatteries[0]) {
+                            setLogBatteryId(shownBatteries[0].id);
+                          }
+                        }}
+                        options={targetOptions}
+                      />
+                      {logTargetType === 'battery' && (
+                        <SelectRow
+                          label={tr('¿Cuál batería?', 'Which battery?', 'Qual bateria?')}
+                          value={logBatteryId}
+                          onChange={setLogBatteryId}
+                          options={batterySelectOptions}
+                        />
+                      )}
+                      {logTargetType === 'other' && (
+                        <TextRow
+                          label={tr('Componente', 'Component', 'Componente')}
+                          value={logCustomTarget}
+                          onChange={setLogCustomTarget}
+                          placeholder={tr('Ej. Tren de aterrizaje / Antena RTK', 'e.g. Landing gear / RTK antenna', 'Ex: Trem de pouso / Antena RTK')}
+                        />
+                      )}
+                    </div>
                     <TextArea
                       value={serviceNote}
                       onChange={setServiceNote}
-                      placeholder={tr('Nota opcional: ej. Cambié las 4 hélices originales, limpié motores…', 'Optional note: e.g. Replaced 4 propellers, cleaned motors…', 'Nota opcional: ex. Troquei as 4 hélices, limpei motores…')}
+                      placeholder={tr('Nota opcional: ej. Balanceo completo de celdas, cambio de 4 hélices…', 'Optional note: e.g. Full cell balance, replaced 4 propellers…', 'Nota opcional: ex. Balanceamento completo, troca de 4 hélices…')}
                       rows={2}
                     />
                     <div className="flex gap-2">
@@ -548,11 +679,24 @@ export default function BatteryManager() {
             </p>
           ) : (
             <div className="flex flex-col gap-1.5">
-              {droneLog.map((e) => (
+              {droneLog.map((e) => {
+                const entryTarget = maintenanceTargetLabel(e.targetType, e.targetLabel, locale);
+                return (
                 <div key={e.id} className="rounded-xl px-3 py-2 flex items-start justify-between gap-2 text-[11px]" style={{ background: 'var(--z-surface)' }}>
                   <div className="min-w-0">
-                    <p className="font-semibold" style={{ color: 'var(--z-text)' }}>{e.taskTitle}</p>
-                    <p className="font-data text-[10px]" style={{ color: 'var(--z-muted)' }}>
+                    <div className="flex items-center flex-wrap gap-1.5">
+                      <p className="font-semibold" style={{ color: 'var(--z-text)' }}>{e.taskTitle}</p>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                        style={{
+                          background: e.targetType === 'battery' ? 'rgba(52,199,89,0.14)' : 'rgba(10,132,255,0.12)',
+                          color: e.targetType === 'battery' ? 'var(--color-system-green)' : 'var(--z-cyan)',
+                        }}
+                      >
+                        {entryTarget}
+                      </span>
+                    </div>
+                    <p className="font-data text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
                       {fmtDate(e.date, locale, noRecordsLabel)} · {tr('a las', 'at', 'às')} {e.hoursAtService.toFixed(1)} h
                     </p>
                     {e.notes && <p className="mt-0.5" style={{ color: 'var(--z-text)' }}>{e.notes}</p>}
@@ -567,7 +711,8 @@ export default function BatteryManager() {
                     <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

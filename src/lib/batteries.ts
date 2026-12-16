@@ -15,6 +15,15 @@ export interface DroneBattery {
   lastChargedAt: string | null;  // ISO timestamp
 }
 
+export type MaintenanceTargetType =
+  | 'drone'
+  | 'battery'
+  | 'propellers'
+  | 'motors'
+  | 'gimbal'
+  | 'controller'
+  | 'other';
+
 export interface MaintenanceTask {
   id: string;
   droneId: string;
@@ -22,6 +31,9 @@ export interface MaintenanceTask {
   intervalHours: number;
   lastDoneAtHours: number;
   lastDoneAt: string | null;
+  targetType?: MaintenanceTargetType;
+  batteryId?: string;
+  targetLabel?: string;
 }
 
 export interface MaintenanceLogEntry {
@@ -31,6 +43,28 @@ export interface MaintenanceLogEntry {
   hoursAtService: number;
   date: string;           // ISO timestamp
   notes?: string;
+  targetType?: MaintenanceTargetType;
+  batteryId?: string;
+  targetLabel?: string;
+}
+
+export function maintenanceTargetLabel(
+  targetType: MaintenanceTargetType | undefined,
+  targetLabel: string | undefined,
+  locale: Locale = 'es',
+): string {
+  const L = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
+  if (targetType === 'battery') {
+    return targetLabel
+      ? `${L('Batería', 'Battery', 'Bateria')} ${targetLabel}`
+      : L('Baterías', 'Batteries', 'Baterias');
+  }
+  if (targetType === 'propellers') return L('Hélices', 'Propellers', 'Hélices');
+  if (targetType === 'motors') return L('Motores', 'Motors', 'Motores');
+  if (targetType === 'gimbal') return L('Cámara / Gimbal', 'Camera / Gimbal', 'Câmera / Gimbal');
+  if (targetType === 'controller') return L('Control remoto', 'Remote controller', 'Controle remoto');
+  if (targetType === 'other') return targetLabel || L('Otro componente', 'Other component', 'Outro componente');
+  return L('Dron completo', 'Full aircraft', 'Drone completo');
 }
 
 /** Legacy shape kept optional for backward compatibility with existing records. */
@@ -85,6 +119,7 @@ export function defaultTasksForDrone(
       intervalHours: PROPS_INTERVAL_H,
       lastDoneAtHours: legacy?.propsHoursAtCheck ?? 0,
       lastDoneAt: legacy?.lastCheckAt ?? null,
+      targetType: 'propellers',
     },
     {
       id: `default-imu-${droneId}`,
@@ -93,6 +128,7 @@ export function defaultTasksForDrone(
       intervalHours: 25,
       lastDoneAtHours: 0,
       lastDoneAt: null,
+      targetType: 'drone',
     },
     {
       id: `default-service-${droneId}`,
@@ -101,6 +137,7 @@ export function defaultTasksForDrone(
       intervalHours: SERVICE_INTERVAL_H,
       lastDoneAtHours: legacy?.serviceHoursAtCheck ?? 0,
       lastDoneAt: legacy?.lastCheckAt ?? null,
+      targetType: 'drone',
     },
   ];
 }
