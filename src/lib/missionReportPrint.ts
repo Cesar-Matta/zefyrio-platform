@@ -308,6 +308,7 @@ function buildMissionReportBody(
   opts: MissionReportOptions,
   photoUrls: Record<string, string>,
   verifyInfo?: { qrDataUrl: string; sigShort: string; folio: string } | null,
+  staleCopy = false,
 ): { folio: string; html: string; fileTitle: string; verifyPayload: VerifiedMissionPayload } {
   const { session: s, drone, unit } = opts;
   const locale: Locale = opts.locale ?? 'es';
@@ -344,11 +345,8 @@ function buildMissionReportBody(
     ? `${s.latitude.toFixed(5)}, ${s.longitude.toFixed(5)}`
     : tr('Sin coordenadas', 'No coordinates', 'Sem coordenadas');
   const altStr = s.max_altitude_ft != null ? `${fromFt(s.max_altitude_ft, unit)} ${unit}` : '—';
-  const startDateObj = new Date(s.started_at);
-  const dateStamp = Number.isFinite(startDateObj.getTime())
-    ? startDateObj.toISOString().slice(0, 10).replace(/-/g, '')
-    : new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const folio = `ZEF-${dateStamp}-${s.id.slice(0, 4).toUpperCase()}`;
+  // Only the server assigns official folios; an unsigned copy is marked as such.
+  const folio = verifyInfo?.folio ?? tr('SIN VERIFICAR', 'UNVERIFIED', 'NÃO VERIFICADO');
   const hasWeather = c.wind != null || c.gusts != null || c.temp != null || c.kp != null || c.visibility != null;
 
   const licenseLine = opts.licenseNumber
@@ -429,7 +427,22 @@ function buildMissionReportBody(
         </div>
         <div class="cover-qr"><img src="${esc(verifyInfo.qrDataUrl)}" alt="QR" /></div>
       </div>`
-    : '';
+    : `<div class="cover-verify">
+        <div class="cover-verify-text">
+          <div class="cover-verify-badge">${esc(tr('Copia sin verificación', 'Unverified copy', 'Cópia sem verificação'))}</div>
+          <div class="cover-verify-desc">
+            ${esc(staleCopy ? tr(
+              'Este vuelo cambió en otro dispositivo. Actualiza la bitácora y vuelve a generar el reporte para obtener la versión con QR.',
+              'This flight changed on another device. Refresh your logbook and generate the report again to get the QR version.',
+              'Este voo mudou em outro dispositivo. Atualize o diário de bordo e gere o relatório novamente para obter a versão com QR.'
+            ) : tr(
+              'Este reporte no se pudo verificar al generarlo (vuelo sin sincronizar, sin conexión o sesión vencida). Genéralo de nuevo con la sesión iniciada y conexión para obtener la versión con QR.',
+              'This report could not be verified when generated (flight not synced, no connection or expired session). Generate it again while signed in and online to get the QR version.',
+              'Este relatório não pôde ser verificado ao ser gerado (voo não sincronizado, sem conexão ou sessão expirada). Gere-o novamente com sessão iniciada e conexão para obter a versão com QR.'
+            ))}
+          </div>
+        </div>
+      </div>`;
 
   const html = `
   <!-- PAGE 1: EXECUTIVE COVER PAGE (US LETTER) -->
@@ -619,11 +632,12 @@ function buildMissionReportBody(
   </div>
   </div>`;
 
+  const fileId = verifyInfo?.folio ?? `${(s.started_at || '').slice(0, 10)}_${tr('sin_verificar', 'unverified', 'nao_verificado')}`;
   const fileTitle = locale === 'en'
-    ? `Zefyrio_Mission_Report_${folio}`
+    ? `Zefyrio_Mission_Report_${fileId}`
     : locale === 'pt'
-      ? `Relatorio_de_Missao_Zefyrio_${folio}`
-      : `Reporte_de_Mision_Zefyrio_${folio}`;
+      ? `Relatorio_de_Missao_Zefyrio_${fileId}`
+      : `Reporte_de_Mision_Zefyrio_${fileId}`;
 
   // Keep each heading with its complete section when it fits on one sheet.
   // Oversized narratives can continue naturally, with table rows kept intact.
@@ -642,20 +656,25 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
   // First build payload to sign with server HMAC-SHA256 & generate scannable QR code
   const draft = buildMissionReportBody(opts, photoUrls, null);
   let verifyInfo: { qrDataUrl: string; sigShort: string; folio: string } | null = null;
-  try {
+  let staleCopy = false;
+  // A flight that isn't on the server yet (or has an unsynced edit) can't be verified.
+  const synced = !opts.session._local && !opts.session._pending && !opts.session._editPending;
+  if (synced) try {
     const res = await fetch('/api/verify/sign', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(draft.verifyPayload),
+      body: JSON.stringify({ sessionId: opts.session.id, payload: draft.verifyPayload }),
     });
+    staleCopy = res.status === 409;
     if (res.ok) {
-      const { shortUrl, stored, token, sigShort } = (await res.json()) as {
+      const { folio, shortUrl, stored, token, sigShort } = (await res.json()) as {
+        folio?: string;
         shortUrl?: string;
         stored?: boolean;
         token?: string;
         sigShort?: string;
       };
-      if (sigShort && ((stored && shortUrl) || token)) {
+      if (folio && sigShort && ((stored && shortUrl) || token)) {
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zefyrio.nodyt.com';
         const verifyUrl = stored && shortUrl
           ? `${origin}${shortUrl}`
@@ -666,14 +685,14 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
           errorCorrectionLevel: 'M',
           color: { dark: '#000000', light: '#ffffff' },
         });
-        verifyInfo = { qrDataUrl, sigShort, folio: draft.folio };
+        verifyInfo = { qrDataUrl, sigShort, folio };
       }
     }
   } catch {
     // Offline fallback: print report cleanly without QR if signing endpoint unreachable
   }
 
-  const { html, fileTitle } = verifyInfo ? buildMissionReportBody(opts, photoUrls, verifyInfo) : draft;
+  const { html, fileTitle } = verifyInfo || staleCopy ? buildMissionReportBody(opts, photoUrls, verifyInfo, staleCopy) : draft;
 
   printReportHtml({
     title: fileTitle,

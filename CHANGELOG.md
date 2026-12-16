@@ -9,6 +9,24 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 17 de diciembre de 2026 — Sprint de seguridad, fase 1: firma de reportes con QR
+
+- **Antes:** `POST /api/verify/sign` no pedía sesión; cualquiera podía firmar datos falsos o **reemplazar el reporte verificado de otro piloto** enviando su folio (fácil de adivinar: fecha + 4 caracteres).
+- **Ahora:**
+  - Exige sesión y que el vuelo sea del usuario (RLS).
+  - El servidor asigna un **folio aleatorio por emisión** (`ZEF-AAAAMMDD-XXXXXXXX`); cada emisión es un registro nuevo e inmutable, así que una copia impresa siempre verifica lo que muestra.
+  - Horas, piloto, lugar, coordenadas e incidente salen del vuelo guardado; si la copia local difiere → 409 y el PDF lo explica.
+  - Vuelos sin sincronizar o sin sesión imprimen una «Copia sin verificación» con aviso claro, en vez de un folio que se pudiera reclamar.
+  - La firma ya no recurre a la clave pública ni a un texto fijo si falta el secreto (`reportVerifyServer.ts`).
+  - La página `/verify` distingue «no disponible por ahora» de «firma inválida»; un error de base de datos ya no se muestra como reporte falso.
+- **Base de datos:** migración `0014_verified_reports_owner.sql` **aplicada en producción** (columnas `user_id`, `session_id`; 1 de 2 reportes antiguos ligado a su dueño; el otro no coincide con ningún vuelo y queda congelado).
+- **Auditoría en bucle:** 5 rondas de `/code-review` (máximo); se corrigieron 11 hallazgos importantes. No convergió a 2 rondas limpias. `tsc`, `eslint` y `next build` sin errores; en local la llamada antigua → 400, sin sesión → 401.
+- **Pendiente:**
+  - Licencia, dron, altura máxima, duración, clima, espacio aéreo y checklists siguen siendo lo que declara el piloto; firmarlos desde el servidor queda para la fase de planes.
+  - Límite de uso en `/api/verify/sign` y `/api/verify` (fase 2), que también frena adivinar folios antiguos de 4 caracteres.
+  - Aviso en `/verify` cuando existe una versión más reciente del mismo vuelo.
+  - Reportes emitidos antes del arreglo pudieron ser falsificados por el fallo anterior: solo hay 2 en producción.
+
 ### 16 de diciembre de 2026 — Rediseño del panel de aeródromo con pistas reales, sitios críticos de México/Brasil y atribución exacta OSM
 
 - **Rediseño del panel de aeródromo y pistas reales (`src/components/map/AirportAvionicsPanel.tsx`, `src/app/api/airport/route.ts`, `src/components/map/SmartAirportMarker.tsx`):** rediseñado el tablero METAR estilo cabina con barra única de 6 KPIs compactos en escritorio, brújula grande de `208 px` con **pista asfaltada negra, marcas blancas de cabecera (piano keys), línea central punteada, números reales de pista (`13/31`, `01/19`, etc.)** y selector de pistas cuando el aeropuerto tiene varias; arco izquierdo de velocidad del viento (`0–45 kt`) con aguja y marca de ráfaga; y perfil de techo de nubes (`0–5,000 ft`) alineado. `/api/airport` ahora conserva y entrega las pistas reales (`runways`) obtenidas de AviationWeather (FAA/NOAA) en lugar de descartarlas.

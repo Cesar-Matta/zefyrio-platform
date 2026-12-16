@@ -22,7 +22,10 @@ export async function GET(req: NextRequest) {
       .eq('folio', folio)
       .maybeSingle();
 
-    if (error || !data?.payload || !data?.sig_short) {
+    if (error) {
+      return NextResponse.json({ valid: false, reason: 'service_unavailable' }, { status: 503 });
+    }
+    if (!data?.payload || !data?.sig_short) {
       return NextResponse.json({ valid: false, reason: 'not_found' }, { status: 200 });
     }
     return NextResponse.json(
@@ -35,7 +38,12 @@ export async function GET(req: NextRequest) {
   if (!token) {
     return NextResponse.json({ valid: false, reason: 'missing_token' }, { status: 400 });
   }
-  const result = verifyMissionReportToken(token);
+  let result: ReturnType<typeof verifyMissionReportToken>;
+  try {
+    result = verifyMissionReportToken(token);
+  } catch {
+    return NextResponse.json({ valid: false, reason: 'service_unavailable' }, { status: 503 });
+  }
   if (!result.valid) {
     return NextResponse.json({ valid: false, reason: result.reason }, { status: 200 });
   }

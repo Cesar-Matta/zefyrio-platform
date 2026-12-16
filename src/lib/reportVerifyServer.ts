@@ -4,13 +4,10 @@ import zlib from 'node:zlib';
 import type { VerifiedMissionPayload } from './reportVerify';
 
 function getSecret(): string {
-  // Uses dedicated env secret in production, falling back to Supabase service key or deterministic server secret
-  return (
-    process.env.REPORT_VERIFY_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    'zefyrio-rpas-report-verify-v1'
-  );
+  // Never fall back to a public or hard-coded key: anyone could forge reports with it.
+  const secret = process.env.REPORT_VERIFY_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error('REPORT_VERIFY_SECRET is not configured');
+  return secret;
 }
 
 function hmacHex(data: string): string {

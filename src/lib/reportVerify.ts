@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 export interface VerifiedMissionPayload {
-  /** Official Zefyrio folio, e.g. ZEF-20261215-8C95 */
+  /** Official folio, assigned by the server per issued report, e.g. ZEF-20261215-1A2B3C4D (pre-2026-12-17: ZEF-20261215-8C95) */
   folio: string;
   /** ISO timestamp of flight takeoff */
   startedAt: string;

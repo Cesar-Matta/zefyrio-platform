@@ -94,7 +94,22 @@ function VerifyContent() {
           </div>
         )}
 
-        {state.status === 'invalid' && (
+        {state.status === 'invalid' && (state.reason === 'service_unavailable' || state.reason === 'network_error') && (
+          <div className="rounded-[24px] bg-white border-2 border-amber-300 p-8 flex flex-col items-center text-center gap-3 shadow-sm">
+            <h1 className="text-[20px] font-extrabold text-amber-700">
+              {tr('Verificación no disponible en este momento', 'Verification temporarily unavailable', 'Verificação indisponível no momento')}
+            </h1>
+            <p className="text-[13px] text-slate-600 max-w-md leading-relaxed">
+              {tr(
+                'No pudimos consultar el registro oficial. Esto no significa que el reporte sea falso: inténtalo de nuevo en unos minutos.',
+                'We could not reach the official record. This does not mean the report is fake: please try again in a few minutes.',
+                'Não foi possível consultar o registro oficial. Isso não significa que o relatório seja falso: tente novamente em alguns minutos.'
+              )}
+            </p>
+          </div>
+        )}
+
+        {state.status === 'invalid' && state.reason !== 'service_unavailable' && state.reason !== 'network_error' && (
           <div className="rounded-[24px] bg-white border-2 border-red-300 p-8 flex flex-col items-center text-center gap-3 shadow-sm">
             <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center">
               <ShieldX className="w-8 h-8 text-red-600" />
