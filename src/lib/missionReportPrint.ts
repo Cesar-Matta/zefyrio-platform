@@ -649,14 +649,21 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
       body: JSON.stringify(draft.verifyPayload),
     });
     if (res.ok) {
-      const { token, sigShort } = (await res.json()) as { token?: string; sigShort?: string };
-      if (token && sigShort) {
+      const { shortUrl, stored, token, sigShort } = (await res.json()) as {
+        shortUrl?: string;
+        stored?: boolean;
+        token?: string;
+        sigShort?: string;
+      };
+      if (sigShort && ((stored && shortUrl) || token)) {
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zefyrio.nodyt.com';
-        const verifyUrl = `${origin}/verify?t=${encodeURIComponent(token)}`;
+        const verifyUrl = stored && shortUrl
+          ? `${origin}${shortUrl}`
+          : `${origin}/verify?t=${encodeURIComponent(token!)}`;
         const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
           width: 512,
-          margin: 3,
-          errorCorrectionLevel: 'L',
+          margin: 4,
+          errorCorrectionLevel: 'M',
           color: { dark: '#000000', light: '#ffffff' },
         });
         verifyInfo = { qrDataUrl, sigShort, folio: draft.folio };

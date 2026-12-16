@@ -18,17 +18,21 @@ type VerifyState =
 
 function VerifyContent() {
   const params = useSearchParams();
+  const folio = params.get('f') ?? '';
   const token = params.get('t') ?? '';
   const { tr, locale } = useTranslation();
   const setLocale = useStore((s) => s.setLocale);
   const [state, setState] = useState<VerifyState>(() =>
-    token ? { status: 'loading' } : { status: 'invalid', reason: 'missing_token' },
+    folio || token ? { status: 'loading' } : { status: 'invalid', reason: 'missing_token' },
   );
 
   useEffect(() => {
-    if (!token) return;
+    if (!folio && !token) return;
     let alive = true;
-    fetch(`/api/verify?t=${encodeURIComponent(token)}`, { cache: 'no-store' })
+    const query = folio
+      ? `f=${encodeURIComponent(folio)}`
+      : `t=${encodeURIComponent(token)}`;
+    fetch(`/api/verify?${query}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data: { valid?: boolean; sigShort?: string; payload?: VerifiedMissionPayload; reason?: string }) => {
         if (!alive) return;
@@ -42,7 +46,7 @@ function VerifyContent() {
         if (alive) setState({ status: 'invalid', reason: 'network_error' });
       });
     return () => { alive = false; };
-  }, [token]);
+  }, [folio, token]);
 
   const dateLoc = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
   const fmtDt = (iso?: string) =>

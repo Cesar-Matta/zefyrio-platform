@@ -552,11 +552,11 @@ function ConfigForm() {
     // while offline could later be lost or overwrite newer ones.
     if (p) {
       if (profileState === 'loading') {
-        setMsg({ tone: 'error', text: 'Todavía estamos cargando tu cuenta. Inténtalo en un momento.' });
+        setMsg({ tone: 'error', text: tr('Todavía estamos cargando tu cuenta. Inténtalo en un momento.', 'Still loading your account. Try again in a moment.', 'Ainda estamos carregando sua conta. Tente em instantes.') });
         return;
       }
       if (profileState === 'offline') {
-        setMsg({ tone: 'error', text: 'Sin conexión con tu cuenta: no se guardó. Inténtalo cuando vuelva la conexión.' });
+        setMsg({ tone: 'error', text: tr('Sin conexión con tu cuenta: no se guardó. Inténtalo cuando vuelva la conexión.', 'No connection to your account: changes were not saved. Try again once online.', 'Sem conexão com sua conta: não foi salvo. Tente novamente quando voltar.') });
         return;
       }
       if (profileState !== 'live') {

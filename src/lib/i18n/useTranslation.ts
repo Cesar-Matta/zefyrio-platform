@@ -3,7 +3,7 @@
 // Uses Zustand for locale state with localStorage persistence.
 // ═══════════════════════════════════════════════════════════════════
 
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useStore, type Locale } from '@/store/useStore';
 import en, { type TranslationKey } from './locales/en';
 import es from './locales/es';
@@ -12,6 +12,7 @@ import pt from './locales/pt';
 export type { Locale };
 
 const locales: Record<Locale, Record<string, string>> = { en, es, pt };
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 let hydrated = false;
 
@@ -23,7 +24,7 @@ export function useTranslation() {
   const locale = useStore((s) => s.locale);
   const setLocale = useStore((s) => s.setLocale);
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     if (hydrated || typeof window === 'undefined') return;
     hydrated = true;
     try {
@@ -31,6 +32,11 @@ export function useTranslation() {
       if (saved === 'en' || saved === 'es' || saved === 'pt') {
         if (saved !== locale) setLocale(saved);
         document.documentElement.lang = saved === 'pt' ? 'pt-BR' : saved;
+      } else {
+        const nav = (window.navigator.language || '').toLowerCase();
+        const detected: Locale = nav.startsWith('en') ? 'en' : nav.startsWith('pt') ? 'pt' : 'es';
+        if (detected !== locale) setLocale(detected);
+        document.documentElement.lang = detected === 'pt' ? 'pt-BR' : detected;
       }
     } catch {}
   }, [locale, setLocale]);

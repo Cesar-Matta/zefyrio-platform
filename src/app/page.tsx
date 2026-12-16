@@ -28,7 +28,7 @@ import Segmented from "@/components/ui/Segmented";
 // FIX: Leaflet SSR Error - Import Map component ONLY on client
 const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMapView"), { 
   ssr: false,
-  loading: () => <div className="w-full h-full bg-[var(--z-card)] animate-pulse flex items-center justify-center font-medium text-[10px] text-[var(--z-muted)]">INICIALIZANDO RADAR...</div>
+  loading: () => <div className="w-full h-full bg-[var(--z-card)] animate-pulse flex items-center justify-center"><Loader2 className="w-5 h-5 animate-spin text-[var(--z-muted)]" /></div>
 });
 
 import UserMenu, { type TabId } from "@/components/ui/UserMenu";

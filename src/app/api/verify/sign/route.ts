@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { signMissionReport } from '@/lib/reportVerifyServer';
+import { createServiceRoleClient } from '@/lib/admin/auth';
 import type { VerifiedMissionPayload } from '@/lib/reportVerify';
 
 export async function POST(req: NextRequest) {
@@ -32,7 +33,30 @@ export async function POST(req: NextRequest) {
       issuedAt: String(body.issuedAt || new Date().toISOString()).slice(0, 40),
     };
     const { token, sigShort } = signMissionReport(payload);
-    return NextResponse.json({ token, sigShort });
+
+    let stored = false;
+    try {
+      const admin = createServiceRoleClient();
+      if (admin) {
+        const { error } = await admin
+          .from('verified_reports')
+          .upsert(
+            { folio: payload.folio, sig_short: sigShort, payload },
+            { onConflict: 'folio' },
+          );
+        if (!error) stored = true;
+      }
+    } catch {
+      // Fallback to signed token URL if DB is temporarily unreachable
+    }
+
+    return NextResponse.json({
+      folio: payload.folio,
+      shortUrl: `/verify?f=${encodeURIComponent(payload.folio)}`,
+      stored,
+      token,
+      sigShort,
+    });
   } catch {
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
   }

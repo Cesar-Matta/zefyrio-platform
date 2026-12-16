@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — QR de enlace corto en Supabase (33×33) y corrección de Spanglish / idioma en carga, sin publicar
+
+- **Verificación por enlace corto en Supabase (`0013_verified_reports.sql` aplicada en Supabase, `POST /api/verify/sign`, `GET /api/verify`, `src/app/verify/page.tsx`, `src/lib/missionReportPrint.ts`):** los reportes firmados ahora se guardan en `public.verified_reports` (RLS activo, acceso exclusivo `service_role`) y el QR codifica solo `https://zefyrio.nodyt.com/verify?f=<FOLIO>` (~52 caracteres · versión 4 · **33×33** cuadros grandes, escaneo inmediato desde cualquier celular o PDF). Se conserva compatibilidad con tokens `?t=` anteriores.
+- **Spanglish e idioma al cargar (`src/lib/i18n/localizeDynamic.ts`, `src/lib/i18n/useTranslation.ts`, `src/app/page.tsx`, `src/components/profile/ProfileSheet.tsx`):** traducidas al inglés y portugués todas las zonas aéreas (`la zona de control (CTR)`, `TMA`, `TFR`, zonas de no vuelo/protegidas/sensibles) y estados de revisión (`Revisando`, `Sin ubicación`, `Sin verificar`); hidratación de idioma en `useLayoutEffect` con detección del idioma del navegador para evitar destellos en español; eliminados textos fijos en español (`INICIALIZANDO RADAR...` y mensajes de carga de cuenta).
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — QR vectorial compacto escaneable y purga de caché de imágenes PWA (v5), sin publicar
 
 - **QR de verificación del reporte (`src/lib/reportVerifyServer.ts`, `src/lib/missionReportPrint.ts`):** compactado y comprimido el payload firmado con `deflateRaw` y llaves cortas (`v2`, compatible con tokens `v1` previos, recortando texto de clima/espacio aéreo para máxima legibilidad). Renderizado como PNG de alta resolución (`512×512 px`, negro puro sobre blanco, margen de 3 módulos) en cuadro `132×132 px` para evitar el fallo de `<img src="data:image/svg+xml">` en vista previa de impresión de Chrome.
