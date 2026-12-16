@@ -4,7 +4,7 @@
 // brand badges, category filter pills, and full ES/EN/PT localization.
 
 import { useMemo, useState } from 'react';
-import { ChevronRight, Plus, Loader2, Search, Wind, Clock, Radio, Scale, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Loader2, Search, Wind, Clock, Radio, Scale, Check } from 'lucide-react';
 import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone } from '@/lib/api/pilot';
 import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
 import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
@@ -54,19 +54,17 @@ const CAT_THEME: Record<DroneCategory, { bg: string; accent: string }> = {
   'fixed-wing': { bg: 'linear-gradient(135deg,#0C1A2A 0%,#0E4D64 100%)', accent: '#2DD4BF' },
 };
 
-/** Real downloaded drone photograph (Wikimedia Commons) with clean studio framing. */
+/** Verified model photograph — renders nothing if this model has no dedicated photo yet. */
 function DronePhoto({
   catalogId,
-  category,
   alt,
   className = 'w-full h-24',
 }: {
   catalogId?: string | null;
-  category: DroneCategory;
   alt: string;
   className?: string;
 }) {
-  const src = getDronePhoto(catalogId, category);
+  const src = getDronePhoto(catalogId);
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -126,7 +124,7 @@ export default function DroneManager({ startAdding = false }: { startAdding?: bo
           style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
         >
           <div className="w-36 h-24 rounded-2xl overflow-hidden mb-1" style={{ background: CAT_THEME.pro.bg }}>
-            <DronePhoto catalogId="dji-mini-4-pro" category="pro" alt="DJI Mini 4 Pro" className="w-full h-full" />
+            <DronePhoto catalogId="dji-mini-4k" alt="DJI Mini 4K" className="w-full h-full" />
           </div>
           <p className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>
             {tr('Tu hangar está vacío', 'Your hangar is empty', 'Seu hangar está vazio')}
@@ -160,8 +158,14 @@ function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
       className="w-full flex items-center gap-3 px-3.5 py-3 border-b last:border-b-0 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
       style={{ borderColor: 'var(--z-border)' }}
     >
-      <div className="w-16 h-12 rounded-xl shrink-0 overflow-hidden" style={{ background: theme.bg }}>
-        <DronePhoto catalogId={matched?.id} category={cat} alt={droneLabel(drone) || 'Drone'} className="w-full h-full" />
+      <div className="w-16 h-12 rounded-xl shrink-0 overflow-hidden flex items-center justify-center" style={{ background: theme.bg }}>
+        {getDronePhoto(matched?.id) ? (
+          <DronePhoto catalogId={matched?.id} alt={droneLabel(drone) || 'Drone'} className="w-full h-full" />
+        ) : (
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/80">
+            {(drone.manufacturer || 'RPAS').slice(0, 5)}
+          </span>
+        )}
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>
@@ -188,10 +192,12 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isNew = !drones.some((x) => x.id === initial.id);
+  const [editorTab, setEditorTab] = useState<'catalog' | 'datos' | 'vuelo' | 'registro'>(isNew ? 'catalog' : 'datos');
   const [catalogQuery, setCatalogQuery] = useState('');
   const [catFilter, setCatFilter] = useState<DroneCategory | 'all'>('all');
-  const [showCatalog, setShowCatalog] = useState(isNew);
+  const [catalogPage, setCatalogPage] = useState(1);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const PAGE_SIZE = 8;
   const up = (patch: Partial<Drone>) => setD((prev) => ({ ...prev, ...patch }));
   const txt = (v: string) => (v.trim() ? v : null);
 
@@ -221,6 +227,10 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
     return catFilter === 'all' ? base : base.filter((c) => c.category === catFilter);
   }, [catalogQuery, catFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(catalogResults.length / PAGE_SIZE));
+  const safePage = Math.min(catalogPage, totalPages);
+  const pagedCatalog = catalogResults.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
   const applyCatalogDrone = (c: CatalogDrone) => {
     setPickedId(c.id);
     up({
@@ -235,8 +245,7 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
       max_gust_kmh: String(kt(c.maxWindKmh)),
       max_wind120_kmh: String(kt(Math.round(c.maxWindKmh * 1.1))),
     });
-    setShowCatalog(false);
-    setCatalogQuery('');
+    setEditorTab('datos');
   };
 
   const rangeErrorFor = (k: NumField): string => {
@@ -296,198 +305,305 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
     } else setError(stateMessage(res.state) ?? tr('No se pudo borrar el dron.', 'Could not delete drone.', 'Não foi possível excluir o drone.'));
   };
 
+  const editorTabs: Array<{ id: 'catalog' | 'datos' | 'vuelo' | 'registro'; label: string }> = [
+    { id: 'catalog', label: tr('Catálogo (92)', 'Catalog (92)', 'Catálogo (92)') },
+    { id: 'datos', label: tr('Datos', 'Details', 'Dados') },
+    { id: 'vuelo', label: tr('Vuelo y límites', 'Flight & limits', 'Voo e limites') },
+    { id: 'registro', label: tr('Registro', 'Registration', 'Registro') },
+  ];
+
   return (
-    <div className="flex flex-col gap-4 pb-6">
-      <button type="button" onClick={onDone} className="self-start text-[15px]" style={{ color: 'var(--z-cyan)' }}>
-        ‹ {tr('Mis drones', 'My drones', 'Meus drones')}
-      </button>
-
-      {/* Premium Visual 92-Drone Catalog */}
-      <div className="rounded-[24px] p-4 flex flex-col gap-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[14px] font-bold" style={{ color: 'var(--z-text)' }}>
-              {tr('Catálogo visual de drones (92 modelos)', 'Visual Drone Catalog (92 models)', 'Catálogo visual de drones (92 modelos)')}
-            </p>
-            <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-              {tr('Elige tu aeronave para autocompletar peso, viento máximo y alcance.', 'Select your aircraft to auto-fill weight, wind limits and range.', 'Escolha sua aeronave para preencher peso, limite de vento e alcance.')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowCatalog((v) => !v)}
-            className="px-3 h-8 rounded-full text-[11px] font-bold shrink-0"
-            style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)', border: '1px solid var(--z-border)' }}
-          >
-            {showCatalog ? tr('Ocultar', 'Hide', 'Ocultar') : tr('Explorar catálogo', 'Browse catalog', 'Explorar catálogo')}
-          </button>
-        </div>
-
-        {showCatalog && (
-          <>
-            <div className="flex items-center gap-2 rounded-xl px-3 h-10" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
-              <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
-              <input
-                type="text"
-                value={catalogQuery}
-                onChange={(e) => setCatalogQuery(e.target.value)}
-                placeholder={tr('Buscar DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel, Avata…', 'Search DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel, Avata…', 'Buscar DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel, Avata…')}
-                className="flex-1 bg-transparent outline-none text-[13px]"
-                style={{ color: 'var(--z-text)' }}
-              />
-            </div>
-
-            {/* Category filter pills */}
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {(['all', 'micro', 'consumer', 'pro', 'enterprise', 'agri', 'fpv', 'fixed-wing'] as const).map((cat) => {
-                const active = catFilter === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCatFilter(cat)}
-                    className="px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition"
-                    style={{
-                      background: active ? 'var(--color-system-blue)' : 'var(--z-surface)',
-                      color: active ? '#ffffff' : 'var(--z-text-2)',
-                      border: `1px solid ${active ? 'var(--color-system-blue)' : 'var(--z-border)'}`,
-                    }}
-                  >
-                    {catLabels[cat]}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Visual card grid — full natural scroll, shows all matching drones (up to all 92) */}
-            <p className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
-              {tr(
-                `Mostrando ${catalogResults.length} modelos`,
-                `Showing ${catalogResults.length} models`,
-                `Mostrando ${catalogResults.length} modelos`
-              )}
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-              {catalogResults.map((c) => {
-                const theme = CAT_THEME[c.category];
-                const selected = pickedId === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => applyCatalogDrone(c)}
-                    className="group rounded-[20px] overflow-hidden text-left flex flex-col transition-transform active:scale-[0.98]"
-                    style={{
-                      background: 'var(--z-surface)',
-                      border: `1.5px solid ${selected ? 'var(--color-system-blue)' : 'var(--z-border)'}`,
-                    }}
-                  >
-                    <div className="relative h-28 overflow-hidden" style={{ background: theme.bg }}>
-                      <DronePhoto
-                        catalogId={c.id}
-                        category={c.category}
-                        alt={`${c.manufacturer} ${c.model}`}
-                        className="w-full h-full transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-x-0 top-0 p-2 flex items-center justify-between gap-1 bg-gradient-to-b from-black/70 via-black/30 to-transparent">
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/55 text-white backdrop-blur-sm">
-                          {c.manufacturer}
-                        </span>
-                        <span
-                          className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full backdrop-blur-sm"
-                          style={{ background: 'rgba(0,0,0,0.6)', color: theme.accent }}
-                        >
-                          {catLabels[c.category]}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-3 flex flex-col gap-2 flex-1">
-                      <div className="flex items-start justify-between gap-1.5">
-                        <p className="text-[13px] font-bold leading-snug" style={{ color: 'var(--z-text)' }}>
-                          {c.model}
-                        </p>
-                        {selected && (
-                          <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: 'var(--color-system-blue)' }}>
-                            <Check className="w-3 h-3" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5 text-[10px] font-data mt-auto" style={{ color: 'var(--z-muted)' }}>
-                        <span className="flex items-center gap-1">
-                          <Scale className="w-3 h-3 shrink-0" />
-                          {c.mtowG >= 1000 ? `${(c.mtowG / 1000).toFixed(2)} kg` : `${c.mtowG} g`}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          {c.flightTimeMin} min
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Wind className="w-3 h-3 shrink-0" />
-                          {kt(c.maxWindKmh)} kt
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Radio className="w-3 h-3 shrink-0" />
-                          {c.radioRangeKm} km
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-              {catalogResults.length === 0 && (
-                <p className="col-span-full text-center text-[12px] py-6" style={{ color: 'var(--z-muted)' }}>
-                  {tr('No encontramos ese modelo. Puedes llenarlo manualmente abajo.', 'Model not found. You can enter it manually below.', 'Modelo não encontrado. Você pode preencher manualmente abaixo.')}
-                </p>
-              )}
-            </div>
-          </>
+    <div className="flex flex-col gap-3.5 pb-20">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={onDone} className="text-[15px] font-medium" style={{ color: 'var(--z-cyan)' }}>
+          ‹ {tr('Mis drones', 'My drones', 'Meus drones')}
+        </button>
+        {d.model && (
+          <span className="text-[12px] font-bold truncate" style={{ color: 'var(--z-text)' }}>
+            {[d.manufacturer, d.model].filter(Boolean).join(' ')}
+          </span>
         )}
       </div>
 
-      <Group title={tr('Fotos', 'Photos', 'Fotos')}>
-        <PhotoStrip folder="drones" paths={d.photo_paths} onChange={(p) => up({ photo_paths: p })} disabled={!canSave} />
-      </Group>
-      <Group title={tr('Dron', 'Drone', 'Drone')}>
-        <TextRow label={tr('Fabricante', 'Manufacturer', 'Fabricante')} value={d.manufacturer ?? ''} onChange={(v) => up({ manufacturer: txt(v) })} placeholder="DJI" />
-        <TextRow label={tr('Modelo', 'Model', 'Modelo')} value={d.model} onChange={(v) => up({ model: v })} placeholder="Mavic 3 Pro" />
-        <TextRow label={tr('Nombre corto', 'Nickname', 'Apelido')} value={d.nickname ?? ''} onChange={(v) => up({ nickname: txt(v) })} placeholder={tr('Opcional', 'Optional', 'Opcional')} />
-        <TextRow label={tr('Número de serie', 'Serial number', 'Número de série')} value={d.serial_number ?? ''} onChange={(v) => up({ serial_number: txt(v) })} />
-        <TextRow
-          label={tr('Peso al despegue', 'Takeoff weight', 'Peso de decolagem')} hint={tr('gramos', 'grams', 'gramas')} type="number" inputMode="numeric"
-          value={d.mtow_g != null ? String(d.mtow_g) : ''}
-          onChange={(v) => up({ mtow_g: v ? Math.max(1, Math.round(Number(v))) || null : null })}
-        />
-      </Group>
-      <Group title={tr('Vuelo y alcance', 'Flight & range', 'Voo e alcance')} footer={tr('Para los círculos de alcance del mapa. Pon el tiempo real de batería.', 'Used for map range rings. Enter real-world battery duration.', 'Para os círculos de alcance no mapa. Informe o tempo real da bateria.')}>
-        <NumRow label={tr('Tiempo de vuelo', 'Flight time', 'Tempo de voo')} hint={tr('minutos', 'minutes', 'minutos')} value={num.flight_time_min} onChange={setField('flight_time_min')} placeholder="25" />
-        <NumRow label={tr('Velocidad de crucero', 'Cruise speed', 'Velocidade de cruzeiro')} hint="km/h" value={num.cruise_speed_kmh} onChange={setField('cruise_speed_kmh')} placeholder="40" />
-        <NumRow label={tr('Alcance de la radio', 'Radio range', 'Alcance do rádio')} hint="km" value={num.radio_range_km} onChange={setField('radio_range_km')} placeholder="8" />
-      </Group>
-      <Group
-        title={tr('Tus límites de viento', 'Your wind limits', 'Seus limites de vento')}
-        footer={tr(`Si tu dron es el habitual, la decisión usa estos límites. Vacío = app (${kt(DRONE_LIMITS.gustsKmh)} kt).`, `Used for GO/NO-GO when this drone is active. Blank = app default (${kt(DRONE_LIMITS.gustsKmh)} kt).`, `Usado na decisão quando este drone está ativo. Vazio = padrão (${kt(DRONE_LIMITS.gustsKmh)} kt).`)}
-      >
-        <NumRow label={tr('Ráfagas máximas', 'Max gusts', 'Rajadas máximas')} hint={tr('nudos', 'knots', 'nós')} value={num.max_gust_kmh} onChange={setField('max_gust_kmh')} placeholder={String(kt(DRONE_LIMITS.gustsKmh))} />
-        <NumRow label={tr('Viento máx. a 400 ft', 'Max wind at 400 ft', 'Vento máx. a 400 ft')} hint={tr('nudos', 'knots', 'nós')} value={num.max_wind120_kmh} onChange={setField('max_wind120_kmh')} placeholder={String(kt(DRONE_LIMITS.wind120mKmh))} />
-      </Group>
-      <Group title={tr('Registro ante la autoridad', 'Aviation registration', 'Registro aeronáutico')} footer={tr('La app te avisa 30 días antes de que venza.', 'The app alerts you 30 days before expiry.', 'O app avisa 30 dias antes do vencimento.')}>
-        <TextRow label={tr('Matrícula o registro', 'Registration #', 'Matrícula ou registro')} value={d.registration ?? ''} onChange={(v) => up({ registration: txt(v) })} />
-        <TextRow label={tr('Vence', 'Expires', 'Vencimento')} type="date" value={d.registration_expires ?? ''} onChange={(v) => up({ registration_expires: v || null })} />
-      </Group>
-      <Group title={tr('Notas', 'Notes', 'Notas')}>
-        <TextArea value={d.notes ?? ''} onChange={(v) => up({ notes: txt(v) })} placeholder={tr('Mantenimiento, hélices, firmware…', 'Maintenance, props, firmware…', 'Manutenção, hélices, firmware…')} />
-      </Group>
-      {!isNew && (
-        <Group>
-          <Row label={tr('Retirado', 'Retired', 'Aposentado')}>
-            <input type="checkbox" className="ml-auto w-5 h-5" checked={d.retired} onChange={(e) => up({ retired: e.target.checked })} />
-          </Row>
-        </Group>
+      {/* 4-Tab Editor Navigation (zero endless scroll) */}
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+        {editorTabs.map((t) => {
+          const active = editorTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setEditorTab(t.id)}
+              className="h-9 px-1.5 rounded-xl text-[11px] font-bold truncate transition"
+              style={{
+                background: active ? 'var(--z-cyan)' : 'transparent',
+                color: active ? '#ffffff' : 'var(--z-muted)',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: Paginated 92-Drone Catalog */}
+      {editorTab === 'catalog' && (
+        <div className="rounded-[22px] p-3.5 flex flex-col gap-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
+          <div className="flex items-center gap-2 rounded-xl px-3 h-10" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
+            <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
+            <input
+              type="text"
+              value={catalogQuery}
+              onChange={(e) => { setCatalogQuery(e.target.value); setCatalogPage(1); }}
+              placeholder={tr('Buscar DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel…', 'Search DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel…', 'Buscar DJI Mini 4 Pro, Air 3S, Matrice, Agras, Autel…')}
+              className="flex-1 bg-transparent outline-none text-[13px]"
+              style={{ color: 'var(--z-text)' }}
+            />
+          </div>
+
+          {/* Category filter pills */}
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {(['all', 'micro', 'consumer', 'pro', 'enterprise', 'agri', 'fpv', 'fixed-wing'] as const).map((cat) => {
+              const active = catFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => { setCatFilter(cat); setCatalogPage(1); }}
+                  className="px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition"
+                  style={{
+                    background: active ? 'var(--color-system-blue)' : 'var(--z-surface)',
+                    color: active ? '#ffffff' : 'var(--z-text-2)',
+                    border: `1px solid ${active ? 'var(--color-system-blue)' : 'var(--z-border)'}`,
+                  }}
+                >
+                  {catLabels[cat]}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Paginated count + page controls */}
+          <div className="flex items-center justify-between gap-2 text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
+            <span>
+              {tr(
+                `${catalogResults.length} modelos · Pág. ${safePage}/${totalPages}`,
+                `${catalogResults.length} models · Page ${safePage}/${totalPages}`,
+                `${catalogResults.length} modelos · Pág. ${safePage}/${totalPages}`
+              )}
+            </span>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                  className="px-2 h-7 rounded-lg inline-flex items-center gap-0.5 font-semibold disabled:opacity-35"
+                  style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> {tr('Ant.', 'Prev', 'Ant.')}
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCatalogPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-2 h-7 rounded-lg inline-flex items-center gap-0.5 font-semibold disabled:opacity-35"
+                  style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                >
+                  {tr('Sig.', 'Next', 'Próx.')} <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 8-card paginated grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {pagedCatalog.map((c) => {
+              const theme = CAT_THEME[c.category];
+              const selected = pickedId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => applyCatalogDrone(c)}
+                  className="group rounded-[18px] overflow-hidden text-left flex flex-col transition-transform active:scale-[0.98]"
+                  style={{
+                    background: 'var(--z-surface)',
+                    border: `1.5px solid ${selected ? 'var(--color-system-blue)' : 'var(--z-border)'}`,
+                  }}
+                >
+                  {getDronePhoto(c.id) ? (
+                    <div className="relative h-24 overflow-hidden" style={{ background: theme.bg }}>
+                      <DronePhoto
+                        catalogId={c.id}
+                        alt={`${c.manufacturer} ${c.model}`}
+                        className="w-full h-full transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-x-0 top-0 p-1.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/70 via-black/30 to-transparent">
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-black/55 text-white">
+                          {c.manufacturer}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-2.5 pt-2.5 pb-0.5 flex items-center justify-between gap-1">
+                      <span
+                        className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                        style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+                      >
+                        {c.manufacturer}
+                      </span>
+                      <span
+                        className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                        style={{ background: `${theme.accent}22`, color: theme.accent }}
+                      >
+                        {catLabels[c.category]}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="p-2.5 flex flex-col gap-1.5 flex-1">
+                    <div className="flex items-start justify-between gap-1">
+                      <p className="text-[12px] font-bold leading-snug" style={{ color: 'var(--z-text)' }}>
+                        {c.model}
+                      </p>
+                      {selected && (
+                        <span className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: 'var(--color-system-blue)' }}>
+                          <Check className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 text-[10px] font-data mt-auto" style={{ color: 'var(--z-muted)' }}>
+                      <span className="flex items-center gap-0.5">
+                        <Scale className="w-3 h-3 shrink-0" />
+                        {c.mtowG >= 1000 ? `${(c.mtowG / 1000).toFixed(1)}kg` : `${c.mtowG}g`}
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        {c.flightTimeMin}m
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <Wind className="w-3 h-3 shrink-0" />
+                        {kt(c.maxWindKmh)}kt
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <Radio className="w-3 h-3 shrink-0" />
+                        {c.radioRangeKm}km
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+            {pagedCatalog.length === 0 && (
+              <p className="col-span-full text-center text-[12px] py-6" style={{ color: 'var(--z-muted)' }}>
+                {tr('No encontramos ese modelo. Puedes llenarlo manualmente en Datos.', 'Model not found. You can enter it manually in Details.', 'Modelo não encontrado. Você pode preencher manualmente em Dados.')}
+              </p>
+            )}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                className="px-3 h-8 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1 disabled:opacity-35"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                <ChevronLeft className="w-4 h-4" /> {tr('Anterior', 'Previous', 'Anterior')}
+              </button>
+              <span className="text-[12px] font-data" style={{ color: 'var(--z-muted)' }}>
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCatalogPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 h-8 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1 disabled:opacity-35"
+                style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
+              >
+                {tr('Siguiente', 'Next', 'Próximo')} <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
       )}
+
+      {/* TAB 2: Basic Details & User Photos */}
+      {editorTab === 'datos' && (
+        <div className="flex flex-col gap-3.5">
+          <Group title={tr('Dron', 'Drone', 'Drone')}>
+            <TextRow label={tr('Fabricante', 'Manufacturer', 'Fabricante')} value={d.manufacturer ?? ''} onChange={(v) => up({ manufacturer: txt(v) })} placeholder="DJI" />
+            <TextRow label={tr('Modelo', 'Model', 'Modelo')} value={d.model} onChange={(v) => up({ model: v })} placeholder="Mavic 3 Pro" />
+            <TextRow label={tr('Nombre corto', 'Nickname', 'Apelido')} value={d.nickname ?? ''} onChange={(v) => up({ nickname: txt(v) })} placeholder={tr('Opcional', 'Optional', 'Opcional')} />
+            <TextRow
+              label={tr('Peso al despegue', 'Takeoff weight', 'Peso de decolagem')} hint={tr('gramos', 'grams', 'gramas')} type="number" inputMode="numeric"
+              value={d.mtow_g != null ? String(d.mtow_g) : ''}
+              onChange={(v) => up({ mtow_g: v ? Math.max(1, Math.round(Number(v))) || null : null })}
+            />
+          </Group>
+          <Group title={tr('Fotos de tu dron (opcional)', 'Your drone photos (optional)', 'Fotos do seu drone (opcional)')}>
+            <PhotoStrip folder="drones" paths={d.photo_paths} onChange={(p) => up({ photo_paths: p })} disabled={!canSave} />
+          </Group>
+        </div>
+      )}
+
+      {/* TAB 3: Flight Performance & Wind Limits */}
+      {editorTab === 'vuelo' && (
+        <div className="flex flex-col gap-3.5">
+          <Group title={tr('Vuelo y alcance', 'Flight & range', 'Voo e alcance')} footer={tr('Para los círculos de alcance del mapa. Pon el tiempo real de batería.', 'Used for map range rings. Enter real-world battery duration.', 'Para os círculos de alcance no mapa. Informe o tempo real da bateria.')}>
+            <NumRow label={tr('Tiempo de vuelo', 'Flight time', 'Tempo de voo')} hint={tr('minutos', 'minutes', 'minutos')} value={num.flight_time_min} onChange={setField('flight_time_min')} placeholder="25" />
+            <NumRow label={tr('Velocidad de crucero', 'Cruise speed', 'Velocidade de cruzeiro')} hint="km/h" value={num.cruise_speed_kmh} onChange={setField('cruise_speed_kmh')} placeholder="40" />
+            <NumRow label={tr('Alcance de la radio', 'Radio range', 'Alcance do rádio')} hint="km" value={num.radio_range_km} onChange={setField('radio_range_km')} placeholder="8" />
+          </Group>
+          <Group
+            title={tr('Tus límites de viento', 'Your wind limits', 'Seus limites de vento')}
+            footer={tr(`Si tu dron es el habitual, la decisión usa estos límites. Vacío = app (${kt(DRONE_LIMITS.gustsKmh)} kt).`, `Used for GO/NO-GO when this drone is active. Blank = app default (${kt(DRONE_LIMITS.gustsKmh)} kt).`, `Usado na decisão quando este drone está ativo. Vazio = padrão (${kt(DRONE_LIMITS.gustsKmh)} kt).`)}
+          >
+            <NumRow label={tr('Ráfagas máximas', 'Max gusts', 'Rajadas máximas')} hint={tr('nudos', 'knots', 'nós')} value={num.max_gust_kmh} onChange={setField('max_gust_kmh')} placeholder={String(kt(DRONE_LIMITS.gustsKmh))} />
+            <NumRow label={tr('Viento máx. a 400 ft', 'Max wind at 400 ft', 'Vento máx. a 400 ft')} hint={tr('nudos', 'knots', 'nós')} value={num.max_wind120_kmh} onChange={setField('max_wind120_kmh')} placeholder={String(kt(DRONE_LIMITS.wind120mKmh))} />
+          </Group>
+        </div>
+      )}
+
+      {/* TAB 4: Aviation Registration, Notes & Retire */}
+      {editorTab === 'registro' && (
+        <div className="flex flex-col gap-3.5">
+          <Group title={tr('Registro ante la autoridad', 'Aviation registration', 'Registro aeronáutico')} footer={tr('La app te avisa 30 días antes de que venza.', 'The app alerts you 30 days before expiry.', 'O app avisa 30 dias antes do vencimento.')}>
+            <TextRow label={tr('Número de serie', 'Serial number', 'Número de série')} value={d.serial_number ?? ''} onChange={(v) => up({ serial_number: txt(v) })} />
+            <TextRow label={tr('Matrícula o registro', 'Registration #', 'Matrícula ou registro')} value={d.registration ?? ''} onChange={(v) => up({ registration: txt(v) })} />
+            <TextRow label={tr('Vence', 'Expires', 'Vencimento')} type="date" value={d.registration_expires ?? ''} onChange={(v) => up({ registration_expires: v || null })} />
+          </Group>
+          <Group title={tr('Notas', 'Notes', 'Notas')}>
+            <TextArea value={d.notes ?? ''} onChange={(v) => up({ notes: txt(v) })} placeholder={tr('Mantenimiento, hélices, firmware…', 'Maintenance, props, firmware…', 'Manutenção, hélices, firmware…')} />
+          </Group>
+          {!isNew && (
+            <>
+              <Group>
+                <Row label={tr('Retirado', 'Retired', 'Aposentado')}>
+                  <input type="checkbox" className="ml-auto w-5 h-5" checked={d.retired} onChange={(e) => up({ retired: e.target.checked })} />
+                </Row>
+              </Group>
+              <Button full tone="danger" onClick={remove} disabled={saving || !canSave}>
+                {tr('Borrar dron', 'Delete drone', 'Excluir drone')}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       {error && <Note tone="error">{error}</Note>}
-      <Button full onClick={save} disabled={saving || !canSave}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar dron', 'Save drone', 'Salvar drone')}</Button>
-      {!isNew && <Button full tone="danger" onClick={remove} disabled={saving || !canSave}>{tr('Borrar dron', 'Delete drone', 'Excluir drone')}</Button>}
+
+      {/* Sticky Save Bar — always 1 tap away */}
+      <div
+        className="sticky bottom-0 z-20 pt-2.5 pb-1 flex items-center gap-2"
+        style={{ background: 'linear-gradient(to top, var(--z-surface) 75%, transparent)' }}
+      >
+        <Button full onClick={save} disabled={saving || !canSave || !d.model.trim()}>
+          {saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar dron', 'Save drone', 'Salvar drone')}
+        </Button>
+      </div>
     </div>
   );
 }

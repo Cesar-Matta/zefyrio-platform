@@ -80,7 +80,7 @@ export default function InicioHome({
   const currentDrone =
     activeDrones.find((d) => d.id === settings.defaultDroneId) ?? activeDrones[0] ?? null;
   const currentCatalogMatch = currentDrone ? matchCatalogDrone(currentDrone) : null;
-  const currentDronePhoto = getDronePhoto(currentCatalogMatch?.id, currentCatalogMatch?.category ?? 'pro');
+  const currentDronePhoto = getDronePhoto(currentCatalogMatch?.id);
 
   const switchQuickDrone = (droneId: string) => {
     const nextSettings = { ...settings, defaultDroneId: droneId };
