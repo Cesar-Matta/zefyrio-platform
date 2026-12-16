@@ -11,6 +11,7 @@ import {
   BookOpen, Plus,
 } from 'lucide-react';
 import { useStore, type FlightStatus, type TelemetryData } from '@/store/useStore';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { usePilotData, usePilotSettings, patchPilotData } from '@/components/profile/usePilotData';
 import { droneLabel, saveProfile } from '@/lib/api/pilot';
@@ -67,6 +68,7 @@ export default function InicioHome({
   onNavigate,
 }: InicioHomeProps) {
   const { tr } = useTranslation();
+  const { isDark } = useTheme();
   const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
   const nearbyZones = useStore((s) => s.nearbyZones);
@@ -132,24 +134,36 @@ export default function InicioHome({
     });
   }, [data.windForecast, win]);
 
-  // Status hero styling (matches FlightHome verdicts — never fake green!)
+  // Status hero styling — faithful to PLAN_INICIO_VISUAL.md in both Dark Navy and Light mode
   const heroTone =
     combinedStatus === 'GO'
       ? {
           title: tr('CONDICIONES FAVORABLES', 'FAVORABLE CONDITIONS', 'CONDIÇÕES FAVORÁVEIS'),
           sub: tr('Viento y visibilidad dentro de tus límites', 'Wind & visibility within your limits', 'Vento e visibilidade dentro dos seus limites'),
-          bg: 'linear-gradient(135deg, rgba(16, 85, 56, 0.55) 0%, rgba(12, 42, 34, 0.72) 100%)',
-          border: 'rgba(52, 199, 89, 0.45)',
-          accent: '#34C759',
+          bg: isDark
+            ? 'linear-gradient(135deg, rgba(16, 94, 62, 0.42) 0%, rgba(11, 38, 34, 0.78) 100%)'
+            : 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
+          border: isDark ? 'rgba(52, 199, 89, 0.45)' : 'rgba(16, 185, 129, 0.45)',
+          accent: isDark ? '#34C759' : '#059669',
+          textPrimary: isDark ? '#FFFFFF' : '#064E3B',
+          textSecondary: isDark ? 'rgba(255,255,255,0.82)' : '#065F46',
+          textMuted: isDark ? 'rgba(255,255,255,0.58)' : '#047857',
+          divider: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(5,150,105,0.2)',
           Icon: ShieldCheck,
         }
       : combinedStatus === 'NO-GO'
         ? {
             title: tr('NO VOLAR', 'DO NOT FLY', 'NÃO VOAR'),
             sub: tr('Condiciones o espacio aéreo fuera de límites', 'Conditions or airspace outside limits', 'Condições ou espaço aéreo fora dos limites'),
-            bg: 'linear-gradient(135deg, rgba(110, 24, 24, 0.58) 0%, rgba(52, 14, 18, 0.76) 100%)',
-            border: 'rgba(255, 69, 58, 0.5)',
-            accent: '#FF453A',
+            bg: isDark
+              ? 'linear-gradient(135deg, rgba(125, 24, 28, 0.48) 0%, rgba(46, 14, 20, 0.82) 100%)'
+              : 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)',
+            border: isDark ? 'rgba(255, 69, 58, 0.5)' : 'rgba(239, 68, 68, 0.45)',
+            accent: isDark ? '#FF453A' : '#DC2626',
+            textPrimary: isDark ? '#FFFFFF' : '#7F1D1D',
+            textSecondary: isDark ? 'rgba(255,255,255,0.84)' : '#991B1B',
+            textMuted: isDark ? 'rgba(255,255,255,0.58)' : '#B91C1C',
+            divider: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(220,38,38,0.2)',
             Icon: ShieldX,
           }
         : {
@@ -157,11 +171,21 @@ export default function InicioHome({
             sub: airVerdict.level === 'CAUTION' && as && !as.verified
               ? tr('Revisa restricciones de espacio aéreo antes de despegar', 'Verify airspace restrictions before takeoff', 'Verifique restrições do espaço aéreo antes de decolar')
               : tr('Revisa ráfagas, nubosidad o alertas activas', 'Review gusts, clouds, or active alerts', 'Revise rajadas, nuvens ou alertas ativos'),
-            bg: 'linear-gradient(135deg, rgba(112, 68, 12, 0.56) 0%, rgba(50, 32, 10, 0.76) 100%)',
-            border: 'rgba(255, 159, 10, 0.5)',
-            accent: '#FF9F0A',
+            bg: isDark
+              ? 'linear-gradient(135deg, rgba(132, 78, 12, 0.44) 0%, rgba(44, 28, 12, 0.82) 100%)'
+              : 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+            border: isDark ? 'rgba(255, 159, 10, 0.5)' : 'rgba(245, 158, 11, 0.45)',
+            accent: isDark ? '#FF9F0A' : '#D97706',
+            textPrimary: isDark ? '#FFFFFF' : '#78350F',
+            textSecondary: isDark ? 'rgba(255,255,255,0.84)' : '#92400E',
+            textMuted: isDark ? 'rgba(255,255,255,0.58)' : '#B45309',
+            divider: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(217,119,6,0.2)',
             Icon: ShieldAlert,
           };
+
+  const cardSurface = isDark
+    ? { background: '#111B2E', border: '1px solid rgba(255,255,255,0.09)', boxShadow: '0 8px 24px rgba(0,0,0,0.32)' }
+    : { background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' };
 
   const StatusIcon = heroTone.Icon;
   const kp = data.kpIndex;
@@ -310,77 +334,81 @@ export default function InicioHome({
                 <StatusIcon className="w-6 h-6" style={{ color: heroTone.accent }} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[18px] sm:text-[20px] font-extrabold tracking-tight leading-tight text-white">
+                <p className="text-[18px] sm:text-[20px] font-extrabold tracking-tight leading-tight" style={{ color: heroTone.textPrimary }}>
                   {heroTone.title}
                 </p>
-                <p className="text-[12px] mt-0.5 leading-snug text-white/85">
+                <p className="text-[12px] mt-0.5 leading-snug" style={{ color: heroTone.textSecondary }}>
                   {heroTone.sub}
                 </p>
-                <p className="text-[11px] mt-1 text-white/60">
+                <p className="text-[11px] mt-1" style={{ color: heroTone.textMuted }}>
                   {tr('Verifica las restricciones antes de volar.', 'Verify restrictions before flying.', 'Verifique as restrições antes de voar.')}
                 </p>
               </div>
-              <ChevronRight className="w-4 h-4 shrink-0 text-white/60 mt-1" />
+              <ChevronRight className="w-4 h-4 shrink-0 mt-1" style={{ color: heroTone.textMuted }} />
             </div>
 
-            {/* 3 Key Metrics */}
+            {/* 3 Key Metrics with crisp vertical dividers */}
             <div
-              className="grid grid-cols-3 gap-2 pt-3 border-t"
-              style={{ borderColor: 'rgba(255,255,255,0.14)' }}
+              className="grid grid-cols-3 pt-3 border-t divide-x"
+              style={{ borderColor: heroTone.divider }}
             >
               <MetricCell
-                icon={<Wind className="w-3.5 h-3.5" style={{ color: '#20DCEB' }} />}
+                icon={<Wind className="w-3.5 h-3.5" style={{ color: isDark ? '#20DCEB' : heroTone.accent }} />}
                 label={tr('Viento', 'Wind', 'Vento')}
                 value={windVal}
+                labelColor={heroTone.textSecondary}
+                valueColor={heroTone.textPrimary}
+                className="pr-2"
               />
               <MetricCell
-                icon={<Wind className="w-3.5 h-3.5" style={{ color: '#20DCEB' }} />}
+                icon={<Wind className="w-3.5 h-3.5" style={{ color: isDark ? '#20DCEB' : heroTone.accent }} />}
                 label={tr('Ráfagas', 'Gusts', 'Rajadas')}
                 value={gustVal}
+                labelColor={heroTone.textSecondary}
+                valueColor={heroTone.textPrimary}
+                className="px-2.5"
+                borderColor={heroTone.divider}
               />
               <MetricCell
-                icon={<Eye className="w-3.5 h-3.5" style={{ color: '#20DCEB' }} />}
+                icon={<Eye className="w-3.5 h-3.5" style={{ color: isDark ? '#20DCEB' : heroTone.accent }} />}
                 label={tr('Visibilidad', 'Visibility', 'Visibilidade')}
                 value={visVal}
+                labelColor={heroTone.textSecondary}
+                valueColor={heroTone.textPrimary}
+                className="pl-2.5"
+                borderColor={heroTone.divider}
               />
             </div>
           </button>
 
-          {/* Best Window Today Card */}
+          {/* Best Window Today Card — side-by-side compact layout matching mockup */}
           <button
             type="button"
             onClick={() => onNavigate('clima')}
-            className="w-full rounded-[20px] p-4 text-left flex flex-col gap-3 transition active:scale-[0.99]"
-            style={{
-              background: 'var(--z-card)',
-              border: '1px solid var(--z-border)',
-              boxShadow: 'var(--z-shadow)',
-            }}
+            className="w-full rounded-[20px] p-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition active:scale-[0.99]"
+            style={cardSurface}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Sun className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#FFD60A' }} />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-                    {tr('Mejor ventana hoy', 'Best window today', 'Melhor janela hoje')}
-                  </p>
-                  <p className="text-[20px] font-extrabold font-data leading-tight mt-0.5" style={{ color: 'var(--z-text)' }}>
-                    {win && hourVerdicts[win.start] && hourVerdicts[win.end]
-                      ? `${fmtHourClock(hourVerdicts[win.start].time)} – ${fmtHourClock(new Date(Date.parse(hourVerdicts[win.end].time) + 3_600_000).toISOString())}`
-                      : tr('Ver pronóstico', 'See forecast', 'Ver previsão')}
-                  </p>
-                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
-                    {win
-                      ? tr('Menor viento · Luz de día', 'Lowest wind · Daylight', 'Menor vento · Luz do dia')
-                      : tr('Toca para ver detalle hora a hora', 'Tap for hourly breakdown', 'Toque para ver hora a hora')}
-                  </p>
-                </div>
+            <div className="flex items-start gap-2.5 min-w-0 shrink-0">
+              <Sun className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#FFD60A' }} />
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
+                  {tr('Mejor ventana hoy', 'Best window today', 'Melhor janela hoje')}
+                </p>
+                <p className="text-[19px] font-extrabold font-data leading-tight mt-0.5" style={{ color: 'var(--z-text)' }}>
+                  {win && hourVerdicts[win.start] && hourVerdicts[win.end]
+                    ? `${fmtHourClock(hourVerdicts[win.start].time)} – ${fmtHourClock(new Date(Date.parse(hourVerdicts[win.end].time) + 3_600_000).toISOString())}`
+                    : tr('Ver pronóstico', 'See forecast', 'Ver previsão')}
+                </p>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--z-muted)' }}>
+                  {win
+                    ? tr('Menor viento · Luz de día', 'Lowest wind · Daylight', 'Menor vento · Luz do dia')
+                    : tr('Toca para ver hora a hora', 'Tap for hourly detail', 'Toque para ver hora a hora')}
+                </p>
               </div>
-              <ChevronRight className="w-4 h-4 shrink-0 mt-1" style={{ color: 'var(--z-muted)' }} />
             </div>
 
             {stripHours.length > 0 && (
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-1 flex-1 max-w-full sm:max-w-[260px]">
                 {stripHours.map(({ slot, inBest }) => {
                   const rain = (slot.precipProb ?? 0) >= 35 || (slot.precipMm ?? 0) > 0.2;
                   const gusty = (slot.gusts ?? 0) >= 28;
@@ -388,20 +416,20 @@ export default function InicioHome({
                   return (
                     <div
                       key={slot.time}
-                      className="rounded-xl py-2 px-1 flex flex-col items-center gap-1"
+                      className="rounded-xl py-1.5 px-1 flex flex-col items-center gap-0.5"
                       style={{
-                        background: inBest ? 'rgba(32, 220, 235, 0.14)' : 'var(--z-surface)',
-                        border: `1px solid ${inBest ? 'rgba(32, 220, 235, 0.5)' : 'transparent'}`,
+                        background: inBest ? 'rgba(32, 220, 235, 0.14)' : 'transparent',
+                        border: `1px solid ${inBest ? 'rgba(32, 220, 235, 0.55)' : 'transparent'}`,
                       }}
                     >
                       <span className="text-[10px] font-data font-semibold" style={{ color: inBest ? '#20DCEB' : 'var(--z-muted)' }}>
                         {fmtHour24(slot.time)}
                       </span>
-                      <Icon className="w-4 h-4" style={{ color: rain ? '#64D2FF' : '#FFD60A' }} />
-                      <span className="text-[12px] font-bold font-data" style={{ color: 'var(--z-text)' }}>
+                      <Icon className="w-3.5 h-3.5" style={{ color: rain ? '#64D2FF' : '#FFD60A' }} />
+                      <span className="text-[12px] font-bold font-data leading-tight" style={{ color: 'var(--z-text)' }}>
                         {Math.round(fromKmh(slot.speed10m, windUnit))}
                       </span>
-                      <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>
+                      <span className="text-[9px] leading-none" style={{ color: 'var(--z-muted)' }}>
                         {WIND_UNIT_LABEL[windUnit]}
                       </span>
                     </div>
@@ -566,14 +594,24 @@ export default function InicioHome({
   );
 }
 
-function MetricCell({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function MetricCell({
+  icon, label, value, labelColor, valueColor, className = '', borderColor,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  labelColor: string;
+  valueColor: string;
+  className?: string;
+  borderColor?: string;
+}) {
   return (
-    <div className="flex flex-col gap-0.5 min-w-0">
-      <div className="flex items-center gap-1 text-[11px] text-white/75">
+    <div className={`flex flex-col gap-0.5 min-w-0 ${className}`} style={borderColor ? { borderColor } : undefined}>
+      <div className="flex items-center gap-1 text-[11px]" style={{ color: labelColor }}>
         {icon}
         <span className="truncate">{label}</span>
       </div>
-      <p className="text-[16px] sm:text-[18px] font-extrabold font-data text-white truncate">
+      <p className="text-[16px] sm:text-[18px] font-extrabold font-data truncate" style={{ color: valueColor }}>
         {value}
       </p>
     </div>

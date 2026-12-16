@@ -47,9 +47,10 @@ export default function CompactFlightMap({
       keyboard: false,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
       maxZoom: 18,
-      attribution: '&copy; OSM &copy; CARTO',
+      attribution: '&copy; Google Maps',
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);

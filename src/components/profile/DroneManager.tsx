@@ -140,7 +140,7 @@ export default function DroneManager() {
           </p>
         </div>
       )}
-      <Button full onClick={() => setEditing(blankDrone())} disabled={!canSave}>
+      <Button full onClick={() => setEditing(blankDrone())}>
         <Plus className="w-4 h-4" /> {tr('Agregar dron', 'Add drone', 'Adicionar drone')}
       </Button>
     </div>
