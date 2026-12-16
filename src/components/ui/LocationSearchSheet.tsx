@@ -34,6 +34,30 @@ interface LocationSearchSheetProps {
 
 const PAGE_SIZE = 8;
 
+/** Parses decimal ("4.6097, -74.0817") or DMS ("14°05'27\"N 87°12'38\"W") coordinates. */
+function parseCoordinates(raw: string): { lat: number; lon: number } | null {
+  const s = raw.trim();
+  // Decimal: lat, lon or lat lon
+  const dec = s.match(/^([+-]?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*([+-]?\d{1,3}(?:\.\d+)?)$/);
+  if (dec) {
+    const lat = Number(dec[1]);
+    const lon = Number(dec[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      return { lat, lon };
+    }
+  }
+  // DMS: e.g. 14°05'27"N 87°12'38"W
+  const dms = s.match(
+    /^(\d{1,2})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([NSns])[\s,]+(\d{1,3})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([EWew])$/,
+  );
+  if (dms) {
+    const lat = (Number(dms[1]) + Number(dms[2]) / 60 + Number(dms[3]) / 3600) * (dms[4].toUpperCase() === 'S' ? -1 : 1);
+    const lon = (Number(dms[5]) + Number(dms[6]) / 60 + Number(dms[7]) / 3600) * (dms[8].toUpperCase() === 'W' ? -1 : 1);
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon };
+  }
+  return null;
+}
+
 /** Converts an ISO-3166 alpha-2 country code (e.g. "MX") into its emoji flag ("🇲🇽"). */
 function countryFlag(code: string): string {
   const c = (code || '').trim().toUpperCase();
@@ -83,6 +107,25 @@ export default function LocationSearchSheet({
       try {
         const items: SearchCandidate[] = [];
 
+        // ZEF-12: Direct decimal or DMS coordinates ("4.6097, -74.0817")
+        const directCoords = parseCoordinates(trimmed);
+        if (directCoords) {
+          items.push({
+            id: `coords-${directCoords.lat.toFixed(5)}-${directCoords.lon.toFixed(5)}`,
+            kind: 'place',
+            name: `${directCoords.lat.toFixed(4)}°, ${directCoords.lon.toFixed(4)}°`,
+            region: locale === 'en' ? 'Exact coordinates' : locale === 'pt' ? 'Coordenadas exatas' : 'Coordenadas exactas',
+            country: '',
+            countryCode: '',
+            elevationM: null,
+            lat: directCoords.lat,
+            lon: directCoords.lon,
+          });
+          setResults(items);
+          setLoading(false);
+          return;
+        }
+
         // 1. If 4 chars, also look up exact ICAO airport in parallel
         const icaoPromise = /^[a-zA-Z0-9]{4}$/.test(trimmed)
           ? fetch(`/api/airport?icao=${encodeURIComponent(trimmed.toUpperCase())}`)
@@ -119,6 +162,10 @@ export default function LocationSearchSheet({
         if (Array.isArray(geo?.results)) {
           for (const c of geo.results) {
             const regionParts = [c.admin1, c.admin2].filter((v): v is string => !!v && v !== c.name);
+            // ZEF-11: Filter out sentinel elevations like -9999 from Open-Meteo
+            const rawElev = typeof c.elevation === 'number' && c.elevation > -500 && c.elevation < 9000
+              ? Math.round(c.elevation)
+              : null;
             items.push({
               id: `geo-${c.id}`,
               kind: 'place',
@@ -126,7 +173,7 @@ export default function LocationSearchSheet({
               region: regionParts.join(', ') || c.country || '',
               country: c.country || '',
               countryCode: c.country_code || '',
-              elevationM: typeof c.elevation === 'number' ? Math.round(c.elevation) : null,
+              elevationM: rawElev,
               lat: c.latitude,
               lon: c.longitude,
             });
@@ -199,6 +246,7 @@ export default function LocationSearchSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      fullScreen
       title={tr('Buscar lugar', 'Search place', 'Buscar local')}
       subtitle={tr(
         'Escribe una ciudad, municipio o código OACI y elige de la lista',
@@ -276,9 +324,24 @@ export default function LocationSearchSheet({
                 >
                   {/* Flag + Name */}
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[16px] leading-none shrink-0" aria-hidden="true">
-                      {item.kind === 'airport' ? '✈️' : countryFlag(item.countryCode)}
-                    </span>
+                    {item.kind === 'airport' ? (
+                      <Plane className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
+                    ) : /^[A-Za-z]{2}$/.test(item.countryCode) ? (
+                      // Real PNG flag so Windows Chrome renders crisp color flags instead of "CO"/"MX" letters
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={`https://flagcdn.com/w40/${item.countryCode.toLowerCase()}.png`}
+                        alt={item.countryCode.toUpperCase()}
+                        width={22}
+                        height={15}
+                        className="w-[22px] h-[15px] object-cover rounded-[2px] shrink-0 shadow-xs border border-black/10"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="text-[15px] leading-none shrink-0" aria-hidden="true">
+                        {countryFlag(item.countryCode)}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[13px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>

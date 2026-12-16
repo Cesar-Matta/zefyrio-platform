@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { MapPin, Search, X, Loader2, Wind } from "lucide-react";
+import { MapPin, Search, X, Loader2, Wind, Copy, Check } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
@@ -12,6 +12,7 @@ import { useActiveDrone, usePilotSettings } from "@/components/profile/usePilotD
 import { limitsFor } from "@/lib/limits";
 
 import FlightHome from "@/components/vuelo/FlightHome";
+import InicioHome from "@/components/inicio/InicioHome";
 import KpTimelineScrubber from "@/components/weather/KpTimelineScrubber";
 import FlightLog from "@/components/telemetry/FlightLog";
 import FlightAnalytics from "@/components/telemetry/FlightAnalytics";
@@ -27,18 +28,20 @@ import Segmented from "@/components/ui/Segmented";
 // FIX: Leaflet SSR Error - Import Map component ONLY on client
 const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMapView"), { 
   ssr: false,
-  loading: () => <div className="w-full h-full bg-[var(--z-card)] animate-pulse flex items-center justify-center font-medium text-[10px] text-[var(--z-muted)]">INICIALIZANDO RADAR...</div>
+  loading: () => <div className="w-full h-full bg-[var(--z-card)] animate-pulse flex items-center justify-center"><Loader2 className="w-5 h-5 animate-spin text-[var(--z-muted)]" /></div>
 });
 
 import UserMenu, { type TabId } from "@/components/ui/UserMenu";
 import { useTheme } from "@/components/providers/ThemeProvider";
+import { trackFeature } from "@/lib/telemetry/trackFeature";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<TabId>('vuelo');
+  const [activeTab, setActiveTab] = useState<TabId>('inicio');
   const [climaView, setClimaView] = useState<'horas' | 'dias' | 'viento'>('horas');
   const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
   const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [copiedCoords, setCopiedCoords] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
@@ -49,6 +52,18 @@ export default function Home() {
   const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
   const { t, tr } = useTranslation();
+
+  useEffect(() => {
+    if (showWindy) {
+      trackFeature('tab_windy');
+    } else {
+      trackFeature(`tab_${activeTab}`);
+    }
+  }, [activeTab, showWindy]);
+
+  useEffect(() => {
+    if (searchOpen) trackFeature('action_location_search');
+  }, [searchOpen]);
 
   // The usual drone + pilot custom thresholds judge GO / NO-GO.
   const activeDrone = useActiveDrone();
@@ -334,8 +349,8 @@ export default function Home() {
       <main
         className={`w-full h-full relative overflow-hidden flex flex-col border-0 md:border-[8px] shadow-2xl theme-transition ${
           isMapTab
-            ? 'md:w-[min(94vw,1120px)] md:h-[min(calc(100dvh-2rem),630px)] md:rounded-[2rem]'
-            : 'md:max-w-[440px] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2.5rem]'
+            ? 'md:w-[min(96vw,1240px)] md:h-[calc(100dvh-2rem)] md:rounded-[2rem]'
+            : 'md:w-[min(94vw,920px)] md:h-[min(calc(100dvh-2rem),860px)] md:rounded-[2rem]'
         }`}
         style={{
           backgroundColor: 'var(--z-surface)',
@@ -349,7 +364,7 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setActiveTab('vuelo')}
+                onClick={() => setActiveTab('inicio')}
                 className="flex items-center gap-2 flex-1 min-w-0 text-left"
               >
                 <img
@@ -359,12 +374,35 @@ export default function Home() {
                 />
                 <span className="text-[19px] font-bold tracking-tight truncate" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
               </button>
+              {/* Desktop horizontal navigation bar */}
+              <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                {([
+                  ['inicio', tr('Inicio', 'Home', 'Início')],
+                  ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                  ['clima', tr('Clima', 'Weather', 'Clima')],
+                  ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                  ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                    style={{
+                      background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                      color: activeTab === id ? '#ffffff' : 'var(--z-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 className="w-[38px] h-[38px] rounded-full flex items-center justify-center transition active:scale-95 shrink-0"
                 style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-                aria-label="Buscar lugar"
+                aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
               >
                 <Search className="w-[18px] h-[18px]" style={{ color: 'var(--z-text)' }} />
               </button>
@@ -379,7 +417,8 @@ export default function Home() {
               />
             </div>
 
-            {/* Place being shown */}
+            {/* Place being shown (hidden on Inicio which has its own full-width location bar) */}
+            {activeTab !== 'inicio' && (
             <div className="flex items-center gap-2 min-w-0">
               <MapPin className="w-4 h-4 shrink-0" style={{ color: viewingAirport ? 'var(--color-system-orange)' : 'var(--z-cyan)' }} />
               <div className="flex-1 min-w-0">
@@ -388,7 +427,28 @@ export default function Home() {
                   {isLoadingTelemetry && hasLocation && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" style={{ color: 'var(--z-muted)' }} />}
                 </p>
                 {placeCoords && (
-                  <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11px] truncate font-data" style={{ color: 'var(--z-muted)' }}>{placeCoords}</p>
+                    {effectiveLat !== null && effectiveLon !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = `${effectiveLat.toFixed(5)}, ${effectiveLon.toFixed(5)}`;
+                          navigator.clipboard?.writeText(txt).then(() => {
+                            setCopiedCoords(true);
+                            setTimeout(() => setCopiedCoords(false), 1800);
+                          }).catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium transition active:scale-95 shrink-0"
+                        style={{ background: 'var(--z-card)', color: copiedCoords ? 'var(--color-system-green)' : 'var(--z-muted)', border: '0.5px solid var(--z-border)' }}
+                        aria-label={tr('Copiar coordenadas', 'Copy coordinates', 'Copiar coordenadas')}
+                        title={tr('Copiar coordenadas', 'Copy coordinates', 'Copiar coordenadas')}
+                      >
+                        {copiedCoords ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                        <span>{copiedCoords ? tr('Copiado', 'Copied', 'Copiado') : 'GPS'}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               {!viewingAirport && hasLocation && (
@@ -400,12 +460,13 @@ export default function Home() {
                   onClick={exitAirportView}
                   className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium"
                   style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '0.5px solid var(--z-border)' }}
-                  title="Volver a mi ubicación"
+                  title={tr('Volver a mi ubicación', 'Back to my location', 'Voltar à minha localização')}
                 >
-                  <X className="w-3.5 h-3.5" /> Mi ubicación
+                  <X className="w-3.5 h-3.5" /> {tr('Mi ubicación', 'My location', 'Minha posição')}
                 </button>
               )}
             </div>
+            )}
           </header>
         )}
 
@@ -444,17 +505,39 @@ export default function Home() {
                       className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold shrink-0"
                       style={{ background: 'var(--z-cyan)', color: '#ffffff' }}
                     >
-                      <Wind className="w-3.5 h-3.5" /> Mapa
+                      <Wind className="w-3.5 h-3.5" /> {tr('Mapa', 'Map', 'Mapa')}
                     </button>
 
                     <div className="flex-1" />
+
+                    <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                      {([
+                        ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                        ['clima', tr('Clima', 'Weather', 'Clima')],
+                        ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                        ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => { setShowWindy(false); setActiveTab(id); }}
+                          className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                          style={{
+                            background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                            color: activeTab === id ? '#ffffff' : 'var(--z-muted)',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </nav>
 
                     <button
                       type="button"
                       onClick={() => setSearchOpen(true)}
                       className="w-[36px] h-[36px] rounded-full flex items-center justify-center transition active:scale-95 shrink-0"
                       style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-                      aria-label="Buscar lugar"
+                      aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
                     >
                       <Search className="w-[16px] h-[16px]" style={{ color: 'var(--z-text)' }} />
                     </button>
@@ -487,14 +570,14 @@ export default function Home() {
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveTab('vuelo')}
+                      onClick={() => setActiveTab('inicio')}
                       className="pointer-events-auto flex items-center gap-2 px-3 h-[42px] rounded-full shadow-lg shrink-0"
                       style={{
                         background: 'var(--z-nav-bg)',
                         border: '0.5px solid var(--z-border)',
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
-                      aria-label="Ir al inicio de Zefyrio"
+                      aria-label={tr('Ir al inicio de Zefyrio', 'Go to Zefyrio home', 'Ir ao início do Zefyrio')}
                     >
                       <img
                         src={isDark ? "/logo-dark.png" : "/logo-light.png"}
@@ -506,6 +589,36 @@ export default function Home() {
 
                     <div className="flex-1" />
 
+                    <nav
+                      className="pointer-events-auto hidden md:flex items-center gap-1 p-1 rounded-full shadow-lg shrink-0"
+                      style={{
+                        background: 'var(--z-nav-bg)',
+                        border: '0.5px solid var(--z-border)',
+                        backdropFilter: 'var(--z-glass-blur)',
+                      }}
+                    >
+                      {([
+                        ['inicio', tr('Inicio', 'Home', 'Início')],
+                        ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
+                        ['clima', tr('Clima', 'Weather', 'Clima')],
+                        ['mapa', tr('Mapa', 'Map', 'Mapa')],
+                        ['bitacora', tr('Bitácora', 'Logbook', 'Diário')],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setActiveTab(id)}
+                          className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition"
+                          style={{
+                            background: activeTab === id ? 'var(--z-cyan)' : 'transparent',
+                            color: activeTab === id ? '#ffffff' : 'var(--z-text)',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </nav>
+
                     <button
                       type="button"
                       onClick={() => setSearchOpen(true)}
@@ -515,7 +628,7 @@ export default function Home() {
                         border: '0.5px solid var(--z-border)',
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
-                      aria-label="Buscar lugar"
+                      aria-label={tr('Buscar lugar', 'Search place', 'Buscar local')}
                     >
                       <Search className="w-[17px] h-[17px]" style={{ color: 'var(--z-text)' }} />
                     </button>
@@ -563,7 +676,7 @@ export default function Home() {
                           border: '0.5px solid var(--z-border)',
                           backdropFilter: 'var(--z-glass-blur)',
                         }}
-                        title="Volver a mi GPS"
+                        title={tr('Volver a mi GPS', 'Back to my GPS', 'Voltar ao meu GPS')}
                       >
                         <X className="w-3 h-3" /> GPS
                       </button>
@@ -579,7 +692,7 @@ export default function Home() {
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
                     >
-                      <Wind className="w-3.5 h-3.5" /> Viento
+                      <Wind className="w-3.5 h-3.5" /> {tr('Viento', 'Wind', 'Vento')}
                     </button>
                   </div>
                 </div>
@@ -596,9 +709,23 @@ export default function Home() {
               <div className="rounded-[16px] px-3 py-2.5 flex items-center gap-2 shrink-0"
                 style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                 <span className="text-[12px] font-medium" style={{ color: 'var(--color-system-orange)' }}>
-                  {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix')}
+                  {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix', '⚠️ Modo Demo — Sem sinal GPS')}
                 </span>
               </div>
+            )}
+
+            {activeTab === 'inicio' && (
+              <InicioHome
+                data={telemetryData}
+                lat={effectiveLat}
+                lon={effectiveLon}
+                locationLabel={placeTitle}
+                onOpenLocationSearch={() => setSearchOpen(true)}
+                onNavigate={(nextTab) => {
+                  if (nextTab !== 'mapa') setShowWindy(false);
+                  setActiveTab(nextTab);
+                }}
+              />
             )}
 
             {activeTab === 'vuelo' && (

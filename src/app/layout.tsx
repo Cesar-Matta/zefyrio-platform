@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter, Fira_Code } from "next/font/google";
 import "./globals.css";
 import PwaRegistry from "@/components/PwaRegistry";
+import VisitTracker from "@/components/VisitTracker";
+import GlobalAnnouncementBanner from "@/components/ui/GlobalAnnouncementBanner";
+import OnboardingGate from "@/components/ui/OnboardingGate";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
 // ── Typography (Stitch Design System: Zefyrio Avionics / Zefyrio Horizon) ──
@@ -71,6 +74,9 @@ export default function RootLayout({
           {children}
         </ThemeProvider>
         <PwaRegistry />
+        <VisitTracker />
+        <GlobalAnnouncementBanner />
+        <OnboardingGate />
       </body>
     </html>
   );

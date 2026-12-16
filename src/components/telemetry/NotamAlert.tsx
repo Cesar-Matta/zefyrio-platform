@@ -8,8 +8,10 @@ import type { NotamItem } from '@/lib/types/api';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
 import { notamsUrl } from '@/lib/countryCode';
 import { formatAirac } from '@/lib/airac';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
+  const { tr } = useTranslation();
   const [notams, setNotams] = useState<NotamItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<NotamItem | null>(null);
@@ -27,11 +29,21 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
         const res = await fetch(await notamsUrl(lat, lon, DRONE_RADIUS_NM));
         const data = await res.json();
         if (data.items) {
+          // ZEF-04: Only show genuine NOTAMs here — never duplicate static AIP/Aerocivil
+          // airspace zones that are already rendered in NoFlyZones above.
+          const seen = new Set<string>();
           const nearby = (data.items as NotamItem[]).filter(n => {
-            const d = (n.properties as { distanceNm?: number }).distanceNm;
-            return d == null || d <= DRONE_RADIUS_NM;
+            const props = n.properties as { distanceNm?: number; airspaceType?: number; notamNumber?: string; notamEvent?: { type?: string } };
+            const evType = props.notamEvent?.type;
+            if (evType === 'AIP' || evType === 'AEROCIVIL' || typeof props.airspaceType === 'number') return false;
+            const d = props.distanceNm;
+            if (d != null && d > DRONE_RADIUS_NM) return false;
+            const key = (props.notamNumber || '').trim().toUpperCase();
+            if (key && seen.has(key)) return false;
+            if (key) seen.add(key);
+            return true;
           });
-          setNotams(nearby.slice(0, 3));
+          setNotams(nearby.slice(0, 5));
         }
       } catch (error) {
         console.error("NotamAlert fetch error:", error);
@@ -46,7 +58,7 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
     <div className="glass-panel p-4 rounded-3xl animate-pulse">
       <div className="h-4 w-24 bg-white/10 rounded mb-4"></div>
       <div className="h-10 w-full bg-white/5 rounded italic text-[10px] flex items-center px-4">
-        SCANNING NOTAM DATABASE...
+        {tr('Consultando avisos NOTAM…', 'Checking NOTAM notices…', 'Consultando avisos NOTAM…')}
       </div>
     </div>
   );
@@ -58,10 +70,10 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
       <div className="flex items-center gap-2 px-1">
         <AlertTriangle className="w-4 h-4 text-[var(--color-system-orange)]" />
         <h3 className="text-[10px] font-bold tracking-tight text-[var(--z-muted)]">
-          NOTAMs Críticos (Área 15nm)
+          {tr('NOTAMs Críticos (Área 15nm)', 'Critical NOTAMs (15nm Area)', 'NOTAMs Críticos (Área 15nm)')}
         </h3>
         <span className="ml-auto text-[9px] bg-[var(--color-system-orange)]/10 text-[var(--color-system-orange)] px-2 py-0.5 rounded-full font-bold">
-          {notams.length} ACTIVOS
+          {notams.length} {tr('ACTIVOS', 'ACTIVE', 'ATIVOS')}
         </span>
       </div>
 

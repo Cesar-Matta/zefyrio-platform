@@ -12,6 +12,7 @@ import { usePilotData } from '@/components/profile/usePilotData';
 import { useNearbyMetar, useAirspaceSummary } from '@/components/vuelo/useNearby';
 import { airspaceSnapshot, worseStatus, type AirspaceInput } from '@/lib/airspaceDecision';
 import { Group, TextRow, SelectRow, TextArea, Button, Note, Row, CheckRow } from '@/components/ui/Form';
+import Segmented from '@/components/ui/Segmented';
 import PhotoStrip from '@/components/profile/PhotoStrip';
 import { kt } from '@/lib/units';
 import {
@@ -19,8 +20,10 @@ import {
   OPERATION_TYPES, CREW_ROLES, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
 } from '@/lib/flightForm';
 import { formatHours } from '@/lib/flightTotals';
-import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, type MissionData } from '@/lib/mission';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, computeRiskLevel, localizeChecklistItem, type MissionData } from '@/lib/mission';
 import { importDroneFiles } from '@/lib/droneImport';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 const PinPicker = dynamic(() => import('./LogMaps').then((m) => m.PinPicker), { ssr: false });
 
@@ -57,6 +60,7 @@ function allMap(items: { id: string }[], value: boolean): Record<string, boolean
 }
 
 export default function FlightForm({ editing, missionTimer, onSaved, onCancel }: FlightFormProps) {
+  const { tr, locale } = useTranslation();
   const { telemetryData, activeProfile } = useStore();
   const { drones, profile, state: pilotState } = usePilotData();
   const unit = profile?.settings?.altitudeUnit ?? 'ft';
@@ -123,6 +127,13 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [photosCount, setPhotosCount] = useState(existingMission?.photosCount != null ? String(existingMission.photosCount) : '');
   const [videosCount, setVideosCount] = useState(existingMission?.videosCount != null ? String(existingMission.videosCount) : '');
 
+  // Pre-flight Risk Assessment Matrix & Mission Area Radius
+  const [missionRadiusM, setMissionRadiusM] = useState(existingMission?.missionRadiusM != null ? String(existingMission.missionRadiusM) : '150');
+  const [riskEnv, setRiskEnv] = useState<'rural' | 'suburban' | 'urban'>(existingMission?.riskEnvironment ?? 'suburban');
+  const [riskCrowd, setRiskCrowd] = useState<'none' | 'few' | 'crowd'>(existingMission?.riskCrowd ?? 'none');
+  const [riskComplexity, setRiskComplexity] = useState<'vlos' | 'obstacles' | 'night'>(existingMission?.riskComplexity ?? 'vlos');
+  const riskLevel = computeRiskLevel(riskEnv, riskCrowd, riskComplexity);
+
   // Pre-flight & post-flight checklists
   const [preChecks, setPreChecks] = useState<Record<string, boolean>>(() => {
     if (existingMission?.preflightChecks) return existingMission.preflightChecks;
@@ -158,7 +169,9 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [importing, setImporting] = useState(false);
 
   const [showMap, setShowMap] = useState(false);
+  const [formTab, setFormTab] = useState<'mision' | 'vuelo' | 'seguridad' | 'evidencia'>('mision');
   const [saving, setSaving] = useState(false);
+  const [sessionId] = useState(() => editing?.id ?? crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
 
   const startD = fromLocalInput(start);
@@ -190,7 +203,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     : airspace.error || airTimedOut ? { kind: 'error' }
     : airspace.summary ? { kind: 'ready', verified: airspace.summary.verified, zones: airspace.summary.zones }
     : { kind: 'loading' };
-  const airSnap = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
+  const airSnap = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null, new Date(), profile?.settings?.airspaceBufferKm ?? 0);
   const airChecking = !editing && airSnap === null;
 
   const activeDrones = drones.filter((d) => !d.retired || d.id === droneId);
@@ -246,19 +259,27 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const parseIntOpt = (raw: string, label: string, max?: number): { ok: true; val: number | undefined } | { ok: false; err: string } => {
     if (!raw.trim()) return { ok: true, val: undefined };
     const n = Number(raw);
-    if (!Number.isInteger(n) || n < 0 || (max != null && n > max)) {
-      return { ok: false, err: `${label} no es un número entero válido.` };
+    if (!Number.isInteger(n)) {
+      return { ok: false, err: tr(`${label} debe ser un número entero.`, `${label} must be a whole number.`, `${label} deve ser um número inteiro.`) };
+    }
+    if (n < 0 || (max != null && n > max)) {
+      return {
+        ok: false,
+        err: max != null
+          ? tr(`${label} debe estar entre 0 y ${max}.`, `${label} must be between 0 and ${max}.`, `${label} deve estar entre 0 e ${max}.`)
+          : tr(`${label} no puede ser negativo.`, `${label} cannot be negative.`, `${label} não pode ser negativo.`),
+      };
     }
     return { ok: true, val: n };
   };
 
   const save = async (openReport = false) => {
-    if (!startD || !endD) { setError('Revisa la hora de inicio y de fin.'); return; }
-    if (duration <= 0) { setError('La hora de fin tiene que ser después de la de inicio.'); return; }
-    if (duration > 12 * 3600) { setError('El vuelo dura más de 12 horas. Revisa las fechas.'); return; }
+    if (!startD || !endD) { setError(tr('Revisa la hora de inicio y de fin.', 'Check start and end times.', 'Verifique a hora de início e fim.')); return; }
+    if (duration <= 0) { setError(tr('La hora de fin tiene que ser después de la de inicio.', 'End time must be after start time.', 'A hora de fim deve ser posterior à de início.')); return; }
+    if (duration > 12 * 3600) { setError(tr('El vuelo dura más de 12 horas. Revisa las fechas.', 'Flight exceeds 12 hours. Check the dates.', 'O voo excede 12 horas. Verifique as datas.')); return; }
 
     const altN = altitude.trim() ? Number(altitude) : null;
-    if (altN != null && (!Number.isFinite(altN) || altN < 0)) { setError('La altura máxima no es un número válido.'); return; }
+    if (altN != null && (!Number.isFinite(altN) || altN < 0)) { setError(tr('La altura máxima debe ser un valor mayor o igual a 0.', 'Max altitude must be 0 or greater.', 'A altitude máxima deve ser maior ou igual a 0.')); return; }
     const batR = parseIntOpt(batteries, 'Las baterías usadas');
     if (!batR.ok) { setError(batR.err); return; }
     const endPctR = parseIntOpt(batteryEnd, 'La batería al aterrizar', 100);
@@ -277,7 +298,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     setSaving(true);
     setError(null);
     const t = telemetryData;
-    const air = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null);
+    const air = editing ? null : airspaceSnapshot(airInput, airspace.summary?.backup ?? null, new Date(), profile?.settings?.airspaceBufferKm ?? 0);
 
     const arrivedD = arrivedAt ? fromLocalInput(arrivedAt) : null;
     const checklistD = checklistAt ? fromLocalInput(checklistAt) : null;
@@ -297,6 +318,11 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       ...(vidCntR.val != null ? { videosCount: vidCntR.val } : {}),
       ...(evidencePhotos.length ? { evidencePhotos } : {}),
       ...(incidentPhotos.length ? { incidentPhotos } : {}),
+      ...(missionRadiusM.trim() && Number.isFinite(Number(missionRadiusM)) && Number(missionRadiusM) > 0 ? { missionRadiusM: Math.round(Number(missionRadiusM)) } : {}),
+      riskEnvironment: riskEnv,
+      riskCrowd,
+      riskComplexity,
+      riskLevel,
       ...(importedFrom ? { importedFrom } : {}),
     };
 
@@ -320,6 +346,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         };
 
     const input: NewSessionInput = {
+      id: sessionId,
       started_at: startD.toISOString(),
       ended_at: endD.toISOString(),
       duration_seconds: duration,
@@ -355,9 +382,14 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       if (pilot.trim()) localStorage.setItem(LAST_PILOT_KEY, pilot.trim());
       if (authority) localStorage.setItem(LAST_PERMIT_KEY, authority);
     } catch {}
-    const row = editing ? await updateSession(editing, input) : await createSession(input);
-    setSaving(false);
-    onSaved(row, openReport);
+    try {
+      const row = editing ? await updateSession(editing, input) : await createSession(input);
+      onSaved(row, openReport);
+    } catch {
+      setError(tr('No se pudo guardar el vuelo. Conserva este formulario abierto y vuelve a intentar.', 'The flight could not be saved. Keep this form open and try again.', 'Não foi possível salvar o voo. Mantenha este formulário aberto e tente novamente.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const fmtWind = (v: string | null | undefined) => {
@@ -370,13 +402,26 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Drone log / photo metadata importer */}
-      <div className="rounded-2xl p-3.5 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
+      <Segmented
+        value={formTab}
+        onChange={setFormTab}
+        options={[
+          { id: 'mision', label: tr('Misión', 'Mission', 'Missão') },
+          { id: 'vuelo', label: tr('Vuelo', 'Flight', 'Voo') },
+          { id: 'seguridad', label: tr('Seguridad', 'Safety', 'Segurança') },
+          { id: 'evidencia', label: tr('Evidencia', 'Media', 'Evidência') },
+        ]}
+      />
+
+      {formTab === 'mision' && (
+        <>
+          {/* Drone log / photo metadata importer */}
+          <div className="rounded-2xl p-3.5 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>Importar datos del dron</p>
+            <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>{tr('Importar datos del dron', 'Import drone flight data', 'Importar dados do drone')}</p>
             <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
-              Carga un log (.csv, .srt, .kml, .gpx) o fotos .jpg para rellenar horas, altura, GPS y conteo.
+              {tr('Carga un log (.csv, .srt, .kml, .gpx) o fotos .jpg para rellenar horas, altura, GPS y conteo.', 'Upload a log (.csv, .srt, .kml, .gpx) or .jpg photos to auto-fill time, altitude, GPS & counts.', 'Envie um log (.csv, .srt, .kml, .gpx) ou fotos .jpg para preencher horas, altitude, GPS e contagem.')}
             </p>
           </div>
           <button
@@ -386,7 +431,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             className="shrink-0 flex items-center gap-1.5 px-3 h-9 rounded-xl text-[12px] font-semibold text-white"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Upload className="w-3.5 h-3.5" /> {importing ? 'Leyendo…' : 'Cargar'}
+            <Upload className="w-3.5 h-3.5" /> {importing ? tr('Leyendo…', 'Reading…', 'Lendo…') : tr('Cargar', 'Upload', 'Enviar')}
           </button>
         </div>
         {importMsg && (
@@ -405,42 +450,42 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       </div>
 
       {/* Flight order & contract */}
-      <Group title="Orden de vuelo y cliente">
-        <TextRow label="Empresa / cliente" value={clientJob} onChange={setClientJob} placeholder="Nombre de la empresa o cliente" />
-        <TextRow label="Ordenado por" value={orderedBy} onChange={setOrderedBy} placeholder="Persona que autorizó la misión" />
-        <TextRow label="N.º de contrato" value={contractNo} onChange={setContractNo} placeholder="Contrato u orden de servicio" />
-        <SelectRow label="Operación" value={operation} onChange={setOperation}
-          options={[{ value: '', label: 'Elegir' }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
+      <Group title={tr('Orden de vuelo y cliente', 'Flight order & client', 'Ordem de voo e cliente')}>
+        <TextRow label={tr('Empresa / cliente', 'Company / client', 'Empresa / cliente')} value={clientJob} onChange={setClientJob} placeholder={tr('Nombre de la empresa o cliente', 'Company or client name', 'Nome da empresa ou cliente')} />
+        <TextRow label={tr('Ordenado por', 'Ordered by', 'Solicitado por')} value={orderedBy} onChange={setOrderedBy} placeholder={tr('Persona que autorizó la misión', 'Person who authorized the mission', 'Pessoa que autorizou a missão')} />
+        <TextRow label={tr('N.º de contrato', 'Contract #', 'N.º do contrato')} value={contractNo} onChange={setContractNo} placeholder={tr('Contrato u orden de servicio', 'Contract or work order', 'Contrato ou ordem de serviço')} />
+        <SelectRow label={tr('Operación', 'Operation', 'Operação')} value={operation} onChange={setOperation}
+          options={[{ value: '', label: tr('Elegir', 'Select', 'Escolher') }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
       </Group>
 
       {/* Flight & mission times */}
-      <Group title="Tiempos de misión y vuelo" footer={duration > 0 ? `Tiempo de vuelo: ${formatHours(duration)}` : undefined}>
-        <TextRow label="Llegada al sitio" type="datetime-local" value={arrivedAt} onChange={setArrivedAt} />
-        <TextRow label="Inicio checklist" type="datetime-local" value={checklistAt} onChange={setChecklistAt} />
-        <TextRow label="Despegue" type="datetime-local" value={start} onChange={setStart} />
-        <TextRow label="Aterrizaje" type="datetime-local" value={end} onChange={setEnd} />
-        <TextRow label="Total en misión" hint="min" type="number" inputMode="numeric" value={missionMin} onChange={setMissionMin} placeholder="Minutos invertidos" />
+      <Group title={tr('Tiempos de misión y vuelo', 'Mission & flight times', 'Tempos de missão e voo')} footer={duration > 0 ? `${tr('Tiempo de vuelo:', 'Flight time:', 'Tempo de voo:')} ${formatHours(duration)}` : undefined}>
+        <TextRow label={tr('Llegada al sitio', 'Site arrival', 'Chegada ao local')} type="datetime-local" value={arrivedAt} onChange={setArrivedAt} />
+        <TextRow label={tr('Inicio checklist', 'Checklist start', 'Início checklist')} type="datetime-local" value={checklistAt} onChange={setChecklistAt} />
+        <TextRow label={tr('Despegue', 'Takeoff', 'Decolagem')} type="datetime-local" value={start} onChange={setStart} />
+        <TextRow label={tr('Aterrizaje', 'Landing', 'Pouso')} type="datetime-local" value={end} onChange={setEnd} />
+        <TextRow label={tr('Total en misión', 'Total mission', 'Total na missão')} hint="min" type="number" inputMode="numeric" value={missionMin} onChange={setMissionMin} placeholder={tr('Minutos invertidos', 'Minutes spent', 'Minutos gastos')} />
       </Group>
 
       {/* Where */}
-      <Group title="Dónde">
-        <TextRow label="Lugar" value={place} onChange={setPlace} placeholder="Finca, ciudad o punto" />
-        <Row label="Coordenadas">
+      <Group title={tr('Dónde', 'Location', 'Onde')}>
+        <TextRow label={tr('Lugar', 'Place', 'Local')} value={place} onChange={setPlace} placeholder={tr('Finca, ciudad o punto', 'Site, city or landmark', 'Fazenda, cidade ou ponto')} />
+        <Row label={tr('Coordenadas', 'Coordinates', 'Coordenadas')}>
           <span className="flex-1 text-right text-[14px] font-data" style={{ color: lat != null ? 'var(--z-text)' : 'var(--z-muted)' }}>
-            {lat != null && lon != null ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : 'Sin posición'}
+            {lat != null && lon != null ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : tr('Sin posición', 'No position', 'Sem posição')}
           </span>
         </Row>
         <div className="flex gap-2 px-3.5 py-2.5 border-t" style={{ borderColor: 'var(--z-border)' }}>
           {gpsLat != null && gpsLon != null && (
             <button type="button" className="flex items-center gap-1 text-[14px]" style={{ color: 'var(--z-cyan)' }}
               onClick={() => { setLat(gpsLat); setLon(gpsLon); }}>
-              <Crosshair className="w-4 h-4" /> Usar mi posición
+              <Crosshair className="w-4 h-4" /> {tr('Usar mi posición', 'Use my location', 'Usar minha posição')}
             </button>
           )}
           <button type="button" className="ml-auto text-[14px]" style={{ color: 'var(--z-cyan)' }}
             onClick={() => setShowMap((v) => !v)}
             disabled={lat == null && gpsLat == null}>
-            {showMap ? 'Ocultar mapa' : 'Corregir en el mapa'}
+            {showMap ? tr('Ocultar mapa', 'Hide map', 'Ocultar mapa') : tr('Corregir en el mapa', 'Adjust on map', 'Ajustar no mapa')}
           </button>
         </div>
         {showMap && (lat ?? gpsLat) != null && (
@@ -450,44 +495,100 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
               lon={(lon ?? gpsLon) as number}
               onPick={(a, b) => { setLat(a); setLon(b); }}
             />
-            <p className="px-3.5 py-2 text-[11px]" style={{ color: 'var(--z-muted)' }}>Toca el mapa donde despegaste.</p>
+            <p className="px-3.5 py-2 text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('Toca el mapa donde despegaste.', 'Tap the map where you took off.', 'Toque no mapa onde decolou.')}</p>
           </>
         )}
       </Group>
 
       {/* Aircraft & crew */}
-      <Group title="Aeronave y tripulación" footer={drones.length === 0 ? 'Agrega tus drones en Mis drones para elegirlos aquí.' : undefined}>
+      <Group title={tr('Aeronave y tripulación', 'Aircraft & crew', 'Aeronave e tripulação')} footer={drones.length === 0 ? tr('Agrega tus drones en Mis drones para elegirlos aquí.', 'Add your drones in My Drones to pick them here.', 'Adicione seus drones em Meus drones para escolher aqui.') : undefined}>
         <SelectRow
-          label="Dron"
+          label={tr('Dron', 'Drone', 'Drone')}
           value={droneId}
           onChange={setDroneId}
-          options={[{ value: '', label: drones.length ? 'Elegir' : 'Sin drones' }, ...activeDrones.map((d) => ({ value: d.id, label: droneLabel(d) }))]}
+          options={[{ value: '', label: drones.length ? tr('Elegir', 'Select', 'Escolher') : tr('Sin drones', 'No drones', 'Sem drones') }, ...activeDrones.map((d) => ({ value: d.id, label: droneLabel(d) }))]}
         />
-        <TextRow label="Piloto" value={pilot} onChange={setPilot} placeholder="Nombre" />
-        <SelectRow label="Función" value={role} onChange={setRole} options={CREW_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
-        <TextRow label="Observador" value={observer} onChange={setObserver} placeholder="Si hubo" />
+        <TextRow label={tr('Piloto', 'Pilot', 'Piloto')} value={pilot} onChange={setPilot} placeholder={tr('Nombre', 'Name', 'Nome')} />
+        <SelectRow label={tr('Función', 'Role', 'Função')} value={role} onChange={setRole} options={CREW_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+        <TextRow label={tr('Observador', 'Visual observer', 'Observador')} value={observer} onChange={setObserver} placeholder={tr('Si hubo', 'If any', 'Se houver')} />
       </Group>
 
+        </>
+      )}
+
+      {formTab === 'vuelo' && (
+        <>
       {/* Execution & media */}
-      <Group title="Ejecución y capturas">
-        <TextRow label="Cantidad de vuelos" type="number" inputMode="numeric" value={flightsCount} onChange={setFlightsCount} />
-        <TextRow label="Altura máxima" hint={unit === 'm' ? 'metros' : 'pies'} type="number" inputMode="numeric" value={altitude} onChange={setAltitude} />
-        <TextRow label="Baterías usadas" type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
-        <TextRow label="Batería al aterrizar" hint="%" type="number" inputMode="numeric" value={batteryEnd} onChange={setBatteryEnd} />
-        <TextRow label="Fotos tomadas" type="number" inputMode="numeric" value={photosCount} onChange={setPhotosCount} placeholder="0" />
-        <TextRow label="Videos grabados" type="number" inputMode="numeric" value={videosCount} onChange={setVideosCount} placeholder="0" />
+      <Group title={tr('Ejecución y capturas', 'Execution & captures', 'Execução e capturas')}>
+        <TextRow label={tr('Cantidad de vuelos', 'Number of flights', 'Quantidade de voos')} type="number" inputMode="numeric" value={flightsCount} onChange={setFlightsCount} />
+        <TextRow label={tr('Altura máxima', 'Max altitude', 'Altitude máxima')} hint={unit === 'm' ? tr('metros', 'meters', 'metros') : tr('pies', 'feet', 'pés')} type="number" inputMode="numeric" value={altitude} onChange={setAltitude} />
+        <TextRow label={tr('Baterías usadas', 'Batteries used', 'Baterias usadas')} type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
+        <TextRow label={tr('Batería al aterrizar', 'Landing battery', 'Bateria ao pousar')} hint="%" type="number" inputMode="numeric" value={batteryEnd} onChange={setBatteryEnd} />
+        <TextRow label={tr('Fotos tomadas', 'Photos taken', 'Fotos tiradas')} type="number" inputMode="numeric" value={photosCount} onChange={setPhotosCount} placeholder="0" />
+        <TextRow label={tr('Videos grabados', 'Videos recorded', 'Vídeos gravados')} type="number" inputMode="numeric" value={videosCount} onChange={setVideosCount} placeholder="0" />
       </Group>
 
       {/* What & how */}
-      <Group title="Qué se hizo y cómo se voló">
-        <TextArea value={missionSummary} onChange={setMissionSummary} placeholder="Qué se voló / objetivo de la misión (inspección, mapeo, audiovisual…)" />
-        <TextRow label="Cómo se voló" value={flightMethod} onChange={setFlightMethod} placeholder="Ej. VLOS manual, grilla automática, 60 m AGL" />
+      <Group title={tr('Qué se hizo y cómo se voló', 'Mission scope & method', 'O que foi feito e como voou')}>
+        <TextArea value={missionSummary} onChange={setMissionSummary} placeholder={tr('Qué se voló / objetivo de la misión (inspección, mapeo, audiovisual…)', 'What was flown / mission goal (inspection, mapping, video…)', 'O que foi voado / objetivo da missão (inspeção, mapeamento, vídeo…)')} />
+        <TextRow label={tr('Cómo se voló', 'Flight method', 'Como voou')} value={flightMethod} onChange={setFlightMethod} placeholder={tr('Ej. VLOS manual, grilla automática, 60 m AGL', 'e.g. Manual VLOS, auto grid, 60 m AGL', 'Ex: VLOS manual, grade automática, 60 m AGL')} />
+      </Group>
+
+        </>
+      )}
+
+      {formTab === 'seguridad' && (
+        <>
+      {/* Pre-flight Risk Assessment Matrix & Mission Area Radius */}
+      <Group
+        title={`${tr('Matriz de riesgo y área de misión', 'Risk matrix & mission area', 'Matriz de risco e área da missão')} · ${riskLevel === 'ALTO' ? tr('RIESGO ALTO', 'HIGH RISK', 'RISCO ALTO') : riskLevel === 'MEDIO' ? tr('RIESGO MEDIO', 'MEDIUM RISK', 'RISCO MÉDIO') : tr('RIESGO BAJO', 'LOW RISK', 'RISCO BAIXO')}`}
+        footer={tr('Se incluye automáticamente en el Reporte de Misión PDF.', 'Automatically included in your PDF Mission Report.', 'Incluído automaticamente no Relatório de Missão PDF.')}
+      >
+        <SelectRow
+          label={tr('Entorno de operación', 'Operating environment', 'Ambiente de operação')}
+          value={riskEnv}
+          onChange={(v) => setRiskEnv((v || 'suburban') as 'rural' | 'suburban' | 'urban')}
+          options={[
+            { value: 'rural', label: tr('Rural / campo abierto', 'Rural / open area', 'Rural / campo aberto') },
+            { value: 'suburban', label: tr('Suburbano / semi-poblado', 'Suburban / semi-populated', 'Suburbano / semi-povoado') },
+            { value: 'urban', label: tr('Urbano / denso', 'Urban / dense', 'Urbano / denso') },
+          ]}
+        />
+        <SelectRow
+          label={tr('Personas en el área', 'People in area', 'Pessoas na área')}
+          value={riskCrowd}
+          onChange={(v) => setRiskCrowd((v || 'none') as 'none' | 'few' | 'crowd')}
+          options={[
+            { value: 'none', label: tr('Despejado (sin terceros)', 'Clear (no bystanders)', 'Livre (sem terceiros)') },
+            { value: 'few', label: tr('Pocas personas aisladas', 'Few isolated people', 'Poucas pessoas isoladas') },
+            { value: 'crowd', label: tr('Concentración / evento', 'Crowd / event', 'Aglomeração / evento') },
+          ]}
+        />
+        <SelectRow
+          label={tr('Complejidad de vuelo', 'Flight complexity', 'Complexidade do voo')}
+          value={riskComplexity}
+          onChange={(v) => setRiskComplexity((v || 'vlos') as 'vlos' | 'obstacles' | 'night')}
+          options={[
+            { value: 'vlos', label: tr('VLOS estándar diurno', 'Standard daytime VLOS', 'VLOS padrão diurno') },
+            { value: 'obstacles', label: tr('Cerca de obstáculos / cables', 'Near obstacles / wires', 'Perto de obstáculos / fios') },
+            { value: 'night', label: tr('Nocturno / baja visibilidad', 'Night / low visibility', 'Noturno / baixa visibilidade') },
+          ]}
+        />
+        <TextRow
+          label={tr('Radio del área de misión', 'Mission area radius', 'Raio da área da missão')}
+          hint="m"
+          type="number"
+          inputMode="numeric"
+          value={missionRadiusM}
+          onChange={setMissionRadiusM}
+          placeholder="150"
+        />
       </Group>
 
       {/* Full Pre-flight Checklist */}
       <Group
-        title={`Checklist pre-vuelo (${preDone}/${PREFLIGHT_ITEMS.length})`}
-        footer="Queda registrado en tu bitácora y en el Reporte de Misión PDF."
+        title={`${tr('Checklist pre-vuelo', 'Pre-flight checklist', 'Checklist pré-voo')} (${preDone}/${PREFLIGHT_ITEMS.length})`}
+        footer={tr('Queda registrado en tu bitácora y en el Reporte de Misión PDF.', 'Saved in your logbook and PDF Mission Report.', 'Fica registrado no seu diário e no Relatório de Missão PDF.')}
       >
         <div className="flex justify-end px-3.5 py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
           <button
@@ -497,22 +598,25 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             style={{ color: 'var(--z-cyan)' }}
           >
             <CheckSquare className="w-3.5 h-3.5" />
-            {preDone < PREFLIGHT_ITEMS.length ? 'Marcar todo pre-vuelo' : 'Desmarcar todo'}
+            {preDone < PREFLIGHT_ITEMS.length ? tr('Marcar todo pre-vuelo', 'Check all pre-flight', 'Marcar todo pré-voo') : tr('Desmarcar todo', 'Uncheck all', 'Desmarcar tudo')}
           </button>
         </div>
-        {PREFLIGHT_ITEMS.map((it) => (
-          <CheckRow
-            key={it.id}
-            label={it.label}
-            hint={it.hint}
-            checked={preChecks[it.id] === true}
-            onChange={(v) => { setPreTouched(true); setPreChecks((p) => ({ ...p, [it.id]: v })); }}
-          />
-        ))}
+        {PREFLIGHT_ITEMS.map((it) => {
+          const loc = localizeChecklistItem(it, locale);
+          return (
+            <CheckRow
+              key={it.id}
+              label={loc.label}
+              hint={loc.hint}
+              checked={preChecks[it.id] === true}
+              onChange={(v) => { setPreTouched(true); setPreChecks((p) => ({ ...p, [it.id]: v })); }}
+            />
+          );
+        })}
       </Group>
 
       {/* Full Post-flight Checklist */}
-      <Group title={`Checklist post-vuelo (${postDone}/${POSTFLIGHT_ITEMS.length})`}>
+      <Group title={`${tr('Checklist post-vuelo', 'Post-flight checklist', 'Checklist pós-voo')} (${postDone}/${POSTFLIGHT_ITEMS.length})`}>
         <div className="flex justify-end px-3.5 py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
           <button
             type="button"
@@ -521,88 +625,104 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
             style={{ color: 'var(--z-cyan)' }}
           >
             <CheckSquare className="w-3.5 h-3.5" />
-            {postDone < POSTFLIGHT_ITEMS.length ? 'Marcar todo post-vuelo' : 'Desmarcar todo'}
+            {postDone < POSTFLIGHT_ITEMS.length ? tr('Marcar todo post-vuelo', 'Check all post-flight', 'Marcar todo pós-voo') : tr('Desmarcar todo', 'Uncheck all', 'Desmarcar tudo')}
           </button>
         </div>
-        {POSTFLIGHT_ITEMS.map((it) => (
-          <CheckRow
-            key={it.id}
-            label={it.label}
-            hint={it.hint}
-            checked={postChecks[it.id] === true}
-            onChange={(v) => setPostChecks((p) => ({ ...p, [it.id]: v }))}
-          />
-        ))}
+        {POSTFLIGHT_ITEMS.map((it) => {
+          const loc = localizeChecklistItem(it, locale);
+          return (
+            <CheckRow
+              key={it.id}
+              label={loc.label}
+              hint={loc.hint}
+              checked={postChecks[it.id] === true}
+              onChange={(v) => setPostChecks((p) => ({ ...p, [it.id]: v }))}
+            />
+          );
+        })}
       </Group>
 
       {/* Permit */}
-      <Group title="Permiso o autorización">
-        <SelectRow label="Autoridad" value={authority} onChange={setAuthority}
-          options={[{ value: '', label: 'Ninguna' }, ...AUTHORITIES.map((a) => ({ value: a, label: a }))]} />
-        <TextRow label="Número" value={permitNo} onChange={setPermitNo} placeholder="Si aplica" />
+      <Group title={tr('Permiso o autorización', 'Permit or authorization', 'Permissão ou autorização')}>
+        <SelectRow label={tr('Autoridad', 'Authority', 'Autoridade')} value={authority} onChange={setAuthority}
+          options={[{ value: '', label: tr('Ninguna', 'None', 'Nenhuma') }, ...AUTHORITIES.map((a) => ({ value: a, label: a }))]} />
+        <TextRow label={tr('Número', 'Number', 'Número')} value={permitNo} onChange={setPermitNo} placeholder={tr('Si aplica', 'If applicable', 'Se aplicável')} />
       </Group>
 
       {/* Weather & airspace snapshots */}
-      <Group title="Clima del vuelo">
+      <Group title={tr('Clima del vuelo', 'Flight weather', 'Clima do voo')}>
         {editing ? (
           <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={editing.weather_attached === false
-            ? 'Este vuelo se guardó sin clima.'
-            : 'Se conserva el clima guardado con el vuelo.'} />
+            ? tr('Este vuelo se guardó sin clima.', 'This flight was saved without weather.', 'Este voo foi salvo sem clima.')
+            : tr('Se conserva el clima guardado con el vuelo.', 'Weather saved with this flight is preserved.', 'O clima salvo com este voo é mantido.')} />
         ) : fit.ok && telemetryData ? (
           <>
-            <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={`Se guarda solo: viento ${fmtWind(telemetryData.surfaceWind?.speedStr)}, ráfagas ${fmtWind(telemetryData.maxGusts)}, Kp ${telemetryData.kpIndex != null ? telemetryData.kpIndex.toFixed(1) : '–'}, visibilidad ${telemetryData.visibility ? `${telemetryData.visibility} km` : '–'}, ${Math.round(telemetryData.temperature)} °C.`} />
-            <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={nearest ? `METAR más cercano: ${nearest.icaoId}${nearest.distanceKm != null ? ` a ${Math.round(nearest.distanceKm)} km` : ''}.` : metar.loading ? 'Buscando el METAR más cercano…' : 'No hay un METAR cerca de este punto.'} />
+            <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={tr(
+              `Se guarda solo: viento ${fmtWind(telemetryData.surfaceWind?.speedStr)}, ráfagas ${fmtWind(telemetryData.maxGusts)}, Kp ${telemetryData.kpIndex != null ? telemetryData.kpIndex.toFixed(1) : '–'}, visibilidad ${telemetryData.visibility ? `${telemetryData.visibility} km` : '–'}, ${Math.round(telemetryData.temperature)} °C.`,
+              `Auto-attached: wind ${fmtWind(telemetryData.surfaceWind?.speedStr)}, gusts ${fmtWind(telemetryData.maxGusts)}, Kp ${telemetryData.kpIndex != null ? telemetryData.kpIndex.toFixed(1) : '–'}, visibility ${telemetryData.visibility ? `${telemetryData.visibility} km` : '–'}, ${Math.round(telemetryData.temperature)} °C.`,
+              `Salvo automaticamente: vento ${fmtWind(telemetryData.surfaceWind?.speedStr)}, rajadas ${fmtWind(telemetryData.maxGusts)}, Kp ${telemetryData.kpIndex != null ? telemetryData.kpIndex.toFixed(1) : '–'}, visibilidade ${telemetryData.visibility ? `${telemetryData.visibility} km` : '–'}, ${Math.round(telemetryData.temperature)} °C.`
+            )} />
+            <WeatherLine icon={<CloudSun className="w-4 h-4" />} text={nearest
+              ? tr(`METAR más cercano: ${nearest.icaoId}${nearest.distanceKm != null ? ` a ${Math.round(nearest.distanceKm)} km` : ''}.`, `Nearest METAR: ${nearest.icaoId}${nearest.distanceKm != null ? ` (${Math.round(nearest.distanceKm)} km away)` : ''}.`, `METAR mais próximo: ${nearest.icaoId}${nearest.distanceKm != null ? ` a ${Math.round(nearest.distanceKm)} km` : ''}.`)
+              : metar.loading ? tr('Buscando el METAR más cercano…', 'Finding nearest METAR…', 'Buscando METAR mais próximo…') : tr('No hay un METAR cerca de este punto.', 'No METAR station near this point.', 'Sem estação METAR próxima.')} />
           </>
         ) : (
           <WeatherLine icon={<CloudOff className="w-4 h-4" />} text={
-            fit.reason === 'old' ? `No se guarda el clima: el vuelo terminó hace más de ${WEATHER_MAX_AGE_H} horas y la app no inventa el clima de otro momento.`
-            : fit.reason === 'far' ? `No se guarda el clima: el lugar está a más de ${WEATHER_MAX_KM} km de la lectura actual.`
-            : fit.reason === 'future' ? 'No se guarda el clima: la hora de fin está en el futuro.'
-            : 'No se guarda el clima: no hay una lectura real para este lugar.'} />
+            fit.reason === 'old' ? tr(`No se guarda el clima: el vuelo terminó hace más de ${WEATHER_MAX_AGE_H} horas.`, `Weather not attached: flight ended more than ${WEATHER_MAX_AGE_H} hours ago.`, `Clima não anexado: o voo terminou há mais de ${WEATHER_MAX_AGE_H} horas.`)
+            : fit.reason === 'far' ? tr(`No se guarda el clima: el lugar está a más de ${WEATHER_MAX_KM} km de la lectura actual.`, `Weather not attached: location is over ${WEATHER_MAX_KM} km from current reading.`, `Clima não anexado: o local está a mais de ${WEATHER_MAX_KM} km da leitura atual.`)
+            : fit.reason === 'future' ? tr('No se guarda el clima: la hora de fin está en el futuro.', 'Weather not attached: end time is in the future.', 'Clima não anexado: a hora de término está no futuro.')
+            : tr('No se guarda el clima: no hay una lectura real para este lugar.', 'Weather not attached: no live reading for this spot.', 'Clima não anexado: sem leitura ao vivo para este local.')} />
         )}
       </Group>
 
-      <Group title="Espacio aéreo del vuelo">
+      <Group title={tr('Espacio aéreo del vuelo', 'Flight airspace', 'Espaço aéreo do voo')}>
         {editing ? (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={editing.conditions.airspace
-            ? `Se conserva lo revisado al guardar: ${editing.conditions.airspace.short}.`
-            : 'Este vuelo se guardó sin revisar el espacio aéreo.'} />
+            ? `${tr('Se conserva lo revisado al guardar:', 'Saved airspace check:', 'Verificação salva:')} ${localizeText(editing.conditions.airspace.short, locale)}.`
+            : tr('Este vuelo se guardó sin revisar el espacio aéreo.', 'This flight was saved without an airspace check.', 'Este voo foi salvo sem verificação de espaço aéreo.')} />
         ) : airSnap ? (
           <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={
-            `Se guarda: ${airSnap.message || airSnap.short}.`
-            + (fit.ok ? '' : ' Revisado ahora, no a la hora del vuelo.')} />
+            `${tr('Se guarda:', 'Saved:', 'Salvo:')} ${localizeText(airSnap.message || airSnap.short, locale).replace(/\.+$/, '')}.`
+            + (fit.ok ? '' : tr(' Revisado ahora, no a la hora del vuelo.', ' Checked now, not at flight time.', ' Verificado agora, não na hora do voo.'))} />
         ) : (
-          <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text="Revisando el espacio aéreo en este punto…" />
+          <WeatherLine icon={<ShieldAlert className="w-4 h-4" />} text={tr('Revisando el espacio aéreo en este punto…', 'Checking airspace at this point…', 'Verificando espaço aéreo neste ponto…')} />
         )}
       </Group>
 
+        </>
+      )}
+
+      {formTab === 'evidencia' && (
+        <>
       {/* Evidence photos */}
-      <Group title="Fotografías de evidencia de la misión" footer={canUpload ? 'Se incluyen en el Reporte de Misión PDF.' : 'Inicia sesión con tu cuenta para adjuntar fotos en la nube.'}>
-        <PhotoStrip folder="missions" max={6} label="Evidencia" paths={evidencePhotos} onChange={setEvidencePhotos} disabled={!canUpload} />
+      <Group title={tr('Fotografías de evidencia de la misión', 'Mission evidence photos', 'Fotos de evidência da missão')} footer={canUpload ? tr('Se incluyen en el Reporte de Misión PDF.', 'Included in the PDF Mission Report.', 'Incluídas no Relatório de Missão PDF.') : tr('Inicia sesión con tu cuenta para adjuntar fotos en la nube.', 'Sign in to attach cloud photos.', 'Faça login para anexar fotos na nuvem.')}>
+        <PhotoStrip folder="missions" max={6} label={tr('Evidencia', 'Evidence', 'Evidência')} paths={evidencePhotos} onChange={setEvidencePhotos} disabled={!canUpload} />
       </Group>
 
       {/* Incidents & incident photos */}
-      <Group title="Incidentes o accidentes" footer="Cualquier pérdida de enlace, aterrizaje forzoso, daño o novedad.">
-        <TextArea value={incidents} onChange={setIncidents} placeholder="Sin incidentes" />
-        <PhotoStrip folder="missions" max={4} label="Foto incidente" paths={incidentPhotos} onChange={setIncidentPhotos} disabled={!canUpload} />
+      <Group title={tr('Incidentes o accidentes', 'Incidents or accidents', 'Incidentes ou acidentes')} footer={tr('Cualquier pérdida de enlace, aterrizaje forzoso, daño o novedad.', 'Any signal loss, hard landing, damage or issue.', 'Qualquer perda de sinal, pouso forçado, dano ou ocorrência.')}>
+        <TextArea value={incidents} onChange={setIncidents} placeholder={tr('Sin incidentes', 'No incidents', 'Sem incidentes')} />
+        <PhotoStrip folder="missions" max={4} label={tr('Foto incidente', 'Incident photo', 'Foto incidente')} paths={incidentPhotos} onChange={setIncidentPhotos} disabled={!canUpload} />
       </Group>
 
-      <Group title="Notas adicionales">
-        <TextArea value={notes} onChange={setNotes} placeholder="Observaciones generales" />
+      <Group title={tr('Notas adicionales', 'Additional notes', 'Notas adicionais')}>
+        <TextArea value={notes} onChange={setNotes} placeholder={tr('Observaciones generales', 'General remarks', 'Observações gerais')} />
       </Group>
+        </>
+      )}
 
       {error && <Note tone="error">{error}</Note>}
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
-          <Button tone="plain" onClick={onCancel} disabled={saving}>Cancelar</Button>
+          <Button tone="plain" onClick={onCancel} disabled={saving}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
           <div className="flex-1">
             <Button full onClick={() => save(false)} disabled={saving || airChecking}>
-              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar misión'}
+              {saving ? tr('Guardando…', 'Saving…', 'Salvando…') : editing ? tr('Guardar cambios', 'Save changes', 'Salvar alterações') : tr('Guardar misión', 'Save mission', 'Salvar missão')}
             </Button>
           </div>
         </div>
         <Button full tone="plain" onClick={() => save(true)} disabled={saving || airChecking}>
-          <FileText className="w-4 h-4" /> Guardar y abrir Reporte de Misión (PDF)
+          <FileText className="w-4 h-4" /> {tr('Guardar y abrir Reporte de Misión (PDF)', 'Save & open Mission Report (PDF)', 'Salvar e abrir Relatório de Missão (PDF)')}
         </Button>
       </div>
     </div>

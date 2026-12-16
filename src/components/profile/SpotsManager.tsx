@@ -219,8 +219,8 @@ export default function SpotsManager({
               <BellRing className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-[14px] font-bold" style={{ color: 'var(--z-text)' }}>Resumen matutino automático</h4>
-              <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>Recibe cada mañana si hay ventana segura para volar</p>
+              <h4 className="text-[14px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Resumen matutino automático', 'Automatic morning briefing', 'Resumo matinal automático')}</h4>
+              <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('Recibe cada mañana si hay ventana segura para volar', 'Get a morning alert if there is a safe flying window', 'Receba toda manhã se há janela segura para voar')}</p>
             </div>
           </div>
           <button
@@ -242,17 +242,17 @@ export default function SpotsManager({
           <div className="flex flex-col gap-2 pt-1">
             <Group>
               <SelectRow
-                label="Hora del aviso"
+                label={tr('Hora del aviso', 'Alert time', 'Horário do aviso')}
                 value={brief.hourLocal}
                 onChange={(v) => updateBrief({ hourLocal: v || '06:30' })}
                 options={MORNING_HOURS.map((h) => ({ value: h, label: h }))}
               />
               <SelectRow
-                label="Ubicación del aviso"
+                label={tr('Ubicación del aviso', 'Alert location', 'Localização do aviso')}
                 value={brief.spotId ?? ''}
                 onChange={(v) => updateBrief({ spotId: v || null })}
                 options={[
-                  { value: '', label: 'Mi ubicación GPS actual' },
+                  { value: '', label: tr('Mi ubicación GPS actual', 'My current GPS location', 'Minha localização GPS atual') },
                   ...spots.map((s) => ({ value: s.id, label: s.name })),
                 ]}
               />

@@ -63,6 +63,7 @@ const EXACT: Record<string, Pair> = {
   'Peligrosa': { en: 'Danger', pt: 'Perigosa' },
   'Área protegida': { en: 'Protected area', pt: 'Área protegida' },
   'No vuelo drones': { en: 'Drone no-fly', pt: 'Proibido drones' },
+  'Aire seco para óptica': { en: 'Dry air for optics', pt: 'Ar seco para ótica' },
   'Sin riesgo de condensación': { en: 'No condensation risk', pt: 'Sem risco de condensação' },
   'Posible empañamiento': { en: 'Possible lens fogging', pt: 'Possível embaçamento' },
   'Riesgo de hielo / niebla': { en: 'Ice / fog risk', pt: 'Risco de gelo / neblina' },
@@ -78,6 +79,10 @@ const EXACT: Record<string, Pair> = {
   'Humedad cerca del punto de rocío: puede empañar el lente.': {
     en: 'Humidity near dew point: lens may fog up.',
     pt: 'Umidade próxima ao ponto de orvalho: pode embaçar a lente.',
+  },
+  'Incluye 20% de reserva de batería para retorno seguro (RTH).': {
+    en: 'Includes 20% battery reserve for safe return-to-home (RTH).',
+    pt: 'Inclui 20% de reserva de bateria para retorno seguro (RTH).',
   },
   'Aire casi saturado: alta probabilidad de niebla o humedad en el dron.': {
     en: 'Air nearly saturated: high chance of fog or moisture on the drone.',
@@ -117,17 +122,37 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/Cobertura de nubes \(([^)]+)\) por encima de tu límite \(([^)]+)\)\./g, 'Cloud cover ($1) above your limit ($2).'],
         [/Datos incompletos: falta ([^.]+)\. Revisa esas condiciones en el sitio antes de volar\./g, 'Incomplete data: missing $1. Check conditions on site before flying.'],
         [/Sin datos de clima nuevos ahora: es la última lectura, hace ([^.]+)\./g, 'No fresh weather data right now: last reading from $1 ago.'],
+        [/No pudimos confirmar el espacio aéreo aquí\. Revisa el mapa oficial de tu país antes de volar\./g, 'Could not confirm airspace here. Check your country official map before flying.'],
+        [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'Airspace service did not respond. Check your country official map before flying.'],
+        [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Without your location we cannot check airspace. Check your official map before flying.'],
+        [/Revisando las zonas restringidas cerca de ti…/g, 'Checking restricted airspace near you…'],
+        [/^Revisando$/g, 'Checking'],
+        [/^Sin ubicación$/g, 'No location'],
+        [/^Sin verificar$/g, 'Unverified'],
+        [/No podemos confirmar la legalidad del vuelo en este punto\./g, 'We cannot confirm flight legality at this location.'],
+        [/Incluye 20% de reserva de batería para retorno seguro \(RTH\)\./g, 'Includes 20% battery reserve for safe return-to-home (RTH).'],
+        [/Penalización estimada: -(\d+)% por altitud y viento\. Incluye 20% de reserva RTH\./g, 'Estimated penalty: -$1% for altitude & wind. Includes 20% RTH reserve.'],
         [/Confirma el clima en el sitio antes de volar\./g, 'Confirm weather on site before flying.'],
         [/Estás dentro de ([^.]+)\. No se puede volar aquí sin permiso de la autoridad\./g, 'You are inside $1. Flying here requires official authorization.'],
         [/Estás (?:a menos de [\d.]+ NM de|a [\d.]+ NM de|cerca de) ([^.]+)\. Mantente fuera de su límite\./g, 'You are near $1. Stay outside its boundary.'],
         [/Estás dentro de ([^:]+): necesitas autorización del control de tránsito aéreo para volar\./g, 'You are inside $1: ATC authorization is required to fly.'],
         [/Estás dentro de ([^:]+): verifica permisos y evita perturbar la fauna\./g, 'You are inside $1: check permits and avoid disturbing wildlife.'],
         [/Estás dentro de ([^:]+): puede haber actividad peligrosa para el vuelo\. Consulta con la autoridad antes de despegar\./g, 'You are inside $1: hazardous activity possible. Check with aviation authority before takeoff.'],
+        [/la zona de 6 a 9 km alrededor del /gi, 'the 6–9 km zone around '],
         [/la zona de \d+ km alrededor del /gi, 'the no-fly zone around '],
+        [/la zona de control \(CTR\) /gi, 'control zone (CTR) '],
+        [/el área terminal \(TMA\) /gi, 'terminal area (TMA) '],
+        [/la restricción temporal \(TFR\) /gi, 'temporary flight restriction (TFR) '],
+        [/la zona de no vuelo para drones /gi, 'drone no-fly zone '],
+        [/la zona de no vuelo /gi, 'no-fly zone '],
+        [/la zona de aviación deportiva /gi, 'sport aviation zone '],
+        [/la zona protegida /gi, 'protected zone '],
+        [/la zona del sitio sensible /gi, 'sensitive site zone '],
         [/la zona prohibida /gi, 'prohibited zone '],
         [/la zona restringida /gi, 'restricted zone '],
         [/la zona peligrosa /gi, 'danger zone '],
         [/el área protegida /gi, 'protected area '],
+        [/la zona /gi, 'zone '],
         [/^HELIPUERTO.*$/i, 'HELIPORT'],
         [/^AEROPUERTO.*$/i, 'AIRPORT'],
         [/^AERÓDROMO.*$/i, 'AERODROME'],
@@ -159,17 +184,37 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/Cobertura de nubes \(([^)]+)\) por encima de tu límite \(([^)]+)\)\./g, 'Cobertura de nuvens ($1) acima do seu limite ($2).'],
         [/Datos incompletos: falta ([^.]+)\. Revisa esas condiciones en el sitio antes de volar\./g, 'Dados incompletos: falta $1. Verifique as condições no local antes de voar.'],
         [/Sin datos de clima nuevos ahora: es la última lectura, hace ([^.]+)\./g, 'Sem dados novos de clima agora: última leitura há $1.'],
+        [/No pudimos confirmar el espacio aéreo aquí\. Revisa el mapa oficial de tu país antes de volar\./g, 'Não foi possível confirmar o espaço aéreo aqui. Consulte o mapa oficial do seu país antes de voar.'],
+        [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'O serviço de espaço aéreo não respondeu. Consulte o mapa oficial do seu país antes de voar.'],
+        [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Sem sua localização não podemos verificar o espaço aéreo. Consulte o mapa oficial antes de voar.'],
+        [/Revisando las zonas restringidas cerca de ti…/g, 'Verificando zonas restritas perto de você…'],
+        [/^Revisando$/g, 'Verificando'],
+        [/^Sin ubicación$/g, 'Sem localização'],
+        [/^Sin verificar$/g, 'Não verificado'],
+        [/No podemos confirmar la legalidad del vuelo en este punto\./g, 'Não podemos confirmar a legalidade do voo neste ponto.'],
+        [/Incluye 20% de reserva de batería para retorno seguro \(RTH\)\./g, 'Inclui 20% de reserva de bateria para retorno seguro (RTH).'],
+        [/Penalización estimada: -(\d+)% por altitud y viento\. Incluye 20% de reserva RTH\./g, 'Penalidade estimada: -$1% por altitude e vento. Inclui 20% de reserva RTH.'],
         [/Confirma el clima en el sitio antes de volar\./g, 'Confirme o clima no local antes de voar.'],
         [/Estás dentro de ([^.]+)\. No se puede volar aquí sin permiso de la autoridad\./g, 'Você está dentro de $1. Não é permitido voar aqui sem autorização oficial.'],
-        [/Estás (?:a menos de [\d.]+ NM de|a [\d.]+ NM de|cerca de) ([^.]+)\. Mantente fuera de su límite\./g, 'Você está próximo de $1. Mantenha-se fora do limite.'],
+        [/Estás (?:a menos de [\d.]+ NM de|a [\d.]+ NM de|cerca de) ([^.]+)\. Mantente fuera de su límite\./g, 'Você está próximo a $1. Mantenha-se fora do limite.'],
         [/Estás dentro de ([^:]+): necesitas autorización del control de tránsito aéreo para volar\./g, 'Você está dentro de $1: é necessária autorização do controle de tráfego aéreo.'],
         [/Estás dentro de ([^:]+): verifica permisos y evita perturbar la fauna\./g, 'Você está dentro de $1: verifique permissões e evite perturbar a fauna.'],
         [/Estás dentro de ([^:]+): puede haber actividad peligrosa para el vuelo\. Consulta con la autoridad antes de despegar\./g, 'Você está dentro de $1: pode haver atividade perigosa. Consulte a autoridade antes de decolar.'],
+        [/la zona de 6 a 9 km alrededor del /gi, 'a zona de 6 a 9 km ao redor de '],
         [/la zona de \d+ km alrededor del /gi, 'a zona de segurança ao redor de '],
+        [/la zona de control \(CTR\) /gi, 'a zona de controle (CTR) '],
+        [/el área terminal \(TMA\) /gi, 'a área terminal (TMA) '],
+        [/la restricción temporal \(TFR\) /gi, 'a restrição temporária (TFR) '],
+        [/la zona de no vuelo para drones /gi, 'a zona proibida para drones '],
+        [/la zona de no vuelo /gi, 'a zona de proibição de voo '],
+        [/la zona de aviación deportiva /gi, 'a zona de aviação desportiva '],
+        [/la zona protegida /gi, 'a zona protegida '],
+        [/la zona del sitio sensible /gi, 'a zona do local sensível '],
         [/la zona prohibida /gi, 'a zona proibida '],
         [/la zona restringida /gi, 'a zona restrita '],
         [/la zona peligrosa /gi, 'a zona perigosa '],
         [/el área protegida /gi, 'a área protegida '],
+        [/la zona /gi, 'a zona '],
         [/^HELIPUERTO.*$/i, 'HELIPONTO'],
         [/^AEROPUERTO.*$/i, 'AEROPORTO'],
         [/^AERÓDROMO.*$/i, 'AERÓDROMO'],
@@ -187,6 +232,15 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
     if (re.test(out)) {
       out = out.replace(re, rep);
     }
+  }
+  if (locale === 'en') {
+    out = out.replace(/Viento sostenido de (.+) kt/g, 'Sustained wind of $1 kt')
+      .replace(/viento a la altura configurada/g, 'wind at the configured altitude')
+      .replace(/viento de superficie/g, 'surface wind');
+  } else if (locale === 'pt') {
+    out = out.replace(/Viento sostenido de (.+) kt/g, 'Vento sustentado de $1 kt')
+      .replace(/viento a la altura configurada/g, 'vento na altitude configurada')
+      .replace(/viento de superficie/g, 'vento de superfície');
   }
   return out;
 }

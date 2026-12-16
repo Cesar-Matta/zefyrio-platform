@@ -9,6 +9,7 @@ import type { KpForecastHour } from '@/store/useStore';
 import type { KpMultiSourcePayload } from '@/app/api/kp-sources/route';
 import { formatKpBlock } from '@/lib/kpFormat';
 import KpTimelineScrubber from '@/components/weather/KpTimelineScrubber';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 // Same thresholds as the GO / CAUTION verdict (the pilot's own Kp limit), so
 // this screen never says "tranquilo" while the home card says caution.
@@ -41,6 +42,7 @@ export default function KpMultiSourcePanel({
   kpSource?: string | null;
   kpForecast?: KpForecastHour[];
 }) {
+  const { tr } = useTranslation();
   const [multi, setMulti] = useState<KpMultiSourcePayload | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -65,7 +67,26 @@ export default function KpMultiSourcePanel({
 
   // The verdict's Kp, so the big number matches the home card; the other readings are listed below.
   const displayKp = kpIndex ?? multi?.consensusKp ?? null;
-  const tone = kpTone(displayKp, limits);
+  const toneRaw = kpTone(displayKp, limits);
+  const tone = {
+    color: toneRaw.color,
+    label: displayKp === null
+      ? tr('Sin lectura', 'No reading', 'Sem leitura')
+      : displayKp > limits.kpStorm
+        ? tr(toneRaw.label, `Above your limit${displayKp >= 5 ? ` · Storm G${Math.min(5, Math.floor(displayKp) - 4)}` : ''}`, `Acima do seu limite${displayKp >= 5 ? ` · Tempestade G${Math.min(5, Math.floor(displayKp) - 4)}` : ''}`)
+        : displayKp >= 5
+          ? tr(toneRaw.label, `Within limit · Storm G${Math.min(5, Math.floor(displayKp) - 4)}`, `No limite · Tempestade G${Math.min(5, Math.floor(displayKp) - 4)}`)
+          : displayKp > limits.kpWarn
+            ? tr('Actividad moderada', 'Moderate activity', 'Atividade moderada')
+            : tr('Tranquilo', 'Calm', 'Calmo'),
+    advice: displayKp === null
+      ? tr('Verifica el estado geomagnético antes de despegar.', 'Check geomagnetic conditions before takeoff.', 'Verifique o estado geomagnético antes de decolar.')
+      : displayKp > limits.kpStorm
+        ? tr(toneRaw.advice, `Kp exceeds your limit (${limits.kpStorm.toFixed(1)}). Possible GPS & compass drift: keep VLOS.`, `Kp acima do seu limite (${limits.kpStorm.toFixed(1)}). Possível deriva no GPS e bússola: mantenha VLOS.`)
+        : displayKp > limits.kpWarn
+          ? tr('Dentro de tu límite, pero vigila la brújula y el GPS.', 'Within your limit, but monitor compass and GPS.', 'Dentro do seu limite, mas monitore a bússola e o GPS.')
+          : tr('Campo geomagnético estable. Señal GNSS y brújula confiables para operar.', 'Stable geomagnetic field. Reliable GNSS signal and compass.', 'Campo geomagnético estável. Sinal GNSS e bússola confiáveis.'),
+  };
   const pct = displayKp != null ? Math.max(0, Math.min(100, (displayKp / 9) * 100)) : 0;
   const activeCount = multi?.sources.filter((s) => s.available).length ?? 0;
 
@@ -83,7 +104,7 @@ export default function KpMultiSourcePanel({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-              Kp actual
+              {tr('Kp actual', 'Current Kp', 'Kp atual')}
             </p>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-[48px] font-bold leading-none tabular-nums tracking-tight" style={{ color: tone.color }}>
@@ -106,7 +127,7 @@ export default function KpMultiSourcePanel({
               className="flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full"
               style={{ color: 'var(--z-muted)', background: 'var(--z-surface)' }}
             >
-              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> Actualizar
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> {tr('Actualizar', 'Refresh', 'Atualizar')}
             </button>
           </div>
         </div>
@@ -122,10 +143,10 @@ export default function KpMultiSourcePanel({
             )}
           </div>
           <div className="flex justify-between text-[10px] font-data" style={{ color: 'var(--z-muted)' }}>
-            <span>0 Tranquilo</span>
+            <span>0 {tr('Tranquilo', 'Calm', 'Calmo')}</span>
             <span>3 Normal</span>
-            <span>5 Tormenta</span>
-            <span>9 Extrema</span>
+            <span>5 {tr('Tormenta', 'Storm', 'Tempestade')}</span>
+            <span>9 {tr('Extrema', 'Extreme', 'Extrema')}</span>
           </div>
         </div>
 
@@ -134,7 +155,7 @@ export default function KpMultiSourcePanel({
         </p>
         {kpSource?.includes('guardada') && kpTime && (
           <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
-            Lectura base guardada · {formatKpBlock(kpTime)}
+            {tr('Lectura base guardada', 'Saved base reading', 'Leitura base salva')} · {formatKpBlock(kpTime)}
           </p>
         )}
       </section>
@@ -143,12 +164,12 @@ export default function KpMultiSourcePanel({
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
           <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Verificación cruzada ({activeCount}/3 redes)
+            {tr(`Verificación cruzada (${activeCount}/3 redes)`, `Cross-check (${activeCount}/3 networks)`, `Verificação cruzada (${activeCount}/3 redes)`)}
           </p>
           {multi?.spread != null && (
             <span className="flex items-center gap-1 text-[11px] font-medium" style={{ color: multi.spread <= 1.2 ? 'var(--color-system-green)' : 'var(--color-system-orange)' }}>
               {multi.spread <= 1.2 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-              {multi.spread <= 1.2 ? 'Lecturas consistentes' : `Diferencia ±${multi.spread.toFixed(1)}`}
+              {multi.spread <= 1.2 ? tr('Lecturas consistentes', 'Consistent readings', 'Leituras consistentes') : `${tr('Diferencia', 'Spread', 'Diferença')} ±${multi.spread.toFixed(1)}`}
             </span>
           )}
         </div>
@@ -161,6 +182,21 @@ export default function KpMultiSourcePanel({
           ) : (
             (multi?.sources ?? []).map((src) => {
               const t = kpTone(src.kp, limits);
+              const localizedLabel =
+                src.label.includes('Tiempo real') ? tr('Tiempo real (1 min)', 'Real-time (1 min)', 'Tempo real (1 min)')
+                : src.label.includes('Referencia planetaria') ? tr('Referencia planetaria (3 h)', 'Planetary reference (3 h)', 'Referência planetária (3 h)')
+                : src.label.includes('Bloque oficial') ? tr('Bloque oficial (3 h)', 'Official 3-hour block', 'Bloco oficial (3 h)')
+                : src.label;
+              const localizedCadence =
+                src.cadence.includes('minuto') ? tr('Estimado minuto a minuto', 'Estimated minute-by-minute', 'Estimado minuto a minuto')
+                : src.cadence.includes('magnetómetros') ? tr('Red global de magnetómetros', 'Global magnetometer network', 'Rede global de magnetômetros')
+                : src.cadence.includes('sinóptico') ? tr('Índice sinóptico y escala G', 'Synoptic index & G-scale', 'Índice sinótico e escala G')
+                : src.cadence;
+              const localizedToneLabel =
+                src.kp === null ? tr('Sin dato', 'No data', 'Sem dado')
+                : src.kp > limits.kpStorm ? tr('Tormenta geomagnética', 'Geomagnetic storm', 'Tempestade geomagnética')
+                : src.kp > limits.kpWarn ? tr('Actividad moderada', 'Moderate activity', 'Atividade moderada')
+                : tr('Tranquilo', 'Calm', 'Calmo');
               return (
                 <div
                   key={src.id}
@@ -174,9 +210,9 @@ export default function KpMultiSourcePanel({
                     <Activity className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{src.label}</p>
+                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{localizedLabel}</p>
                     <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>
-                      {src.cadence}{src.time ? ` · ${fmtIsoShort(src.time)}` : ''}
+                      {localizedCadence}{src.time ? ` · ${fmtIsoShort(src.time)}` : ''}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
@@ -184,7 +220,7 @@ export default function KpMultiSourcePanel({
                       {src.available && src.kp !== null ? src.kp.toFixed(1) : '—'}
                     </p>
                     <p className="text-[10px] font-semibold mt-0.5" style={{ color: src.available ? t.color : 'var(--z-muted)' }}>
-                      {src.scale ? src.scale : src.available ? t.label : 'Sin respuesta'}
+                      {src.scale ? src.scale : src.available ? localizedToneLabel : tr('Sin respuesta', 'No response', 'Sem resposta')}
                     </p>
                   </div>
                 </div>
@@ -201,20 +237,20 @@ export default function KpMultiSourcePanel({
       <section className="rounded-[20px] p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
         <div className="flex items-center gap-2">
           <Compass className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
-          <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>Cómo afecta el Kp a tu dron</p>
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>{tr('Cómo afecta el Kp a tu dron', 'How Kp affects your drone', 'Como o Kp afeta seu drone')}</p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-[11px]">
           <div className="rounded-xl p-2.5" style={{ background: 'var(--z-surface)' }}>
             <p className="font-bold" style={{ color: 'var(--color-system-green)' }}>Kp 0 – 3</p>
-            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>Estable. GPS y retorno a casa normales.</p>
+            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Estable. GPS y retorno a casa normales.', 'Stable. Normal GPS & RTH.', 'Estável. GPS e RTH normais.')}</p>
           </div>
           <div className="rounded-xl p-2.5" style={{ background: 'var(--z-surface)' }}>
             <p className="font-bold" style={{ color: 'var(--color-system-orange)' }}>Kp 4</p>
-            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>Activo. Vigila deriva y señal de satélites.</p>
+            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Activo. Vigila deriva y señal de satélites.', 'Active. Watch for drift & satellites.', 'Ativo. Monitore deriva e satélites.')}</p>
           </div>
           <div className="rounded-xl p-2.5" style={{ background: 'var(--z-surface)' }}>
             <p className="font-bold" style={{ color: 'var(--color-system-red)' }}>Kp 5+</p>
-            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>Tormenta. Riesgo real de pérdida de GPS.</p>
+            <p className="mt-0.5" style={{ color: 'var(--z-muted)' }}>{tr('Tormenta. Riesgo real de pérdida de GPS.', 'Storm. High risk of GPS loss.', 'Tempestade. Risco real de perda de GPS.')}</p>
           </div>
         </div>
       </section>

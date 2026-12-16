@@ -5,14 +5,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { GraduationCap, Plus, Trash2, Printer } from 'lucide-react';
 import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
 import { saveProfile, signedUrls } from '@/lib/api/pilot';
-import { COURSE_CATEGORIES, printPilotCvPdf, type PilotCourse } from '@/lib/courses';
+import { COURSE_CATEGORIES, localizeCourseCategory, printPilotCvPdf, type PilotCourse } from '@/lib/courses';
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { computePassport } from '@/lib/passport';
 import { Group, SelectRow, TextRow, TextArea, Button } from '@/components/ui/Form';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export default function CoursesManager() {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { profile, documents, drones, profileState, state } = usePilotData();
   const settings = usePilotSettings();
   const courses: PilotCourse[] = settings.courses ?? [];
@@ -88,6 +88,7 @@ export default function CoursesManager() {
       drones,
       documents,
       courses,
+      locale,
     });
   };
 
@@ -139,7 +140,7 @@ export default function CoursesManager() {
             label={tr('Especialidad', 'Specialty', 'Especialidade')}
             value={category}
             onChange={(v) => setCategory(v || COURSE_CATEGORIES[0])}
-            options={COURSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            options={COURSE_CATEGORIES.map((c) => ({ value: c, label: localizeCourseCategory(c, locale) }))}
           />
           <TextRow label={tr('Nombre del curso', 'Course name', 'Nome do curso')} value={title} onChange={setTitle} placeholder={tr('Ej. Fotogrametría con Pix4D', 'e.g. Photogrammetry with Pix4D', 'Ex: Fotogrametria com Pix4D')} />
           <TextRow label={tr('Institución', 'Institution', 'Instituição')} value={institution} onChange={setInstitution} placeholder={tr('Ej. Academia Aérea / DJI Academy', 'e.g. DJI Academy', 'Ex: Academia Aérea / DJI Academy')} />

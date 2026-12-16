@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Calculator, Shield, Languages,
+  Calculator, Shield, Languages, Home,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
+import SupportTicketForm from '@/components/ui/SupportTicketForm';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useStore } from '@/store/useStore';
@@ -20,8 +21,9 @@ import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileShee
 import type { SpotLocation } from '@/components/profile/SpotsManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
+import { trackFeature, type TrackableFeature } from '@/lib/telemetry/trackFeature';
 
-export type TabId = 'vuelo' | 'clima' | 'mapa' | 'bitacora';
+export type TabId = 'inicio' | 'vuelo' | 'clima' | 'mapa' | 'bitacora';
 
 interface SupabaseUser {
   email?: string | null;
@@ -43,7 +45,7 @@ interface UserMenuProps {
   onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
 }
 
-const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
+  const isDevBypass = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
 
 const NAV_ITEMS: Array<{
   id: TabId;
@@ -51,16 +53,17 @@ const NAV_ITEMS: Array<{
   subEs: string; subEn: string; subPt: string;
   icon: typeof CloudSun | typeof DroneIcon;
 }> = [
-  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  labelPt: 'Voo',    subEs: 'Resumen hoy',    subEn: 'Today summary', subPt: 'Resumo hoje',    icon: DroneIcon },
+  { id: 'inicio',   labelEs: 'Inicio',   labelEn: 'Home',    labelPt: 'Início', subEs: 'Vista rápida',   subEn: 'Quick view',    subPt: 'Visão rápida',   icon: Home },
+  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  labelPt: 'Voo',    subEs: 'Análisis total', subEn: 'Full analysis', subPt: 'Análise total',  icon: DroneIcon },
   { id: 'clima',    labelEs: 'Clima',    labelEn: 'Weather', labelPt: 'Clima',  subEs: 'Horas y 8 días', subEn: 'Hourly & 8-day', subPt: 'Horas e 8 dias', icon: CloudSun },
   { id: 'mapa',     labelEs: 'Mapa',     labelEn: 'Map',     labelPt: 'Mapa',   subEs: 'Zonas y radar',  subEn: 'Zones & radar',  subPt: 'Zonas e radar',  icon: MapIcon },
   { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', labelPt: 'Diário', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  subPt: 'Voos e PDF',     icon: BookOpen },
 ];
 
-const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; flag: string; label: string; aria: string }> = [
-  { id: 'es', flag: '🇨🇴', label: 'ES', aria: 'Español' },
-  { id: 'en', flag: '🇺🇸', label: 'EN', aria: 'English' },
-  { id: 'pt', flag: '🇧🇷', label: 'PT', aria: 'Português (Brasil)' },
+const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; cc: string; label: string; aria: string }> = [
+  { id: 'es', cc: 'co', label: 'ES', aria: 'Español' },
+  { id: 'en', cc: 'us', label: 'EN', aria: 'English' },
+  { id: 'pt', cc: 'br', label: 'PT', aria: 'Português (Brasil)' },
 ];
 
 export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
@@ -81,6 +84,28 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
   const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<{ path: string; url: string } | null>(null);
   const photoPath = profile?.photo_path ?? null;
+
+  useEffect(() => {
+    if (!profileView) return;
+    const map: Record<ProfileView, TrackableFeature> = {
+      home: 'tool_profile',
+      datos: 'tool_profile',
+      docs: 'tool_profile',
+      wallet: 'tool_carnet',
+      courses: 'tool_courses',
+      drones: 'tool_drones',
+      batteries: 'tool_batteries',
+      spots: 'tool_spots',
+      passport: 'tool_passport',
+      quotes: 'tool_quotes',
+      config: 'tool_settings',
+    };
+    trackFeature(map[profileView] ?? 'tool_profile');
+  }, [profileView]);
+
+  useEffect(() => {
+    if (supportOpen) trackFeature('tool_support');
+  }, [supportOpen]);
 
   useEffect(() => {
     if (!photoPath) return;
@@ -126,7 +151,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
     router.refresh();
   };
 
-  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Piloto';
+  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || tr('Piloto', 'Pilot', 'Piloto');
   const ownPhoto = photoPath && photoUrl?.path === photoPath ? photoUrl.url : null;
   const avatarUrl = ownPhoto || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
 
@@ -142,7 +167,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
           border: '0.5px solid var(--z-border)',
           color: open ? '#ffffff' : 'var(--z-text)',
         }}
-        aria-label="Menú principal y perfil"
+        aria-label={tr('Menú principal y perfil', 'Main menu and profile', 'Menu principal e perfil')}
         aria-expanded={open}
       >
         <Menu className="w-4 h-4" />
@@ -162,14 +187,19 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
         </span>
       </button>
 
-      {/* Complete Apple-style Menu Panel */}
+      {/* Complete Apple-style Menu Panel — fixed viewport positioning + scroll isolation so Leaflet never clips or hijacks scroll */}
       {open && (
         <div
-          className="absolute right-0 top-12 w-[min(88vw,310px)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-[24px] shadow-2xl z-[1250] animate-in fade-in slide-in-from-top-2 duration-200"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          className="fixed right-3 w-[min(88vw,310px)] overflow-y-auto overscroll-contain rounded-[24px] shadow-2xl z-[2000] animate-in fade-in slide-in-from-top-2 duration-200"
           style={{
+            top: 'max(3.75rem, calc(env(safe-area-inset-top) + 3.25rem))',
+            maxHeight: 'calc(100dvh - max(4.5rem, env(safe-area-inset-top) + 4rem))',
             background: 'var(--z-surface)',
             border: '1px solid var(--z-border)',
             boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           {/* Pilot header */}
@@ -291,13 +321,39 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                   </button>
                 );
               })}
+
+              {/* Settings & Limits card matching the other cards */}
+              <button
+                type="button"
+                onClick={() => { setOpen(false); setProfileView('config'); }}
+                className="col-span-2 rounded-2xl p-2.5 flex items-center gap-2.5 text-left transition active:scale-[0.97]"
+                style={{
+                  background: 'var(--z-card)',
+                  border: '1px solid var(--z-border)',
+                  color: 'var(--z-text)',
+                }}
+              >
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--z-surface)', color: 'var(--z-cyan)' }}
+                >
+                  <Settings className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold leading-tight truncate">
+                    {tr('Configuración y límites', 'Settings & Limits', 'Configurações e limites')}
+                  </p>
+                  <p className="text-[10px] truncate" style={{ opacity: 0.65 }}>
+                    {tr('Unidades, umbrales y satélites GNSS', 'Units, wind thresholds & GNSS', 'Unidades, limites e satélites GNSS')}
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
 
-          {/* Configuración + Selector de idioma con 3 banderas (ES / EN / PT-BR) */}
-          <div className="py-1 border-b" style={{ borderColor: 'var(--z-border)' }}>
-            <MenuItem icon={Settings} label={tr('Configuración y límites', 'Settings & Limits', 'Configurações e limites')} onClick={() => { setOpen(false); setProfileView('config'); }} />
-            <div className="px-3.5 pt-1 pb-2.5 flex flex-col gap-1.5">
+          {/* Selector de idioma con 3 banderas reales (ES / EN / PT-BR) */}
+          <div className="py-2 border-b" style={{ borderColor: 'var(--z-border)' }}>
+            <div className="px-3.5 flex flex-col gap-1.5">
               <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
                 <Languages className="w-3.5 h-3.5 shrink-0" />
                 {tr('Idioma', 'Language', 'Idioma')}
@@ -318,7 +374,15 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                         color: active ? '#ffffff' : 'var(--z-text)',
                       }}
                     >
-                      <span className="text-[15px] leading-none" aria-hidden="true">{lang.flag}</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://flagcdn.com/w40/${lang.cc}.png`}
+                        alt=""
+                        width={18}
+                        height={13}
+                        className="w-[18px] h-[13px] object-cover rounded-[2px] shrink-0"
+                        loading="lazy"
+                      />
                       <span>{lang.label}</span>
                     </button>
                   );
@@ -369,16 +433,26 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
       <Sheet
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
-        title="Contacto y soporte"
-        subtitle="Atención a pilotos y empresas RPAS"
+        title={tr('Contacto y soporte', 'Contact & support', 'Contato e suporte')}
+        subtitle={tr('Atención a pilotos y empresas RPAS', 'Support for RPAS pilots and companies', 'Atendimento a pilotos e empresas RPAS')}
       >
         <div className="flex flex-col gap-3">
+          <SupportTicketForm
+            defaultEmail={user?.email ?? ''}
+            defaultName={profile?.full_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? ''}
+            route="/"
+          />
+
           <div
             className="rounded-[20px] p-4 flex flex-col gap-2"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
           >
             <p className="text-[13px] leading-relaxed" style={{ color: 'var(--z-text)' }}>
-              ¿Tienes dudas, sugerencias, encontraste algún detalle o quieres Zefyrio para tu empresa o flota de drones? Escríbenos directo a:
+              {tr(
+                '¿Tienes dudas, sugerencias, encontraste algún detalle o quieres Zefyrio para tu empresa o flota de drones? Escríbenos directo a:',
+                'Have questions, feedback, spotted an issue, or want Zefyrio for your drone company or fleet? Reach out directly to:',
+                'Tem dúvidas, sugestões, encontrou algum detalhe ou quer o Zefyrio para sua empresa ou frota de drones? Escreva diretamente para:'
+              )}
             </p>
             <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)' }}>
               <span className="text-[14px] font-semibold font-data truncate" style={{ color: 'var(--z-cyan)' }}>
@@ -396,7 +470,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                 style={{ background: 'var(--z-card)', color: copiedEmail ? 'var(--color-system-green)' : 'var(--z-text)', border: '1px solid var(--z-border)' }}
               >
                 {copiedEmail ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedEmail ? 'Copiado' : 'Copiar'}
+                {copiedEmail ? tr('Copiado', 'Copied', 'Copiado') : tr('Copiar', 'Copy', 'Copiar')}
               </button>
             </div>
           </div>
@@ -406,7 +480,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             className="w-full h-11 rounded-xl text-[14px] font-semibold text-white flex items-center justify-center gap-2 transition active:scale-[0.98]"
             style={{ background: 'var(--z-cyan)' }}
           >
-            <Mail className="w-4 h-4" /> Escribir a soporte
+            <Mail className="w-4 h-4" /> {tr('Escribir a soporte', 'Email support', 'Escrever para o suporte')}
           </a>
 
           <a
@@ -414,7 +488,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             className="w-full h-11 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98]"
             style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}
           >
-            <Building2 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} /> Consulta para empresas / flotas
+            <Building2 className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} /> {tr('Consulta para empresas / flotas', 'Enterprise & fleet inquiry', 'Consulta para empresas / frotas')}
           </a>
         </div>
       </Sheet>

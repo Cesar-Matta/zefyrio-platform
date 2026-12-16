@@ -152,7 +152,7 @@ export default function FlightPerformanceCards({
           </div>
         </div>
         <p className="text-[11px] leading-snug" style={{ color: 'var(--z-muted)' }}>
-          {endurance.reason}
+          {localizeText(endurance.reason, locale)}
         </p>
       </section>
     </div>

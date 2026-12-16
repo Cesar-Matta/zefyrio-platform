@@ -10,6 +10,7 @@ import { usePilotData } from '@/components/profile/usePilotData';
 import { droneLabel } from '@/lib/api/pilot';
 import { computeTotals, hasRealTime, flightSeconds, formatHours } from '@/lib/flightTotals';
 import { printPilotCard, buildPilotShareText } from '@/lib/pilotCardPrint';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const FlightsMap = dynamic(() => import('./LogMaps').then((m) => m.FlightsMap), {
   ssr: false,
@@ -25,6 +26,7 @@ export default function FlightsMapView({
   currentLat?: number | null;
   currentLon?: number | null;
 }) {
+  const { tr, locale } = useTranslation();
   const [flights, setFlights] = useState<FlightSessionRow[]>(loadCachedSessions);
   const [copied, setCopied] = useState(false);
   const { drones, profile, documents } = usePilotData();
@@ -44,10 +46,10 @@ export default function FlightsMapView({
   const cityCountry = [profile?.city, profile?.country].filter(Boolean).join(', ') || null;
 
   const handleShare = async () => {
-    const text = buildPilotShareText(profile?.full_name || 'Piloto', totals);
+    const text = buildPilotShareText(profile?.full_name || tr('Piloto', 'Pilot', 'Piloto'), totals, locale);
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Resumen de vuelos con dron · Zefyrio', text });
+        await navigator.share({ title: tr('Resumen de vuelos con dron · Zefyrio', 'Drone flight summary · Zefyrio', 'Resumo de voos com drone · Zefyrio'), text });
         return;
       }
       await navigator.clipboard.writeText(text);
@@ -58,11 +60,12 @@ export default function FlightsMapView({
 
   const handlePrint = () => {
     printPilotCard({
-      pilotName: profile?.full_name || 'Piloto de Dron',
+      pilotName: profile?.full_name || tr('Piloto de Dron', 'Drone Pilot', 'Piloto de Drone'),
       cityCountry,
       licenseNumber: licenseDoc?.number ?? null,
       unit,
       totals,
+      locale,
     });
   };
 
@@ -91,12 +94,12 @@ export default function FlightsMapView({
             </div>
             <div className="min-w-0">
               <p className="text-[14px] font-bold truncate" style={{ color: 'var(--z-text)' }}>
-                {profile?.full_name || 'Mi mapa de vuelos'}
+                {profile?.full_name || tr('Mi mapa de vuelos', 'My flights map', 'Meu mapa de voos')}
               </p>
               <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>
                 {located.length === 0
-                  ? 'Tu ubicación actual · registra tu primer vuelo'
-                  : `${totals.places} ${totals.places === 1 ? 'lugar volado' : 'lugares volados'} · toca un punto para abrir`}
+                  ? tr('Tu ubicación actual · registra tu primer vuelo', 'Your current location · log your first flight', 'Sua localização atual · registre seu primeiro voo')
+                  : tr(`${totals.places} ${totals.places === 1 ? 'lugar volado' : 'lugares volados'} · toca un punto para abrir`, `${totals.places} ${totals.places === 1 ? 'place flown' : 'places flown'} · tap a pin to open`, `${totals.places} ${totals.places === 1 ? 'local voado' : 'locais voados'} · toque em um ponto para abrir`)}
               </p>
             </div>
           </div>
@@ -106,8 +109,8 @@ export default function FlightsMapView({
               onClick={handleShare}
               className="w-8 h-8 rounded-full flex items-center justify-center"
               style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)', color: copied ? 'var(--color-system-green)' : 'var(--z-text)' }}
-              aria-label="Compartir resumen de piloto"
-              title="Compartir resumen"
+              aria-label={tr('Compartir resumen de piloto', 'Share pilot summary', 'Compartilhar resumo do piloto')}
+              title={tr('Compartir resumen', 'Share summary', 'Compartilhar resumo')}
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
             </button>
@@ -116,7 +119,7 @@ export default function FlightsMapView({
               onClick={handlePrint}
               className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold"
               style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)', color: 'var(--z-cyan)' }}
-              aria-label="Imprimir o guardar resumen en PDF"
+              aria-label={tr('Imprimir o guardar resumen en PDF', 'Print or save summary PDF', 'Imprimir ou salvar resumo em PDF')}
             >
               <Printer className="w-3.5 h-3.5" /> PDF
             </button>
@@ -125,17 +128,17 @@ export default function FlightsMapView({
 
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Horas</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Horas', 'Hours', 'Horas')}</span>
             <span className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--z-text)' }}>
               {formatHours(totals.seconds + totals.priorHours * 3600)}
             </span>
           </div>
           <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Vuelos</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Vuelos', 'Flights', 'Voos')}</span>
             <span className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--z-text)' }}>{totals.flights}</span>
           </div>
           <div className="rounded-xl p-2 text-center" style={{ background: 'var(--z-surface)' }}>
-            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>Lugares</span>
+            <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Lugares', 'Places', 'Locais')}</span>
             <span className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--z-cyan)' }}>{totals.places}</span>
           </div>
         </div>
@@ -156,13 +159,13 @@ export default function FlightsMapView({
       {totals.visitedPlaces.length > 0 && (
         <div className="rounded-2xl p-3.5 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <p className="text-[12px] font-semibold flex items-center gap-1.5" style={{ color: 'var(--z-text)' }}>
-            <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> Lugares donde has volado
+            <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} /> {tr('Lugares donde has volado', 'Places you have flown', 'Locais onde você voou')}
           </p>
           {totals.visitedPlaces.slice(0, 6).map((p) => (
             <div key={p.key} className="flex items-center justify-between gap-2 text-[12px]">
               <span className="truncate" style={{ color: 'var(--z-text)' }}>{p.name}</span>
               <span className="shrink-0 tabular-nums" style={{ color: 'var(--z-muted)' }}>
-                {p.flights} {p.flights === 1 ? 'vuelo' : 'vuelos'} · {formatHours(p.seconds)}
+                {p.flights} {p.flights === 1 ? tr('vuelo', 'flight', 'voo') : tr('vuelos', 'flights', 'voos')} · {formatHours(p.seconds)}
               </span>
             </div>
           ))}
@@ -171,7 +174,11 @@ export default function FlightsMapView({
 
       {flights.length > located.length && (
         <p className="text-[12px] px-1" style={{ color: 'var(--z-muted)' }}>
-          {flights.length - located.length} {flights.length - located.length === 1 ? 'vuelo no tiene' : 'vuelos no tienen'} posición y no {flights.length - located.length === 1 ? 'aparece' : 'aparecen'} en el mapa.
+          {tr(
+            `${flights.length - located.length} vuelo(s) sin coordenadas no aparecen en el mapa.`,
+            `${flights.length - located.length} flight(s) without coordinates are not shown on the map.`,
+            `${flights.length - located.length} voo(s) sem coordenadas não aparecem no mapa.`
+          )}
         </p>
       )}
     </div>

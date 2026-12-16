@@ -22,7 +22,7 @@ export type GnssConstellation = 'GPS' | 'GLONASS' | 'Galileo' | 'BeiDou';
 
 export interface PilotSettings {
   // Display units
-  windUnit?: 'kt' | 'kmh' | 'ms' | 'mph';
+  windUnit?: 'kt' | 'kmh' | 'ms' | 'mph' | 'bft';
   tempUnit?: 'c' | 'f';
   altitudeUnit?: 'ft' | 'm';
   distanceUnit?: 'km' | 'mi';
@@ -38,6 +38,8 @@ export interface PilotSettings {
   maxTempC?: number;
   maxCloudCoverPct?: number;
   maxPrecipMm?: number;
+  /** Extra safety margin (km) around restricted/prohibited zones. */
+  airspaceBufferKm?: number;
 
   // GNSS / Satellites preferences
   minSatellites?: number;

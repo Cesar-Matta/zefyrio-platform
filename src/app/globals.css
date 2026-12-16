@@ -206,8 +206,7 @@ html, body, * {
   color: #0f172a;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  display: flex;
-  flex-direction: column;
+  display: block;
 }
 #zefyrio-print-toolbar {
   position: sticky;
@@ -222,21 +221,26 @@ html, body, * {
   background: #ffffff;
   width: 100%;
   max-width: 860px;
-  margin: 12px auto 32px;
+  margin: 12px auto 40px;
+  padding: 20px 24px 28px;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
+}
+#zefyrio-print-root.zpr-overlay .cover {
+  margin-bottom: 28px;
 }
 @media print {
   html, body {
     background: #ffffff !important;
     color: #0f172a !important;
+    display: block !important;
     height: auto !important;
     overflow: visible !important;
     user-select: text !important;
     -webkit-user-select: text !important;
   }
-  body > *:not(#zefyrio-print-root) {
+  body:has(#zefyrio-print-root) > *:not(#zefyrio-print-root) {
     display: none !important;
   }
   #zefyrio-print-toolbar {
@@ -253,8 +257,11 @@ html, body, * {
     background: #ffffff !important;
   }
   #zefyrio-print-root .zpr-doc {
+    display: block !important;
     margin: 0 !important;
     max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
     box-shadow: none !important;
     border-radius: 0 !important;
   }

@@ -15,10 +15,10 @@ const en = {
   profile_parachute: 'Skydiving',
 
   // Status
-  status_go: 'GO — TAKEOFF AUTHORIZED',
+  status_go: 'GOOD TO FLY',
   status_nodata: 'FETCHING WEATHER',
-  status_caution: 'CAUTION — PROCEED WITH CARE',
-  status_nogo: 'NO-GO — FLIGHT CANCELLED',
+  status_caution: 'CAUTION',
+  status_nogo: 'DO NOT FLY HERE',
   status_analysis: 'Analysis',
 
   // GPS

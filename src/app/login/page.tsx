@@ -13,6 +13,8 @@ const GoogleIcon = () => (
 );
 import { createClient } from '@/lib/supabase/client';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import Sheet from '@/components/ui/Sheet';
+import SupportTicketForm from '@/components/ui/SupportTicketForm';
 
 // Passwordless only: Google or a one-time code sent by email. Zefyrio stores
 // no passwords, so there is nothing to leak or to check against breach lists.
@@ -33,6 +35,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState(() => {
     // Surface any error returned by the OAuth callback (?error=...)
@@ -65,10 +68,15 @@ export default function LoginPage() {
   const sendCode = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (cooldown > 0) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError(tr('Ingresa un correo electrónico válido.', 'Enter a valid email address.', 'Informe um endereço de e-mail válido.'));
+      return;
+    }
     setError('');
     setLoading('send');
     const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
+      email: cleanEmail,
       options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` },
     });
     setLoading(null);
@@ -162,7 +170,7 @@ export default function LoginPage() {
             </div>
 
             {!codeSent ? (
-              <form onSubmit={sendCode} className="flex flex-col gap-3">
+              <form onSubmit={sendCode} noValidate className="flex flex-col gap-3">
                 <input
                   type="email"
                   required
@@ -184,7 +192,7 @@ export default function LoginPage() {
                 </button>
               </form>
             ) : (
-              <form onSubmit={verifyCode} className="flex flex-col gap-3">
+              <form onSubmit={verifyCode} noValidate className="flex flex-col gap-3">
                 <p className="text-xs text-gray-400 text-center leading-relaxed">
                   {tr('Te enviamos un código a', 'We sent a code to', 'Enviamos um código para')}{' '}
                   <span className="text-white font-semibold break-all">{email.trim()}</span>.{' '}
@@ -200,8 +208,8 @@ export default function LoginPage() {
                   maxLength={10}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Código"
-                  aria-label="Código del correo"
+                  placeholder={tr('Código', 'Code', 'Código')}
+                  aria-label={tr('Código del correo', 'Email code', 'Código do e-mail')}
                   className={`${inputClass} text-center tracking-[0.4em] font-mono text-lg`}
                 />
                 <button
@@ -210,7 +218,7 @@ export default function LoginPage() {
                   className="w-full bg-[#1a1f2e] border border-white/5 text-white font-semibold rounded-xl py-3.5 flex items-center justify-center gap-2 hover:bg-[#252a3a] transition-colors disabled:opacity-50 text-sm"
                 >
                   {loading === 'verify' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Entrar
+                  {tr('Entrar', 'Sign in', 'Entrar')}
                 </button>
                 <div className="flex items-center justify-between text-xs">
                   <button
@@ -218,7 +226,7 @@ export default function LoginPage() {
                     onClick={() => { setCodeSent(false); setCode(''); setError(''); }}
                     className="flex items-center gap-1 text-gray-500 hover:text-gray-300 transition-colors"
                   >
-                    <ArrowLeft className="w-3 h-3" /> Cambiar correo
+                    <ArrowLeft className="w-3 h-3" /> {tr('Cambiar correo', 'Change email', 'Trocar e-mail')}
                   </button>
                   <button
                     type="button"
@@ -226,7 +234,9 @@ export default function LoginPage() {
                     disabled={cooldown > 0 || loading !== null}
                     className="text-gray-500 hover:text-gray-300 transition-colors disabled:opacity-50"
                   >
-                    {cooldown > 0 ? `Reenviar en ${cooldown} s` : 'Reenviar código'}
+                    {cooldown > 0
+                      ? tr(`Reenviar en ${cooldown} s`, `Resend in ${cooldown} s`, `Reenviar em ${cooldown} s`)
+                      : tr('Reenviar código', 'Resend code', 'Reenviar código')}
                   </button>
                 </div>
               </form>
@@ -239,12 +249,44 @@ export default function LoginPage() {
             )}
 
             <p className="text-center text-gray-500 text-xs leading-relaxed">
-              Sin contraseñas. Si es la primera vez, se crea tu cuenta de Zefyrio.
+              {tr(
+                'Sin contraseñas. Si es la primera vez, se crea tu cuenta de Zefyrio.',
+                'No passwords. First time? Your Zefyrio account is created automatically.',
+                'Sem senhas. Primeira vez? Sua conta Zefyrio é criada automaticamente.'
+              )}
             </p>
+
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="w-full text-center py-2 text-[11px] text-gray-400 hover:text-gray-200 transition-colors"
+            >
+              {tr(
+                '¿Problemas para entrar o consulta de empresas? Escríbenos',
+                'Trouble signing in or enterprise inquiry? Contact us',
+                'Problemas para entrar ou consulta empresarial? Fale conosco'
+              )}
+            </button>
           </div>
 
-          <p className="text-center text-gray-600 text-[10px] mt-8 leading-relaxed">
-            Al acceder aceptas los Términos de Servicio de Zefyrio.
+          <Sheet
+            open={supportOpen}
+            onClose={() => setSupportOpen(false)}
+            title={tr('Contacto y soporte', 'Contact & support', 'Contato e suporte')}
+            subtitle={tr('Te responderemos pronto a tu correo', 'We will reply to your email soon', 'Responderemos ao seu e-mail em breve')}
+          >
+            <SupportTicketForm defaultEmail={email} route="/login" />
+          </Sheet>
+
+          <p className="text-center text-gray-500 text-[10px] mt-8 leading-relaxed">
+            {tr('Al continuar aceptas los ', 'By continuing you accept the ', 'Ao continuar você aceita os ')}
+            <a href="mailto:support@nodyt.com?subject=Terminos%20Zefyrio" className="underline hover:text-gray-300">
+              {tr('términos', 'terms', 'termos')}
+            </a>
+            {tr(' y la ', ' and ', ' e a ')}
+            <a href="mailto:support@nodyt.com?subject=Privacidad%20Zefyrio" className="underline hover:text-gray-300">
+              {tr('política de privacidad', 'privacy policy', 'política de privacidade')}
+            </a>.
           </p>
         </div>
       </main>

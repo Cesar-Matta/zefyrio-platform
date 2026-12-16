@@ -7,7 +7,7 @@
 
 // IMPORTANT: bump CACHE_VERSION to purge old caches that may be serving
 // a stale (possibly broken) page.tsx to returning mobile users.
-const CACHE_VERSION = 'zefyrio-v4';
+const CACHE_VERSION = 'zefyrio-v5';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;

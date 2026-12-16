@@ -45,7 +45,7 @@ export default function StatusFactorsModal({ open, onClose, status, aiMessage, p
     : status === 'CAUTION'
       ? tr('Precaución', 'Caution', 'Atenção')
       : tr('No volar', 'Do not fly', 'Não voar');
-  const factors = computeFactors(data);
+  const factors = computeFactors(data, locale);
   if (airspace) {
     factors.unshift({
       label: tr('Espacio aéreo', 'Airspace', 'Espaço aéreo'),
@@ -114,9 +114,9 @@ export default function StatusFactorsModal({ open, onClose, status, aiMessage, p
           <section className="rounded-xl p-3 grid grid-cols-2 gap-2"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
             <LegendItem icon={CheckCircle}   color="var(--color-system-green)" label="OK" />
-            <LegendItem icon={AlertTriangle} color="var(--color-system-orange)" label="Precaución" />
-            <LegendItem icon={XOctagon}      color="var(--color-system-red)" label="Crítico" />
-            <LegendItem icon={Minus}         color="#94a3b8" label="Informativo" />
+            <LegendItem icon={AlertTriangle} color="var(--color-system-orange)" label={tr('Precaución', 'Caution', 'Atenção')} />
+            <LegendItem icon={XOctagon}      color="var(--color-system-red)" label={tr('Crítico', 'Critical', 'Crítico')} />
+            <LegendItem icon={Minus}         color="#94a3b8" label={tr('Informativo', 'Info', 'Informativo')} />
           </section>
 
     </Sheet>

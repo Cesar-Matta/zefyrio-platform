@@ -16,37 +16,49 @@ const LOCAL_FILE: Record<PointKind, string> = {
   'hang-glidings': 'hang_gliding.geojson',
   navaids: 'navaids.geojson',
 };
+/** Official authority point datasets stored under public/data/aip/ (commercial-safe, zero OpenAIP dependency). */
+const OFFICIAL_POINT_FILES: Partial<Record<string, Partial<Record<PointKind, string>>>> = {
+  CO: { navaids: 'co-navaids.geojson', obstacles: 'co-obstacles.geojson' },
+  BR: { navaids: 'br-navaids.geojson', obstacles: 'br-obstacles.geojson' },
+};
 const LOCAL_COUNTRY = 'CO';
 // Colombia's extent: when the country lookup failed (map centre over the sea),
 // the map still gets the copy. Not for the pilot's obstacle check: the box also
 // covers Quito or Caracas, where "none in the copy" would read as "none".
 const CO_BOUNDS = { s: -4.3, w: -79.1, n: 13.5, e: -66.8 };
+const BR_BOUNDS = { s: -34.0, w: -74.0, n: 5.5, e: -34.5 };
 const inColombia = (lat: number, lon: number) =>
   lat >= CO_BOUNDS.s && lat <= CO_BOUNDS.n && lon >= CO_BOUNDS.w && lon <= CO_BOUNDS.e;
+const inBrazil = (lat: number, lon: number) =>
+  lat >= BR_BOUNDS.s && lat <= BR_BOUNDS.n && lon >= BR_BOUNDS.w && lon <= BR_BOUNDS.e;
 const MAX_RADIUS_KM = 50;
 // Points just outside the screen still show while panning.
 const PAD = 0.2;
 
 interface RawPoint { record: Record<string, unknown>; lon: number; lat: number; fromCopy?: boolean }
 
-const localCache = new Map<PointKind, Promise<RawPoint[] | null>>();
+const localCache = new Map<string, Promise<RawPoint[] | null>>();
 
-/** The local copy, or null when it could not be read (never "no points"). */
-function loadLocal(kind: PointKind): Promise<RawPoint[] | null> {
-  let p = localCache.get(kind);
+function loadGeoJsonPoints(relPath: string, fromCopy: boolean): Promise<RawPoint[] | null> {
+  let p = localCache.get(relPath);
   if (!p) {
-    p = fs.readFile(path.join(process.cwd(), 'public', 'data', LOCAL_FILE[kind]), 'utf-8')
+    p = fs.readFile(path.join(process.cwd(), 'public', 'data', relPath), 'utf-8')
       .then((raw) => {
         const fc = JSON.parse(raw) as { features: { properties: Record<string, unknown>; geometry?: { coordinates?: number[] } }[] };
         return fc.features.flatMap((f) => {
           const [lon, lat] = f.geometry?.coordinates ?? [];
-          return Number.isFinite(lon) && Number.isFinite(lat) ? [{ record: f.properties, lon, lat, fromCopy: true }] : [];
+          return Number.isFinite(lon) && Number.isFinite(lat) ? [{ record: f.properties, lon, lat, fromCopy }] : [];
         });
       })
-      .catch(() => { localCache.delete(kind); return null; });
-    localCache.set(kind, p);
+      .catch(() => { localCache.delete(relPath); return null; });
+    localCache.set(relPath, p);
   }
   return p;
+}
+
+/** The local copy, or null when it could not be read (never "no points"). */
+function loadLocal(kind: PointKind): Promise<RawPoint[] | null> {
+  return loadGeoJsonPoints(LOCAL_FILE[kind], true);
 }
 
 // Answers built while something failed are not kept: it may be back in a minute.
@@ -72,45 +84,56 @@ export async function GET(req: NextRequest) {
   if (!near && !box) return NextResponse.json({ error: 'lat/lon o south/west/north/east' }, { status: 400 });
 
   const country = (q.get('country') ?? '').trim().toUpperCase();
-  const localCovers = country === LOCAL_COUNTRY
-    || (country === '' && !near && inColombia((s + no) / 2, (w + e) / 2));
-  const live = await fetchOpenAipCountry(country, kind);
+  const effectiveCountry = country
+    || (!near && inColombia((s + no) / 2, (w + e) / 2) ? 'CO'
+      : !near && inBrazil((s + no) / 2, (w + e) / 2) ? 'BR' : '');
+
+  // Prefer official authority dataset when available (CO Aerocivil navaids, BR DECEA navaids & obstacles)
+  const officialFile = OFFICIAL_POINT_FILES[effectiveCountry]?.[kind];
   let points: RawPoint[];
   let source: PointsResponse['source'];
-  let cacheable = live.status === 'ok' || live.status === 'empty' || live.status === 'too_big';
-  if (live.status === 'ok') {
-    points = live.items.flatMap((i) => {
-      const [plon, plat] = ((i.geometry as { coordinates?: number[] } | undefined)?.coordinates) ?? [];
-      return Number.isFinite(plon) && Number.isFinite(plat) ? [{ record: i, lon: plon, lat: plat }] : [];
-    });
-    source = 'live';
-    if (localCovers) {
-      // Live OpenAIP has fewer items than the copy (obstacles: 11 vs 56), so the
-      // copy is added. The same object can carry a new OpenAIP id: match by
-      // OpenStreetMap id or by position (~1 m) too.
-      const keys = (p: RawPoint) => [String(p.record._id), `osm:${p.record.osmId ?? ''}`, `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`];
-      const seen = new Set(points.flatMap(keys));
-      seen.delete('osm:');
-      const local = await loadLocal(kind);
-      if (!local) {
-        console.warn(`[openaip-points] ${kind}: local copy unreadable; live list only.`);
-        cacheable = false;
-      }
-      const extra = (local ?? []).filter((p) => !keys(p).some((k) => seen.has(k)));
-      points.push(...extra);
-    }
-  } else if (localCovers) {
-    if (live.status !== 'empty') console.warn(`[openaip-points] ${kind}: OpenAIP ${live.status}. Using local file.`);
-    const local = await loadLocal(kind);
-    points = local ?? [];
-    source = local ? 'file' : 'unavailable';
-    if (!local) cacheable = false;
+  let cacheable = true;
+
+  if (officialFile) {
+    const official = await loadGeoJsonPoints(path.join('aip', officialFile), false);
+    points = official ?? [];
+    source = official ? 'file' : 'unavailable';
+    if (!official) cacheable = false;
   } else {
-    if (live.status.startsWith('http_') || live.status === 'error') {
-      console.warn(`[openaip-points] ${kind}: OpenAIP ${live.status} for ${country}.`);
+    const localCovers = effectiveCountry === LOCAL_COUNTRY;
+    const live = await fetchOpenAipCountry(country, kind);
+    cacheable = live.status === 'ok' || live.status === 'empty' || live.status === 'too_big';
+    if (live.status === 'ok') {
+      points = live.items.flatMap((i) => {
+        const [plon, plat] = ((i.geometry as { coordinates?: number[] } | undefined)?.coordinates) ?? [];
+        return Number.isFinite(plon) && Number.isFinite(plat) ? [{ record: i, lon: plon, lat: plat }] : [];
+      });
+      source = 'live';
+      if (localCovers) {
+        const keys = (p: RawPoint) => [String(p.record._id), `osm:${p.record.osmId ?? ''}`, `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`];
+        const seen = new Set(points.flatMap(keys));
+        seen.delete('osm:');
+        const local = await loadLocal(kind);
+        if (!local) {
+          console.warn(`[openaip-points] ${kind}: local copy unreadable; live list only.`);
+          cacheable = false;
+        }
+        const extra = (local ?? []).filter((p) => !keys(p).some((k) => seen.has(k)));
+        points.push(...extra);
+      }
+    } else if (localCovers) {
+      if (live.status !== 'empty') console.warn(`[openaip-points] ${kind}: OpenAIP ${live.status}. Using local file.`);
+      const local = await loadLocal(kind);
+      points = local ?? [];
+      source = local ? 'file' : 'unavailable';
+      if (!local) cacheable = false;
+    } else {
+      if (live.status.startsWith('http_') || live.status === 'error') {
+        console.warn(`[openaip-points] ${kind}: OpenAIP ${live.status} for ${country}.`);
+      }
+      points = [];
+      source = live.status === 'empty' ? 'none' : 'unavailable';
     }
-    points = [];
-    source = live.status === 'empty' ? 'none' : 'unavailable';
   }
 
   const features: PointsResponse['features'] = [];

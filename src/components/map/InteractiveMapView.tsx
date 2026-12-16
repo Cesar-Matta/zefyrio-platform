@@ -16,6 +16,7 @@ import type { Drone } from '@/lib/api/pilot';
 import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
 import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { pointTooltip, localizeMapText, localizeMapRemark } from '@/lib/i18n/mapText';
 
 interface AirspaceProps {
   type?: number | string;
@@ -47,8 +48,20 @@ interface AirspaceFeature {
 // ─── Icons & Components ──────────────────────────────────────────────────────
 
 
-/** Local airport details (CO, HN, MX) shown in the airport popup. */
-type AirportProps = { icaoCode?: string; name?: string; iataCode?: string; lat: number; lon: number; isMajor?: boolean; [key: string]: unknown };
+/** Local airport details (CO, HN, MX, BR) shown in the airport popup. */
+type AirportProps = {
+  icaoCode?: string;
+  name?: string;
+  iataCode?: string;
+  lat: number;
+  lon: number;
+  isMajor?: boolean;
+  aipRemarks?: string;
+  aipAuthority?: string;
+  aipAirac?: string;
+  country?: string;
+  [key: string]: unknown;
+};
 
 const HUD_COLORS = {
   cyan: 'var(--color-system-blue)',
@@ -115,27 +128,6 @@ const POINT_LAYERS: { id: string; kind: PointKind; color: string }[] = [
   { id: 'navaids', kind: 'navaids', color: '#3498DB' },
 ];
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** Tooltip text of one OpenAIP point. Names come from OpenAIP, so they are escaped. */
-function pointTooltip(kind: PointKind, p: PointProps, color: string): string {
-  const lines: string[] = [];
-  if (kind === 'obstacles') {
-    lines.push(`${p.typeLabel} · altura ${p.heightM != null ? `${p.heightM} m` : 'desconocida'}`);
-    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
-  } else if (kind === 'hang-glidings') {
-    lines.push(p.typeLabel);
-    if (p.windDirs) lines.push(`Viento apto: ${p.windDirs}`);
-    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
-  } else {
-    lines.push([p.typeLabel, p.frequency].filter(Boolean).join(' · '));
-  }
-  const title = kind === 'navaids' && p.identifier ? `${p.identifier} · ${p.name}` : p.name;
-  return `<div style="font-size: 10px; font-weight: bold;">${escapeHtml(title)}`
-    + lines.map((l) => `<br/><span style="color: ${color};">${escapeHtml(l)}</span>`).join('')
-    + '</div>';
-}
-
 const POINT_ICON: Record<PointKind, string> = {
   obstacles: `<div style="width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #E74C3C; filter: drop-shadow(0 0 2px #E74C3C);"></div>`,
   'hang-glidings': `<div style="width: 16px; height: 16px; background: #E67E22; border: 2px solid white; border-radius: 4px; box-shadow: 0 0 4px #E67E22; display: flex; align-items: center; justify-content: center;"><span style="color: white; font-size: 10px;">🪁</span></div>`,
@@ -144,8 +136,8 @@ const POINT_ICON: Record<PointKind, string> = {
 
 const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
-  restricted: true, danger: true, prohibited: true, ctr: true, tma: false, special: false,
-  military: false, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
+  restricted: true, danger: true, prohibited: true, ctr: true, tma: true, special: false,
+  military: true, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
   znvd: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, sensitiveSites: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
@@ -190,6 +182,41 @@ function MapSizeFixer() {
     return () => { timers.forEach(clearTimeout); ro?.disconnect(); };
   }, [map]);
   return null;
+}
+
+/** Visible Apple-style +/- zoom controls inside the Leaflet map. */
+function MapZoomControls() {
+  const map = useMap();
+  return (
+    <div
+      className="leaflet-bottom leaflet-left"
+      style={{ bottom: '4.5rem', left: '0.75rem', pointerEvents: 'auto', zIndex: 900 }}
+    >
+      <div
+        className="flex flex-col rounded-2xl overflow-hidden shadow-lg"
+        style={{ background: 'var(--z-nav-bg)', border: '0.5px solid var(--z-border)', backdropFilter: 'var(--z-glass-blur)' }}
+      >
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); map.zoomIn(); }}
+          aria-label="Zoom in"
+          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition border-b"
+          style={{ color: 'var(--z-text)', borderColor: 'var(--z-border)' }}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); map.zoomOut(); }}
+          aria-label="Zoom out"
+          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition"
+          style={{ color: 'var(--z-text)' }}
+        >
+          −
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Moves the map when a better fix arrives (e.g. GPS after the IP guess). */
@@ -238,7 +265,7 @@ interface InteractiveMapViewProps {
 
 export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const groupLabel: Record<string, string> = {
     drones: tr('ZONAS DRON', 'DRONE ZONES', 'ZONAS DE DRONE'),
     airspace: tr('ESPACIO AÉREO', 'AIRSPACE', 'ESPAÇO AÉREO'),
@@ -323,8 +350,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   });
 
   useEffect(() => {
-    // Load local airports (Colombia + Honduras + Mexico) for markers & enriched popups
-    type AipAdFeature = { properties: { type?: number; name?: string; aip?: { id?: string } }; geometry?: { coordinates?: number[][][] } };
+    // Load local airports (Colombia + Honduras + Mexico + Brazil) for markers & enriched popups
+    type AipAdFeature = {
+      properties: {
+        type?: number;
+        name?: string;
+        country?: string;
+        aip?: { id?: string; remarks?: string; authority?: string; airac?: string };
+      };
+      geometry?: { coordinates?: number[][][] };
+    };
     const ingestAipAirports = (
       col: { features?: AipAdFeature[] } | null,
       target: Record<string, AirportProps>,
@@ -346,7 +381,17 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         const isMajor = f.properties.type === 130;
         // Prefer major (130) entry if the same code appears twice
         if (!target[code] || isMajor) {
-          target[code] = { icaoCode: code, name: cleanName || code, lat, lon, isMajor };
+          target[code] = {
+            icaoCode: code,
+            name: cleanName || code,
+            lat,
+            lon,
+            isMajor,
+            aipRemarks: f.properties.aip?.remarks,
+            aipAuthority: f.properties.aip?.authority,
+            aipAirac: f.properties.aip?.airac,
+            country: f.properties.country || prefix,
+          };
         }
       });
     };
@@ -648,6 +693,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapEventsHandler onMoveEnd={handleMapMove} />
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
+        <MapZoomControls />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}
@@ -707,11 +753,11 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           if (!layers[id] || !data) return null;
           return (
             <GeoJSON
-              key={`layer-${kind}-${data.v}`}
+              key={`layer-${kind}-${data.v}-${locale}`}
               data={data as unknown as GeoJSON.FeatureCollection}
               pointToLayer={(f, latlng) => L.marker(latlng, {
                 icon: L.divIcon({ className: 'custom-icon', html: POINT_ICON[kind], iconSize: [16, 16] }),
-              }).bindTooltip(pointTooltip(kind, f.properties as PointProps, color), {
+              }).bindTooltip(pointTooltip(kind, f.properties as PointProps, color, locale), {
                 direction: 'top', offset: [0, -8], className: 'custom-tooltip',
               })}
             />
@@ -735,23 +781,23 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
             >
               <Tooltip sticky>
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
-                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || typeDef.label}</div>
-                  <div className="opacity-70">{f.properties.typeLabel || typeDef.label}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · CLASE ${f.properties.icaoClass}` : ''}</div>
+                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name ? localizeMapText(f.properties.name, locale) : layerLabel[typeDef.id]}</div>
+                  <div className="opacity-70">{f.properties.typeLabel ? localizeMapText(f.properties.typeLabel, locale) : layerLabel[typeDef.id]}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · ${tr('CLASE', 'CLASS', 'CLASSE')} ${f.properties.icaoClass}` : ''}</div>
                   {f.properties.aerocivil ? (
                     <>
                       {(f.properties.aerocivil.lower || f.properties.aerocivil.upper) && (
-                        <div className="mt-1">LÍMITES: {f.properties.aerocivil.lower ?? '?'} / {f.properties.aerocivil.upper ?? '?'}</div>
+                        <div className="mt-1">{tr('LÍMITES', 'LIMITS', 'LIMITES')}: {f.properties.aerocivil.lower ?? '?'} / {f.properties.aerocivil.upper ?? '?'}</div>
                       )}
                       {f.properties.aerocivil.remarks && (
-                        <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aerocivil.remarks.length > 220 ? `${f.properties.aerocivil.remarks.slice(0, 220)}…` : f.properties.aerocivil.remarks}</div>
+                        <div className="mt-1 max-w-[280px] whitespace-normal">{localizeMapRemark(f.properties.aerocivil.remarks, locale)}{locale !== 'es' && localizeMapRemark(f.properties.aerocivil.remarks, locale) === f.properties.aerocivil.remarks ? ` (${tr('Texto original', 'Original text', 'Texto original')})` : ''}</div>
                       )}
                     </>
                   ) : f.properties.aip && !f.properties.aip.upper ? (
-                    f.properties.aip.remarks && <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aip.remarks}</div>
+                    f.properties.aip.remarks && <div className="mt-1 max-w-[280px] whitespace-normal">{localizeMapRemark(f.properties.aip.remarks, locale)}{locale !== 'es' && localizeMapRemark(f.properties.aip.remarks, locale) === f.properties.aip.remarks ? ` (${tr('Texto original', 'Original text', 'Texto original')})` : ''}</div>
                   ) : (
                     <>
-                      <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
-                      <div className="">LÍMITE INFERIOR: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
+                      <div className="mt-1">{tr('LÍMITE SUPERIOR', 'UPPER LIMIT', 'LIMITE SUPERIOR')}: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
+                      <div className="">{tr('LÍMITE INFERIOR', 'LOWER LIMIT', 'LIMITE INFERIOR')}: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
                     </>
                   )}
                 </div>
@@ -773,11 +819,11 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                   airportInfo={localAirports[m.icaoId.toUpperCase()]}
                 />
               ))}
-            {/* Render local airports (Colombia + Honduras + Mexico): major airports from zoom 5, all aerodromes from zoom 8 */}
+            {/* Render local airports (CO, HN, MX, BR): major airports from zoom 5, minor non-METAR airstrips only from zoom 10 to avoid map clutter */}
             {mapState.zoom >= 5 && (() => {
               const [s, w, n, e] = mapState.bbox.split(',').map(Number);
               const pad = 0.5;
-              const includeMinor = mapState.zoom >= 8;
+              const includeMinor = mapState.zoom >= 10;
               return Object.values(localAirports)
                 .filter((ap): ap is AirportProps & { icaoCode: string } =>
                   !!ap.icaoCode &&
@@ -833,12 +879,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           </Marker>
         ))}
 
-        <Marker position={[initialLat, initialLon]} icon={L.divIcon({
-          className: 'home-icon',
-          html: `<div style="width:16px; height:16px; background:white; border:3px solid ${HUD_COLORS.cyan}; border-radius:50%; box-shadow: 0 0 15px ${HUD_COLORS.cyan};"></div>`,
-          iconSize: [16, 16]
-        })}>
-          <Tooltip permanent direction="bottom">MI UBICACIÓN</Tooltip>
+        <Marker
+          key={`pos-${initialLat.toFixed(4)}-${initialLon.toFixed(4)}`}
+          position={[initialLat, initialLon]}
+          icon={L.divIcon({
+            className: 'home-icon',
+            html: `<div style="width:16px; height:16px; background:white; border:3px solid ${HUD_COLORS.cyan}; border-radius:50%; box-shadow: 0 0 15px ${HUD_COLORS.cyan};"></div>`,
+            iconSize: [16, 16]
+          })}
+        >
+          <Tooltip permanent direction="bottom">{tr('PUNTO SELECCIONADO', 'SELECTED POINT', 'PONTO SELECIONADO')}</Tooltip>
         </Marker>
 
         {layers.range && radioKm && (
@@ -911,16 +961,16 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         </div>
       )}
 
-      {showZones && (
+      {showZones && !(acMissing === 'zoom' && airspaces.length > 0) && (
         <div className="absolute top-[7.5rem] left-3 right-16 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <ShieldAlert className="w-3 h-3 shrink-0" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
             {acMissing === 'zoom'
-              ? 'Acerca el mapa para ver las zonas de no vuelo, aeropuertos y helipuertos.'
-              : 'No se pudieron cargar las zonas de no vuelo ni los helipuertos. Inténtalo de nuevo en un momento.'}
+              ? tr('Acerca el mapa para ver las zonas de no vuelo, aeropuertos y helipuertos.', 'Zoom in to see no-fly zones, airports and heliports.', 'Aproxime o mapa para ver zonas proibidas, aeroportos e helipontos.')
+              : tr('No se pudieron cargar las zonas de no vuelo ni los helipuertos. Inténtalo de nuevo en un momento.', 'Could not load no-fly zones or heliports. Try again shortly.', 'Não foi possível carregar as zonas proibidas ou helipontos. Tente novamente em instantes.')}
           </span>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setClosed(c => ({ ...c, zones: acMissing ?? '' }))} className="p-1 -m-1 ml-auto shrink-0">
+          <button type="button" aria-label={tr('Cerrar aviso', 'Close notice', 'Fechar aviso')} onClick={() => setClosed(c => ({ ...c, zones: acMissing ?? '' }))} className="p-1 -m-1 ml-auto shrink-0">
             <X className="w-3 h-3" style={{ color: 'var(--z-muted)' }} />
           </button>
         </div>
@@ -939,7 +989,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <CloudRain className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            El radar de lluvia no respondió
+            {tr('El radar de lluvia no respondió', 'Rain radar did not respond', 'O radar de chuva não respondeu')}
           </span>
         </div>
       )}

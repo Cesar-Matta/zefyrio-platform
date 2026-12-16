@@ -117,7 +117,7 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, fu
           </div>
         </div>
 
-        <div className={`flex-1 overflow-y-auto overscroll-contain px-4 ${fullScreen ? 'pt-4 pb-8' : 'pb-8'} flex flex-col gap-4`}>
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 ${fullScreen ? 'pt-4 pb-8' : 'pb-8'} flex flex-col gap-4 [&>*]:shrink-0`}>
           {children}
         </div>
       </div>

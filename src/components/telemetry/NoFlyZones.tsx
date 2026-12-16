@@ -9,6 +9,8 @@ import AlertDetailModal from '@/components/ui/AlertDetailModal';
 import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM } from '@/lib/airspace';
 import { notamsUrl } from '@/lib/countryCode';
 import { aipLabel, formatAirac, type AipBackupInfo } from '@/lib/airac';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 
 interface AirspaceItem {
   properties: {
@@ -36,6 +38,7 @@ const TONE_STYLES: Record<string, { border: string; bg: string; text: string; do
 };
 
 export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
+  const { tr, locale } = useTranslation();
   const [zones, setZones] = useState<AirspaceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +49,9 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   const [backup, setBackup] = useState<AipBackupInfo | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<AirspaceItem | null>(null);
+  const [query, setQuery] = useState('');
+  const [filterTone, setFilterTone] = useState<'all' | 'critical' | 'caution'>('all');
+  const [pageSize, setPageSize] = useState(20);
 
   const ACCENT: Record<string, string> = {
     red: 'var(--color-system-red)', orange: 'var(--color-system-orange)', amber: 'var(--color-system-orange)', yellow: '#eab308',
@@ -73,21 +79,28 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
         setVerified(data.verified !== false);
         setBackup(data.backup ?? null);
         const rawItems: AirspaceItem[] = data.items ?? [];
-        // Defensive client-side filter: API sometimes returns farther zones.
+        // ZEF-04: Filter to radius, deduplicate identical zones, and sort monotonically
+        // by distance (inside first, then nearest to farthest) so helipads at 3.5 km
+        // never appear after items at 9.9 km.
+        const seen = new Set<string>();
         const items = rawItems.filter(z => {
           const d = z.properties.distanceNm;
-          return d == null || d <= DRONE_RADIUS_NM;
+          if (d != null && d > DRONE_RADIUS_NM) return false;
+          const dedupKey = `${(z.properties.notamNumber || '').trim().toUpperCase()}|${z.properties.airspaceType}|${(z.properties.notamEvent?.location || '').trim().toUpperCase()}`;
+          if (seen.has(dedupKey)) return false;
+          seen.add(dedupKey);
+          return true;
         });
         items.sort((a, b) => {
-          const ia = a.properties.distanceNm === 0 ? 0 : 1;
-          const ib = b.properties.distanceNm === 0 ? 0 : 1;
-          if (ia !== ib) return ia - ib;
+          const da = a.properties.distanceNm ?? 9999;
+          const db = b.properties.distanceNm ?? 9999;
+          if (da !== db) return da - db;
           const pa = SEVERITY[a.properties.airspaceType]?.priority ?? 99;
           const pb = SEVERITY[b.properties.airspaceType]?.priority ?? 99;
-          if (pa !== pb) return pa - pb;
-          return (a.properties.distanceNm ?? 9999) - (b.properties.distanceNm ?? 9999);
+          return pa - pb;
         });
         setZones(items);
+        setPageSize(20);
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setError('No se pudo cargar el espacio aéreo');
@@ -100,8 +113,8 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
 
   const sourceLine = backup && (
     <p className="text-[9px] mt-1" style={{ color: 'var(--z-muted)' }}>
-      Solo cubre zonas de {backup.countryName}.
-      {backup.country === 'HN' && ' La cobertura de sitios sensibles (hospitales, embajadas, plantas eléctricas, etc.) puede estar incompleta: revisa siempre el entorno.'}
+      {tr(`Solo cubre zonas de ${backup.countryName}.`, `Only covers ${backup.countryName} zones.`, `Cobre apenas zonas de ${backup.countryName}.`)}
+      {backup.country === 'HN' && tr(' La cobertura de sitios sensibles puede estar incompleta: revisa siempre el entorno.', ' Sensitive sites coverage may be incomplete: always inspect surroundings.', ' A cobertura de locais sensíveis pode estar incompleta: sempre verifique o entorno.')}
     </p>
   );
 
@@ -111,7 +124,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
       <div className="flex items-center gap-2 mb-3">
         <ShieldAlert className="w-4 h-4 text-[var(--color-system-blue)] animate-pulse" />
         <span className="text-[10px] font-bold tracking-tight" style={{ color: 'var(--z-muted)' }}>
-          Revisando zonas restringidas cercanas…
+          {tr('Revisando zonas restringidas cercanas…', 'Checking nearby restricted zones…', 'Verificando zonas restritas próximas…')}
         </span>
       </div>
       <div className="h-10 rounded-lg" style={{ background: 'var(--z-surface)' }} />
@@ -121,7 +134,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   // ─── Error ──────────────────────────────────────────────────────────────────
   if (error) return (
     <div className="rounded-3xl p-4 border border-[var(--color-system-red)]/20 bg-[var(--color-system-red)]/10">
-      <span className="text-[10px] font-bold text-[var(--color-system-red)]">⚠ {error}</span>
+      <span className="text-[10px] font-bold text-[var(--color-system-red)]">⚠ {tr('No se pudo cargar el espacio aéreo', 'Could not load airspace', 'Não foi possível carregar o espaço aéreo')}</span>
     </div>
   );
 
@@ -134,10 +147,10 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
         </div>
         <div>
           <h3 className="text-[11px] font-bold tracking-tight text-[var(--color-system-orange)]">
-            Espacio aéreo sin verificar
+            {tr('Espacio aéreo sin verificar', 'Airspace unverified', 'Espaço aéreo não verificado')}
           </h3>
           <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>
-            No pudimos consultar las zonas restringidas de esta área. Revísalas en la fuente oficial antes de volar.
+            {tr('No pudimos consultar las zonas restringidas de esta área. Revísalas en la fuente oficial antes de volar.', 'Could not check restricted zones for this area. Verify on your official map before flying.', 'Não foi possível consultar as zonas restritas desta área. Verifique na fonte oficial antes de voar.')}
           </p>
         </div>
       </div>
@@ -153,10 +166,10 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
         </div>
         <div>
           <h3 className="text-[11px] font-bold tracking-tight text-[var(--color-system-green)]">
-            Espacio Aéreo Despejado
+            {tr('Espacio Aéreo Despejado', 'Clear Airspace', 'Espaço Aéreo Livre')}
           </h3>
           <p className="text-[10px]" style={{ color: 'var(--z-muted)' }}>
-            Sin restricciones activas en 15 nm para drones
+            {tr('Sin restricciones activas en 15 nm para drones', 'No active drone restrictions within 15 nm', 'Sem restrições ativas em 15 nm para drones')}
           </p>
           {sourceLine}
         </div>
@@ -165,9 +178,21 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   );
 
   // ─── Group by severity ──────────────────────────────────────────────────────
-  const critical = zones.filter(z => SEVERITY[z.properties.airspaceType]?.priority <= 3);
+  const critical = zones.filter(z => (SEVERITY[z.properties.airspaceType]?.priority ?? 99) <= 3);
   const caution = zones.filter(z => (SEVERITY[z.properties.airspaceType]?.priority ?? 99) > 3);
-  const visible = expanded ? zones : critical.slice(0, 3);
+  const qNorm = query.trim().toLowerCase();
+  const filtered = zones.filter((z) => {
+    const isCrit = (SEVERITY[z.properties.airspaceType]?.priority ?? 99) <= 3;
+    if (filterTone === 'critical' && !isCrit) return false;
+    if (filterTone === 'caution' && isCrit) return false;
+    if (!qNorm) return true;
+    return (
+      (z.properties.notamNumber || '').toLowerCase().includes(qNorm) ||
+      (z.properties.typeLabel || '').toLowerCase().includes(qNorm) ||
+      (z.properties.notamEvent?.text || '').toLowerCase().includes(qNorm)
+    );
+  });
+  const visible = expanded ? filtered.slice(0, pageSize) : filtered.slice(0, 3);
 
   return (
     <div className="flex flex-col gap-3 animate-in fade-in slide-in-from-bottom duration-500">
@@ -175,21 +200,65 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
       <div className="flex items-center gap-2 px-1">
         <AlertOctagon className="w-4 h-4 text-[var(--color-system-red)] animate-pulse" />
         <h3 className="text-[10px] font-bold tracking-tight text-[var(--color-system-red)]">
-          Zonas de Exclusión (15 nm)
+          {tr('Zonas de Exclusión (15 nm)', 'Exclusion Zones (15 nm)', 'Zonas de Exclusão (15 nm)')}
         </h3>
         <span className="ml-auto flex items-center gap-1.5">
           {critical.length > 0 && (
             <span className="text-[9px] bg-[var(--color-system-red)] text-[var(--z-text)] px-2 py-0.5 rounded-full font-bold animate-pulse">
-              {critical.length} CRÍTICO
+              {critical.length} {tr('CRÍTICO', 'CRITICAL', 'CRÍTICO')}
             </span>
           )}
           {caution.length > 0 && (
             <span className="text-[9px] bg-[var(--color-system-orange)] text-[var(--z-text)] px-2 py-0.5 rounded-full font-bold">
-              {caution.length} PRECAUCIÓN
+              {caution.length} {tr('PRECAUCIÓN', 'CAUTION', 'ATENÇÃO')}
             </span>
           )}
         </span>
       </div>
+
+      {/* Legend + Search/Filter when expanded */}
+      <div className="flex flex-wrap items-center gap-2 px-1 text-[10px]" style={{ color: 'var(--z-muted)' }}>
+        <span className="inline-flex items-center gap-1">
+          <Lock className="w-3 h-3 text-[var(--color-system-red)]" />
+          {tr('Rojo = prohibido / restringido', 'Red = prohibited / restricted', 'Vermelho = proibido / restrito')}
+        </span>
+        <span>·</span>
+        <span>{tr('Naranja = precaución / requiere coordinación', 'Orange = caution / coordination required', 'Laranja = atenção / requer coordenação')}</span>
+      </div>
+
+      {expanded && zones.length > 5 && (
+        <div className="flex flex-col gap-2">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPageSize(20); }}
+            placeholder={tr('Filtrar zonas por nombre o tipo…', 'Filter zones by name or type…', 'Filtrar zonas por nome ou tipo…')}
+            className="w-full h-9 px-3 rounded-xl text-[12px] outline-none"
+            style={{ background: 'var(--z-surface)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
+          />
+          <div className="flex items-center gap-1.5">
+            {([
+              ['all', tr(`Todas (${zones.length})`, `All (${zones.length})`, `Todas (${zones.length})`)],
+              ['critical', tr(`Crítico (${critical.length})`, `Critical (${critical.length})`, `Crítico (${critical.length})`)],
+              ['caution', tr(`Precaución (${caution.length})`, `Caution (${caution.length})`, `Atenção (${caution.length})`)],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => { setFilterTone(key); setPageSize(20); }}
+                className="px-2.5 h-7 rounded-full text-[11px] font-semibold transition"
+                style={{
+                  background: filterTone === key ? 'var(--z-cyan)' : 'var(--z-surface)',
+                  color: filterTone === key ? '#ffffff' : 'var(--z-muted)',
+                  border: `1px solid ${filterTone === key ? 'var(--z-cyan)' : 'var(--z-border)'}`,
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Zone cards */}
       {visible.map((zone, i) => {
@@ -223,19 +292,19 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <span className={`w-1.5 h-1.5 rounded-full ${styles.dot} animate-pulse`} />
-                    <span className={`text-[8px] font-bold ${styles.text}/80`}>{sev.label}</span>
+                    <span className={`text-[8px] font-bold ${styles.text}/80`}>{localizeText(sev.label, locale)}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
-                    {zone.properties.typeLabel}
+                    {localizeText(zone.properties.typeLabel, locale)}
                   </span>
                   {dist !== null && (
                     <>
                       <span className="text-[8px]" style={{ color: 'var(--z-text)' }}>•</span>
                       <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
-                        {dist === 0 ? 'Estás dentro' : `${dist} nm`}
+                        {dist === 0 ? tr('Estás dentro', 'Inside zone', 'Você está dentro') : `${dist} nm`}
                       </span>
                     </>
                   )}
@@ -254,24 +323,34 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
 
       {sourceLine && <div className="px-1">{sourceLine}</div>}
 
-      {/* Show more toggle */}
-      {zones.length > visible.length && (
+      {/* Show more / pagination */}
+      {!expanded && filtered.length > visible.length && (
         <button
           onClick={() => setExpanded(true)}
           className="flex items-center justify-center gap-2 text-[10px] font-bold tracking-tight py-2 rounded-2xl border transition-all hover:bg-white/5"
           style={{ borderColor: 'var(--z-border)', color: 'var(--z-muted)' }}
         >
           <ChevronDown className="w-3 h-3" />
-          Ver {zones.length - visible.length} zonas más
+          {tr(`Ver ${filtered.length - visible.length} zonas más`, `Show ${filtered.length - visible.length} more zones`, `Ver mais ${filtered.length - visible.length} zonas`)}
+        </button>
+      )}
+      {expanded && filtered.length > visible.length && (
+        <button
+          onClick={() => setPageSize((n) => n + 20)}
+          className="flex items-center justify-center gap-2 text-[10px] font-bold tracking-tight py-2 rounded-2xl border transition-all hover:bg-white/5"
+          style={{ borderColor: 'var(--z-border)', color: 'var(--z-muted)' }}
+        >
+          <ChevronDown className="w-3 h-3" />
+          {tr(`Cargar 20 más (mostrando ${visible.length} de ${filtered.length})`, `Load 20 more (showing ${visible.length} of ${filtered.length})`, `Carregar mais 20 (mostrando ${visible.length} de ${filtered.length})`)}
         </button>
       )}
       {expanded && zones.length > 3 && (
         <button
-          onClick={() => setExpanded(false)}
+          onClick={() => { setExpanded(false); setQuery(''); setFilterTone('all'); setPageSize(20); }}
           className="text-[9px] tracking-tight py-1.5 hover:opacity-100"
           style={{ color: 'var(--z-muted)' }}
         >
-          Colapsar
+          {tr('Colapsar', 'Collapse', 'Recolher')}
         </button>
       )}
 

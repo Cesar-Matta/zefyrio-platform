@@ -13,6 +13,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchCurrentKp } from '@/lib/api/kp';
+import { limitsFor, type DroneLimits } from '@/lib/limits';
+import type { PilotSettings } from '@/lib/api/pilot';
 import { alertWeatherUrl, evaluateForAlert, parseAlertWeather, type AlertEval, type FlightStatus } from '@/lib/weather/alertEval';
 
 const VAPID_PUBLIC_KEY  = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY  || '';
@@ -28,12 +30,12 @@ function getAdminClient() {
   return createClient(url, key);
 }
 
-async function evalPlace(lat: number, lon: number, kp: number | null): Promise<AlertEval | null> {
+async function evalPlace(lat: number, lon: number, kp: number | null, limits: DroneLimits): Promise<AlertEval | null> {
   try {
     const res = await fetch(alertWeatherUrl(lat, lon), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
     const w = parseAlertWeather(await res.json());
-    return w ? evaluateForAlert({ ...w, kp }) : null;
+    return w ? evaluateForAlert({ ...w, kp }, limits) : null;
   } catch {
     return null;
   }
@@ -70,7 +72,7 @@ export async function GET(req: NextRequest) {
 
   const { data: subscriptions, error } = await supabase
     .from('push_subscriptions')
-    .select('id, endpoint, p256dh, auth, last_lat, last_lon, last_status')
+    .select('id, user_id, endpoint, p256dh, auth, last_lat, last_lon, last_status')
     .not('last_lat', 'is', null)
     .not('last_lon', 'is', null);
 
@@ -93,7 +95,16 @@ export async function GET(req: NextRequest) {
 
   for (const sub of subscriptions) {
     try {
-      const eval_ = await evalPlace(sub.last_lat, sub.last_lon, kp);
+      const { data: profile, error: profileError } = await supabase.from('pilot_profiles').select('settings').eq('user_id', sub.user_id).maybeSingle();
+      if (profileError || !profile) { skipped++; continue; }
+      const settings = (profile.settings ?? {}) as PilotSettings;
+      let drone = null;
+      if (settings.defaultDroneId) {
+        const result = await supabase.from('drones').select('max_gust_kmh,max_wind120_kmh').eq('user_id', sub.user_id).eq('id', settings.defaultDroneId).eq('retired', false).maybeSingle();
+        if (result.error || !result.data) { skipped++; continue; }
+        drone = result.data;
+      }
+      const eval_ = await evalPlace(sub.last_lat, sub.last_lon, kp, limitsFor(drone, settings));
       if (!eval_) { skipped++; continue; }
       const prev = sub.last_status as FlightStatus | null;
 

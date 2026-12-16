@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, FileText, Loader2, X } from 'lucide-react';
 import { signedUrls, uploadFile } from '@/lib/api/pilot';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
-export default function PhotoStrip({ paths, onChange, folder, max = 6, label = 'Agregar foto', allowPdf = false, disabled }: {
+export default function PhotoStrip({ paths, onChange, folder, max = 6, label, allowPdf = false, disabled }: {
   paths: string[];
   onChange: (paths: string[]) => void;
   folder: 'profile' | 'drones' | 'documents' | 'missions';
@@ -15,6 +16,8 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label = '
   allowPdf?: boolean;
   disabled?: boolean;
 }) {
+  const { tr } = useTranslation();
+  const effectiveLabel = label ?? tr('Agregar foto', 'Add photo', 'Adicionar foto');
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label = '
     for (const f of Array.from(files).slice(0, Math.max(0, max - paths.length))) {
       const res = await uploadFile(folder, f);
       if (res.path) added.push(res.path);
-      else { setError(res.error ?? 'No se pudo subir el archivo.'); break; }
+      else { setError(res.error ?? tr('No se pudo subir el archivo.', 'Could not upload file.', 'Não foi possível enviar o arquivo.')); break; }
     }
     if (added.length) onChange([...paths, ...added]);
     setBusy(false);
@@ -71,7 +74,7 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label = '
                   onClick={() => onChange(paths.filter((x) => x !== p))}
                   className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center"
                   style={{ background: 'rgba(0,0,0,0.6)' }}
-                  aria-label="Quitar"
+                  aria-label={tr('Quitar', 'Remove', 'Remover')}
                 >
                   <X className="w-3 h-3 text-white" />
                 </button>
@@ -88,7 +91,7 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label = '
             style={{ border: '1px dashed var(--z-border)', color: 'var(--z-muted)' }}
           >
             {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
-            {busy ? 'Subiendo' : label}
+            {busy ? tr('Subiendo', 'Uploading', 'Enviando') : effectiveLabel}
           </button>
         )}
       </div>

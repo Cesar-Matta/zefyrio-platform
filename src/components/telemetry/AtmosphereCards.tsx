@@ -2,6 +2,7 @@
 // AtmosphereCards — Animated Apple Weather style cards for Visibility & Cloud Base.
 
 import { Eye, Cloud } from "lucide-react";
+import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface AtmosphereCardsProps {
   visibility: string | null;
@@ -10,15 +11,23 @@ interface AtmosphereCardsProps {
 }
 
 export default function AtmosphereCards({ visibility, cloudBase, clouds = null }: AtmosphereCardsProps) {
+  const { tr } = useTranslation();
   const noData = 'var(--color-system-orange)';
   const visNum = visibility === null ? null : parseFloat(visibility);
   const visKnown = visNum !== null && Number.isFinite(visNum);
   const visColor = !visKnown ? noData : visNum >= 10 ? 'var(--color-system-green)' : visNum >= 5 ? '#f59e0b' : 'var(--color-system-red)';
-  const visLabel = !visKnown ? 'Revisar en sitio' : visNum >= 10 ? 'Despejada · VLOS óptimo' : visNum >= 5 ? 'Buena visibilidad' : visNum >= 2 ? 'Bruma / reducida' : 'Niebla densa';
+  const visLabel = !visKnown ? tr('Revisar en sitio', 'Check on site', 'Verificar no local')
+    : visNum >= 10 ? tr('Despejada · VLOS óptimo', 'Clear · optimal VLOS', 'Limpa · VLOS ideal')
+    : visNum >= 5 ? tr('Buena visibilidad', 'Good visibility', 'Boa visibilidade')
+    : visNum >= 2 ? tr('Bruma / reducida', 'Haze / reduced', 'Névoa / reduzida')
+    : tr('Niebla densa', 'Dense fog', 'Neblina densa');
   const mistOpacity = !visKnown ? 0.35 : visNum >= 10 ? 0.1 : visNum >= 5 ? 0.35 : 0.72;
 
   const cloudColor = cloudBase === null ? noData : cloudBase >= 1500 ? 'var(--color-system-green)' : cloudBase >= 500 ? '#f59e0b' : 'var(--color-system-red)';
-  const cloudLabel = cloudBase === null ? 'Revisar cielo' : cloudBase >= 1500 ? 'Techo alto' : cloudBase >= 500 ? 'Techo medio' : 'Nubes bajas';
+  const cloudLabel = cloudBase === null ? tr('Revisar cielo', 'Check the sky', 'Verificar o céu')
+    : cloudBase >= 1500 ? tr('Techo alto', 'High ceiling', 'Teto alto')
+    : cloudBase >= 500 ? tr('Techo medio', 'Medium ceiling', 'Teto médio')
+    : tr('Nubes bajas', 'Low clouds', 'Nuvens baixas');
   const denseClouds = (clouds != null && clouds >= 60) || (cloudBase != null && cloudBase < 1200);
 
   return (
@@ -37,7 +46,7 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
         <div className="flex items-center gap-1.5 relative z-10">
           <Eye className="w-3.5 h-3.5" style={{ color: visColor }} />
           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Visibilidad
+            {tr('Visibilidad', 'Visibility', 'Visibilidade')}
           </span>
         </div>
 
@@ -93,7 +102,7 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
         <div className="flex items-center gap-1.5 relative z-10">
           <Cloud className="w-3.5 h-3.5" style={{ color: cloudColor }} />
           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            Techo de nubes
+            {tr('Techo de nubes', 'Cloud ceiling', 'Teto de nuvens')}
           </span>
         </div>
 
@@ -109,10 +118,10 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
 
         <p className="text-[11px] leading-snug relative z-10" style={{ color: 'var(--z-muted)' }}>
           {cloudBase === null
-            ? 'Base estimada sin lectura.'
+            ? tr('Base estimada sin lectura.', 'No cloud base reading.', 'Sem leitura da base de nuvens.')
             : cloudBase >= 1500
-              ? 'Amplio margen por encima de 400 ft AGL.'
-              : 'Nubosidad cercana al techo de operación.'}
+              ? tr('Amplio margen por encima de 400 ft AGL.', 'Wide margin above 400 ft AGL.', 'Ampla margem acima de 400 ft AGL.')
+              : tr('Nubosidad cercana al techo de operación.', 'Clouds close to your operating ceiling.', 'Nuvens próximas ao teto de operação.')}
         </p>
       </div>
     </div>

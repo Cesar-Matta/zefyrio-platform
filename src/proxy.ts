@@ -3,11 +3,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  const isDevBypass = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true'
+  const isDevBypass = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true'
 
   const isPublicRoute =
     pathname.startsWith('/login') ||
     pathname.startsWith('/demo') ||        // guest demo: signs in anonymously client-side
+    pathname.startsWith('/verify') ||      // public QR mission report verification for clients/authorities
     pathname.startsWith('/auth/') ||       // callback + cualquier ruta de auth
     pathname === '/manifest.json' ||
     pathname === '/sw.js' ||
@@ -49,14 +50,17 @@ export async function proxy(request: NextRequest) {
 
   // Refresca la sesión — DEBE llamarse en cada request para mantener la cookie activa
   const { data: { user } } = await supabase.auth.getUser()
+  const { data: active, error: sessionError } = user ? await supabase.rpc('has_active_pilot_session') : { data: false, error: null }
+  if (sessionError && !isPublicRoute) return NextResponse.json({ error: 'Session validation temporarily unavailable' }, { status: 503 })
+  const signedIn = Boolean(user && active === true)
 
   // Sin sesión y ruta protegida → login
-  if (!user && !isPublicRoute) {
+  if (!signedIn && !isPublicRoute) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
   // Con sesión en login → HUD
-  if (user && pathname.startsWith('/login')) {
+  if (signedIn && pathname.startsWith('/login')) {
     return NextResponse.redirect(new URL('/', request.url))
   }
 
