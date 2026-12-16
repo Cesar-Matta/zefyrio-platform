@@ -9,6 +9,16 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 15 de diciembre de 2026 — Sesiones revocables y correcciones de administración
+
+- Cierre individual y global mediante revocación real de sesiones y tokens de renovación. El cierre global incluye al administrador que lo solicita. Las sesiones antiguas y anónimas quedan fuera del acceso privado, también al recargar y en las políticas de datos. Las comprobaciones del navegador se realizan al entrar, al recuperar foco y cada 30 segundos mientras esté visible.
+- Migración `0012_reliability.sql` aplicada en Supabase. Nuevas funciones privadas de pagos y cierre, y función de comprobación de sesión propia. Las funciones administrativas solo admiten `service_role`. Las políticas de propiedad se conservan y se añade una condición restrictiva de sesión vigente.
+- Registro de pago y activación del plan en una transacción, con identificador estable para reintentos y bloqueo por piloto. La renovación suma días desde el vencimiento vigente. El panel anuncia activación solo cuando el servidor la confirma.
+- Totales de pagos calculados en base de datos sobre todo el historial, tanto en Facturación como en Resumen. La lista de Facturación sigue mostrando los últimos 200 registros del filtro.
+- Bienvenida obligatoria permanece abierta si no se confirmó el guardado del perfil. El registro de actividad devuelve fallo cuando la inserción falla.
+- El modo de desarrollo no puede desactivar la autenticación en producción. Se conserva Google y el código por correo, ambos con identidad de correo. Las cuentas, vuelos y documentos se conservan al revocar sesiones.
+- Pruebas SQL con cambios sintéticos revertidos confirmaron renovación 60+30 días, reintento sin duplicado, reversión por fallo de activación, más de 200 pagos, permisos y rechazo de sesiones inexistentes. Pruebas de API en `scripts/regression-admin.cjs` incorporadas a las dos rondas de validación. Dos rondas completas consecutivas aprobadas con `node scripts/validate-core.cjs`, incluyendo TypeScript, ESLint, idiomas, regresiones y compilación webpack. Publicación y cierre global pendientes de verificar en producción.
+
 ### 15 de diciembre de 2026 — Ficha 360° de usuario, Modo Soporte (Entrar como usuario) y Logbook en vivo, sin publicar
 
 - **Logbook de actividad en tiempo real (`0011_activity_logbook.sql` aplicada en Supabase, `POST /api/telemetry/activity`, `GET /api/admin/activity`, `ActivityTab.tsx`, `VisitTracker.tsx`):** registra entradas, logins, cierres de sesión, funciones y clics en botones/enlaces con IP, país, ciudad, dispositivo y navegador/SO, con actualización automática cada 5 s en `/admin → Logbook en vivo`.

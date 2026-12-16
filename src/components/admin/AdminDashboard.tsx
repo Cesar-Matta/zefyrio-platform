@@ -45,7 +45,7 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   }, []);
 
   const handleSignOutAll = async () => {
-    if (!window.confirm('¿Cerrar sesión a TODOS los pilotos registrados (excepto tu cuenta Superadmin)? Cuando vuelvan a abrir Zefyrio tendrán que iniciar sesión y completar su país/perfil.')) return;
+    if (!window.confirm('¿Cerrar TODAS las sesiones, incluida la tuya? Al recargar, todos tendrán que identificarse con correo. Los vuelos y perfiles se conservarán.')) return;
     setSigningOutAll(true);
     try {
       const res = await fetch('/api/admin/actions', {

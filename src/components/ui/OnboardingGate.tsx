@@ -53,6 +53,26 @@ export default function OnboardingGate() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!pathname || /^\/(login|auth|verify|demo)(\/|$)/.test(pathname)) return;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const res = await fetch('/api/auth/session-status', { cache: 'no-store' });
+        if (!stopped && res.status === 401) {
+          await createClient().auth.signOut({ scope: 'local' });
+          router.replace('/login');
+          router.refresh();
+        }
+      } catch { /* Offline access to cached work stays available. */ }
+    };
+    void check();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 30_000);
+    const onFocus = () => { void check(); };
+    window.addEventListener('focus', onFocus);
+    return () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', onFocus); };
+  }, [pathname, router]);
+
+  useEffect(() => {
     if (!pathname) return;
     if (
       pathname.startsWith('/login') ||
@@ -79,18 +99,8 @@ export default function OnboardingGate() {
           return;
         }
 
-        // 2. Enforce admin force-logout if triggered after the user's last sign-in
-        const forceLogoutAt = typeof user.app_metadata?.force_logout_at === 'string'
-          ? Date.parse(user.app_metadata.force_logout_at)
-          : NaN;
-        const lastSignInMs = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : 0;
-        if (Number.isFinite(forceLogoutAt) && forceLogoutAt > lastSignInMs + 2000) {
-          await supabase.auth.signOut();
-          router.replace('/login');
-          return;
-        }
-
-        // 3. Check if pilot profile already has name & country
+        // Session revocation is checked against the server independently above.
+        // Check if the pilot profile already has name & country.
         const res = await loadProfile();
         if (!alive) return;
         const prof = res.data;
@@ -156,7 +166,7 @@ export default function OnboardingGate() {
         city: cleanCity || null,
       };
       const res = await saveProfile(next);
-      if (res.state === 'error') {
+      if (res.state !== 'live' || !res.data) {
         setError(tr('No se pudo guardar tu perfil. Intenta de nuevo.', 'Could not save your profile. Please try again.', 'Não foi possível salvar seu perfil. Tente novamente.'));
         setSaving(false);
         return;

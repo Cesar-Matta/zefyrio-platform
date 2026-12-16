@@ -117,9 +117,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    await admin.from('activity_logs').insert(rows);
+    const { error } = await admin.from('activity_logs').insert(rows);
+    if (error) return NextResponse.json({ ok: false, recorded: 0 }, { status: 503 });
     return NextResponse.json({ ok: true, recorded: rows.length });
   } catch {
-    return NextResponse.json({ ok: true, recorded: 0 });
+    return NextResponse.json({ ok: false, recorded: 0 }, { status: 503 });
   }
 }

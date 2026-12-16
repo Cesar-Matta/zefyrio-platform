@@ -6,6 +6,7 @@ const commands = [
   [path.join(path.dirname(require.resolve('eslint/package.json')), 'bin/eslint.js'), 'src', '--quiet'],
   ['scripts/i18n-audit.mjs'],
   ['scripts/regression-core.cjs'],
+  ['scripts/regression-admin.cjs'],
   [require.resolve('next/dist/bin/next'), 'build', '--webpack'],
 ];
 for (let round = 1; round <= 2; round++) {

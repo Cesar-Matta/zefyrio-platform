@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadmin, createServiceRoleClient, isSuperadminEmail } from '@/lib/admin/auth';
-import { isMissingTableError, listAllAuthUsers, writeAuditLog } from '@/lib/admin/audit';
+import { isMissingTableError, writeAuditLog } from '@/lib/admin/audit';
 import type { PlanId } from '@/lib/admin/types';
 
 export const dynamic = 'force-dynamic';
@@ -136,13 +136,10 @@ export async function POST(req: Request) {
   if (body.action === 'sign_out_user') {
     const userId = String(body.targetUserId || '').trim();
     if (!userId) return NextResponse.json({ error: 'Falta targetUserId.' }, { status: 400 });
-    // Revoke refresh tokens by updating user metadata timestamp + calling admin signOut if available
-    const { error } = await admin.auth.admin.updateUserById(userId, {
-      app_metadata: { force_logout_at: new Date().toISOString() },
-    });
+    const { data: revoked, error } = await admin.rpc('revoke_pilot_sessions', { p_user_id: userId });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     await writeAuditLog(admin, auth.email, 'sign_out_user', userId, body.targetEmail ?? null);
-    return NextResponse.json({ ok: true, message: 'Sesiones marcadas para cierre.' });
+    return NextResponse.json({ ok: true, revoked, message: 'Sesiones revocadas. El usuario debe volver a identificarse con correo.' });
   }
 
   // 8. Update user plan, expiration and tags
@@ -240,24 +237,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, message: `Cuenta ${targetEmail} eliminada permanentemente.` });
   }
 
-  // 11. Force sign-out all non-superadmin pilots (so next open asks them to sign in & complete profile)
+  // 11. Revoke every session, including the initiating administrator.
   if (body.action === 'sign_out_all_users') {
-    const allUsers = await listAllAuthUsers(admin);
-    const nowIso = new Date().toISOString();
-    let affected = 0;
-
-    for (const u of allUsers) {
-      if (u.id === auth.userId || isSuperadminEmail(u.email)) continue;
-      const { error } = await admin.auth.admin.updateUserById(u.id, {
-        app_metadata: { ...(u.app_metadata ?? {}), force_logout_at: nowIso },
-      });
-      if (!error) affected++;
-    }
-
-    await writeAuditLog(admin, auth.email, 'sign_out_all_users', null, null, { affected });
+    const { data: revoked, error } = await admin.rpc('revoke_pilot_sessions', { p_user_id: null });
+    if (error) return NextResponse.json({ error: error.message }, { status: 503 });
+    await writeAuditLog(admin, auth.email, 'sign_out_all_users', null, null, { revoked });
     return NextResponse.json({
       ok: true,
-      message: `Cierre de sesión aplicado a ${affected} usuarios. Al volver a entrar se les pedirá su perfil y país.`,
+      revoked,
+      message: 'Todas las sesiones fueron revocadas, incluida la tuya. Vuelve a identificarte con correo.',
     });
   }
 

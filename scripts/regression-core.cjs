@@ -27,6 +27,22 @@ function loader(stubs = {}) {
 }
 async function main() {
   const load = loader();
+  const mapText = load('src/lib/i18n/mapText.ts');
+  const point = { id: 'test', name: 'Palmetto (Edificio alto)', typeLabel: 'Edificio', heightM: 120, elevationM: 25 };
+  for (const [locale, expected] of [['es', 'Edificio alto'], ['en', 'Tall building'], ['pt', 'Edifício alto']]) {
+    const tooltip = mapText.pointTooltip('obstacles', point, '#E74C3C', locale);
+    assert.ok(tooltip.includes(expected));
+    assert.ok(tooltip.includes('120 m'));
+    assert.ok(tooltip.includes('Palmetto'));
+  }
+  assert.equal(mapText.localizeMapText('Torre del Mar', 'en'), 'Torre del Mar');
+  assert.equal(mapText.localizeMapText('VOR-DME', 'pt'), 'VOR-DME');
+  assert.ok(mapText.pointTooltip('navaids', { ...point, name: '<script>', identifier: 'ABC', typeLabel: 'VOR', frequency: '113.5 MHz' }, '#fff', 'en').includes('ABC · &#60;script&#62;'));
+  const rule = 'No se permite volar drones a menos de 3 km de un aeródromo';
+  assert.equal(mapText.localizeMapRemark(rule, 'en'), 'Drone flights are not permitted within 3 km of an aerodrome');
+  assert.ok(mapText.localizeMapRemark(rule, 'pt').includes('3 km de um aeródromo'));
+  assert.equal(mapText.localizeMapRemark('Texto externo no catalogado', 'en'), 'Texto externo no catalogado');
+  assert.ok(mapText.pointTooltip('hang-glidings', { ...point, typeLabel: 'Despegue · parapente y ala delta', windDirs: 'O, SO, NO' }, '#fff', 'en').includes('W, SW, NW'));
   const air = load('src/lib/airspaceDecision.ts');
   const input = { kind: 'ready', verified: true, zones: [{ type: 1, name: 'Test', distanceNm: 0.8, floorAtGround: true }] };
   assert.equal(air.airspaceSnapshot(input, null, new Date(), 2).level, 'CAUTION');
@@ -93,4 +109,5 @@ async function main() {
   }
   console.log('PASS airspace failures, explicit verification, saved buffer, full CSV, seconds, sync deduplication, failed deletion, storage exhaustion, pending retention, hourly limits');
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { loader };
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

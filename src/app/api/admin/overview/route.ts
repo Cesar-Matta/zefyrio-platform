@@ -36,7 +36,6 @@ export async function GET(req: Request) {
     const d30Ms = 30 * 86400_000;
     const sinceDate = new Date(nowMs - (rangeDays - 1) * 86400_000);
     const sinceStr = dayIso(sinceDate);
-    const monthStartIso = `${todayStr.slice(0, 7)}-01T00:00:00.000Z`;
 
     const [
       authUsers,
@@ -60,7 +59,7 @@ export async function GET(req: Request) {
         .select('visit_day, visitor_hash, user_id, is_demo, device, country')
         .gte('visit_day', sinceStr)
         .limit(50000),
-      admin.from('payments').select('amount_usd_cents, status, paid_at'),
+      admin.rpc('admin_payment_summary'),
       admin.from('support_tickets').select('status'),
       admin.from('organizations').select('id', { count: 'exact', head: true }),
       admin
@@ -238,19 +237,9 @@ export async function GET(req: Request) {
     }
 
     // Payments aggregation
-    let revenueMonthUsdCents = 0;
-    let revenueTotalUsdCents = 0;
-    if (!paymentsRes.error && paymentsRes.data) {
-      for (const p of paymentsRes.data) {
-        if (p.status === 'paid') {
-          const usd = Number(p.amount_usd_cents || 0);
-          revenueTotalUsdCents += usd;
-          if (p.paid_at && p.paid_at >= monthStartIso) {
-            revenueMonthUsdCents += usd;
-          }
-        }
-      }
-    }
+    if (paymentsRes.error || !paymentsRes.data) throw new Error('No se pudieron consultar los totales completos de pagos.');
+    const revenueMonthUsdCents = Number(paymentsRes.data.monthUsdCents);
+    const revenueTotalUsdCents = Number(paymentsRes.data.totalUsdCents);
 
     // Tickets aggregation
     let openTickets = 0;

@@ -39,25 +39,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const monthStartIso = `${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`;
-  let monthUsdCents = 0;
-  let totalUsdCents = 0;
-  let paidCount = 0;
-  let pendingCount = 0;
-  let refundedCount = 0;
+  const { data: summary, error: summaryError } = await admin.rpc('admin_payment_summary');
+  if (summaryError || !summary) return NextResponse.json({ error: 'No se pudieron calcular los totales completos de pagos.' }, { status: 503 });
 
   const payments: AdminPaymentItem[] = (data ?? []).map((p) => {
     const st = (p.status as PaymentStatus) || 'paid';
     const usd = Number(p.amount_usd_cents ?? 0);
-    if (st === 'paid') {
-      paidCount++;
-      totalUsdCents += usd;
-      if (p.paid_at && p.paid_at >= monthStartIso) monthUsdCents += usd;
-    } else if (st === 'pending') {
-      pendingCount++;
-    } else if (st === 'refunded') {
-      refundedCount++;
-    }
     return {
       id: p.id,
       userId: p.user_id ?? null,
@@ -83,7 +70,7 @@ export async function GET(req: Request) {
     ready: true,
     tableReady: true,
     payments,
-    summary: { monthUsdCents, totalUsdCents, paidCount, pendingCount, refundedCount },
+    summary,
   });
 }
 
@@ -95,6 +82,7 @@ export async function POST(req: Request) {
   if (!admin) return NextResponse.json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY.' }, { status: 503 });
 
   let body: {
+    id?: string;
     userId?: string | null;
     userEmail?: string | null;
     amount?: number;
@@ -126,10 +114,16 @@ export async function POST(req: Request) {
   const provider: PaymentProvider = body.provider && VALID_PROVIDERS.has(body.provider) ? body.provider : 'manual';
   const planGranted = body.planGranted && VALID_PLANS.has(body.planGranted) ? body.planGranted : null;
   const periodDays = body.periodDays && Number(body.periodDays) > 0 ? Math.round(Number(body.periodDays)) : null;
+  if (body.activatePlan && (!body.userId || !planGranted || status !== 'paid')) {
+    return NextResponse.json({ error: 'Para activar el plan necesitas un usuario, un plan y un pago confirmado.' }, { status: 400 });
+  }
+  if (periodDays !== null && (!Number.isSafeInteger(periodDays) || periodDays > 36500)) return NextResponse.json({ error: 'Periodo inválido.' }, { status: 400 });
+  const id = body.id ?? crypto.randomUUID();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: 'Identificador de pago inválido.' }, { status: 400 });
 
   const { data: inserted, error } = await admin
-    .from('payments')
-    .insert({
+    .rpc('record_admin_payment', { p_activate: Boolean(body.activatePlan), p_payment: {
+      id,
       user_id: body.userId || null,
       user_email: body.userEmail?.trim().toLowerCase() || null,
       amount_cents: Math.round(amount * 100),
@@ -143,32 +137,13 @@ export async function POST(req: Request) {
       notes: String(body.notes ?? '').slice(0, 500),
       created_by: auth.email,
       paid_at: new Date().toISOString(),
-    })
-    .select('id')
-    .single();
+    } });
 
   if (error) {
     const missing = isMissingTableError(error);
     return NextResponse.json(
       { error: missing ? 'Falta aplicar la migración 0009_superadmin_platform.sql en Supabase.' : error.message },
       { status: missing ? 409 : 500 },
-    );
-  }
-
-  // Optionally activate/extend user plan automatically when payment is paid
-  if (body.activatePlan && status === 'paid' && body.userId && planGranted) {
-    const expiresAt = periodDays
-      ? new Date(Date.now() + periodDays * 86400_000).toISOString()
-      : null;
-    await admin.from('admin_user_meta').upsert(
-      {
-        user_id: body.userId,
-        plan: planGranted,
-        plan_expires_at: expiresAt,
-        updated_by: auth.email,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' },
     );
   }
 
@@ -181,7 +156,7 @@ export async function POST(req: Request) {
     activatePlan: Boolean(body.activatePlan),
   });
 
-  return NextResponse.json({ ok: true, id: inserted?.id, message: 'Pago registrado correctamente.' });
+  return NextResponse.json({ ok: true, id: inserted?.id, planActivated: inserted?.planActivated === true, message: 'Pago registrado correctamente.' });
 }
 
 export async function PATCH(req: Request) {

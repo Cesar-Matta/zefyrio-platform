@@ -39,6 +39,7 @@ export default function BillingTab({ refreshKey, mrrUsdCents, onNotify, onRefres
   const [notes, setNotes] = useState('');
   const [activatePlan, setActivatePlan] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [paymentId, setPaymentId] = useState(() => crypto.randomUUID());
 
   useEffect(() => {
     let alive = true;
@@ -81,10 +82,15 @@ export default function BillingTab({ refreshKey, mrrUsdCents, onNotify, onRefres
         }
       }
 
+      if (activatePlan && !resolvedUserId) {
+        onNotify('error', 'No se pudo confirmar la cuenta del piloto. El pago no se ha registrado.');
+        return;
+      }
       const res = await fetch('/api/admin/payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: paymentId,
           userId: resolvedUserId,
           userEmail: cleanEmail || null,
           amount: Number(amount),
@@ -98,11 +104,12 @@ export default function BillingTab({ refreshKey, mrrUsdCents, onNotify, onRefres
           activatePlan: activatePlan && Boolean(resolvedUserId),
         }),
       });
-      const data = await res.json() as { ok?: boolean; message?: string; error?: string };
+      const data = await res.json() as { ok?: boolean; message?: string; error?: string; planActivated?: boolean };
       if (!res.ok || !data.ok) {
         onNotify('error', data.error || 'No se pudo registrar el pago.');
       } else {
-        onNotify('ok', resolvedUserId && activatePlan ? 'Pago registrado y plan activado.' : (data.message || 'Pago registrado.'));
+        onNotify('ok', data.planActivated ? 'Pago registrado y plan activado.' : (data.message || 'Pago registrado.'));
+        setPaymentId(crypto.randomUUID());
         setFormOpen(false);
         setUserEmail('');
         setReference('');

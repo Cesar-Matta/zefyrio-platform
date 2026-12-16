@@ -6,6 +6,7 @@ import { CloudRain, Wind, AlertTriangle, FileText, Radio, RadioTower, MapPin, Sh
 import Sheet from '@/components/ui/Sheet';
 import { notamsUrl } from '@/lib/countryCode';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
 import { kt } from '@/lib/units';
 
 interface MetarData {
@@ -88,7 +89,7 @@ export default function SmartAirportMarker({
   notams?: NotamShape[];
   airportInfo?: AirportInfo;
 }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const [open, setOpen] = useState(false);
   const [liveNotams, setLiveNotams] = useState<NotamShape[] | null>(null);
   const [liveAirport, setLiveAirport] = useState<{ name?: string; elevation?: number } | null>(null);
@@ -369,7 +370,7 @@ export default function SmartAirportMarker({
               <div className="text-[12px] font-medium px-3 py-2 rounded-xl flex items-start gap-2"
                 style={{ background: 'rgba(255,149,0,0.12)', border: '1px solid rgba(255,149,0,0.28)', color: 'var(--color-system-orange)' }}>
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{airportInfo.aipRemarks}</span>
+                <span>{localizeMapRemark(airportInfo.aipRemarks, locale)}{locale !== 'es' && localizeMapRemark(airportInfo.aipRemarks, locale) === airportInfo.aipRemarks ? ` (${tr('Texto original', 'Original text', 'Texto original')})` : ''}</span>
               </div>
             )}
 
@@ -403,7 +404,7 @@ export default function SmartAirportMarker({
                 <div className="flex flex-col gap-1.5">
                   {airportInfo.frequencies.map((f, i) => (
                     <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
-                      <span style={{ color: 'var(--z-muted)' }}>{f.name ?? `${tr('Frecuencia', 'Frequency', 'Frequência')} ${i + 1}`}</span>
+                      <span style={{ color: 'var(--z-muted)' }}>{f.name ? localizeMapText(f.name, locale) : `${tr('Frecuencia', 'Frequency', 'Frequência')} ${i + 1}`}</span>
                       <span className="font-bold font-data" style={{ color }}>{f.value} MHz</span>
                     </div>
                   ))}

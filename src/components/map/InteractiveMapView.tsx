@@ -16,6 +16,7 @@ import type { Drone } from '@/lib/api/pilot';
 import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
 import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { pointTooltip, localizeMapText, localizeMapRemark } from '@/lib/i18n/mapText';
 
 interface AirspaceProps {
   type?: number | string;
@@ -126,27 +127,6 @@ const POINT_LAYERS: { id: string; kind: PointKind; color: string }[] = [
   { id: 'hanggliding', kind: 'hang-glidings', color: '#E67E22' },
   { id: 'navaids', kind: 'navaids', color: '#3498DB' },
 ];
-
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** Tooltip text of one OpenAIP point. Names come from OpenAIP, so they are escaped. */
-function pointTooltip(kind: PointKind, p: PointProps, color: string): string {
-  const lines: string[] = [];
-  if (kind === 'obstacles') {
-    lines.push(`${p.typeLabel} · altura ${p.heightM != null ? `${p.heightM} m` : 'desconocida'}`);
-    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
-  } else if (kind === 'hang-glidings') {
-    lines.push(p.typeLabel);
-    if (p.windDirs) lines.push(`Viento apto: ${p.windDirs}`);
-    if (p.elevationM != null) lines.push(`${p.elevationM} m sobre el nivel del mar`);
-  } else {
-    lines.push([p.typeLabel, p.frequency].filter(Boolean).join(' · '));
-  }
-  const title = kind === 'navaids' && p.identifier ? `${p.identifier} · ${p.name}` : p.name;
-  return `<div style="font-size: 10px; font-weight: bold;">${escapeHtml(title)}`
-    + lines.map((l) => `<br/><span style="color: ${color};">${escapeHtml(l)}</span>`).join('')
-    + '</div>';
-}
 
 const POINT_ICON: Record<PointKind, string> = {
   obstacles: `<div style="width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #E74C3C; filter: drop-shadow(0 0 2px #E74C3C);"></div>`,
@@ -285,7 +265,7 @@ interface InteractiveMapViewProps {
 
 export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const groupLabel: Record<string, string> = {
     drones: tr('ZONAS DRON', 'DRONE ZONES', 'ZONAS DE DRONE'),
     airspace: tr('ESPACIO AÉREO', 'AIRSPACE', 'ESPAÇO AÉREO'),
@@ -773,11 +753,11 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           if (!layers[id] || !data) return null;
           return (
             <GeoJSON
-              key={`layer-${kind}-${data.v}`}
+              key={`layer-${kind}-${data.v}-${locale}`}
               data={data as unknown as GeoJSON.FeatureCollection}
               pointToLayer={(f, latlng) => L.marker(latlng, {
                 icon: L.divIcon({ className: 'custom-icon', html: POINT_ICON[kind], iconSize: [16, 16] }),
-              }).bindTooltip(pointTooltip(kind, f.properties as PointProps, color), {
+              }).bindTooltip(pointTooltip(kind, f.properties as PointProps, color, locale), {
                 direction: 'top', offset: [0, -8], className: 'custom-tooltip',
               })}
             />
@@ -801,23 +781,23 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
             >
               <Tooltip sticky>
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
-                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name || typeDef.label}</div>
-                  <div className="opacity-70">{f.properties.typeLabel || typeDef.label}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · CLASE ${f.properties.icaoClass}` : ''}</div>
+                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name ? localizeMapText(f.properties.name, locale) : layerLabel[typeDef.id]}</div>
+                  <div className="opacity-70">{f.properties.typeLabel ? localizeMapText(f.properties.typeLabel, locale) : layerLabel[typeDef.id]}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · ${tr('CLASE', 'CLASS', 'CLASSE')} ${f.properties.icaoClass}` : ''}</div>
                   {f.properties.aerocivil ? (
                     <>
                       {(f.properties.aerocivil.lower || f.properties.aerocivil.upper) && (
-                        <div className="mt-1">LÍMITES: {f.properties.aerocivil.lower ?? '?'} / {f.properties.aerocivil.upper ?? '?'}</div>
+                        <div className="mt-1">{tr('LÍMITES', 'LIMITS', 'LIMITES')}: {f.properties.aerocivil.lower ?? '?'} / {f.properties.aerocivil.upper ?? '?'}</div>
                       )}
                       {f.properties.aerocivil.remarks && (
-                        <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aerocivil.remarks.length > 220 ? `${f.properties.aerocivil.remarks.slice(0, 220)}…` : f.properties.aerocivil.remarks}</div>
+                        <div className="mt-1 max-w-[280px] whitespace-normal">{localizeMapRemark(f.properties.aerocivil.remarks, locale)}{locale !== 'es' && localizeMapRemark(f.properties.aerocivil.remarks, locale) === f.properties.aerocivil.remarks ? ` (${tr('Texto original', 'Original text', 'Texto original')})` : ''}</div>
                       )}
                     </>
                   ) : f.properties.aip && !f.properties.aip.upper ? (
-                    f.properties.aip.remarks && <div className="mt-1 max-w-[220px] whitespace-normal">{f.properties.aip.remarks}</div>
+                    f.properties.aip.remarks && <div className="mt-1 max-w-[280px] whitespace-normal">{localizeMapRemark(f.properties.aip.remarks, locale)}{locale !== 'es' && localizeMapRemark(f.properties.aip.remarks, locale) === f.properties.aip.remarks ? ` (${tr('Texto original', 'Original text', 'Texto original')})` : ''}</div>
                   ) : (
                     <>
-                      <div className="mt-1">LÍMITE SUPERIOR: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
-                      <div className="">LÍMITE INFERIOR: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
+                      <div className="mt-1">{tr('LÍMITE SUPERIOR', 'UPPER LIMIT', 'LIMITE SUPERIOR')}: {f.properties.aip ? f.properties.aip.upper : formatLimit(f.properties.upperLimit)}</div>
+                      <div className="">{tr('LÍMITE INFERIOR', 'LOWER LIMIT', 'LIMITE INFERIOR')}: {f.properties.aip ? f.properties.aip.lower : formatLimit(f.properties.lowerLimit)}</div>
                     </>
                   )}
                 </div>

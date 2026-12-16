@@ -52,3 +52,11 @@ Guía práctica en español para operar `/admin` día a día.
 
 ### 6. Sistema
 - Revisa el estado en vivo de Supabase, Clima, Espacio Aéreo y Push, y consulta la **Bitácora de auditoría** con cada acción ejecutada.
+
+
+## Actualización del 15 de diciembre de 2026
+
+- Cerrar sesión a todos revoca todas las sesiones, incluida la del administrador que pulsa el botón. Al recargar se exige Google o código enviado al correo. Se conservan las cuentas, vuelos y documentos.
+- El registro de pago y la activación del plan se confirman juntos. Si falla la activación, el pago tampoco se registra. Reintentar el mismo envío no duplica el pago.
+- Renovar añade los días al vencimiento vigente cuando todavía queda tiempo. Un plan ilimitado del mismo tipo conserva su duración ilimitada.
+- Los totales de Facturación y Resumen abarcan todo el historial. La tabla de Facturación muestra como máximo los últimos 200 registros del filtro.
