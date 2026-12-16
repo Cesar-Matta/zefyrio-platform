@@ -56,6 +56,39 @@ export function localizeMapRemark(text: string, locale: Locale): string {
   if (text.startsWith(reserve)) return (en ? 'Drone flights over biological reserves require special authorization' : 'Voos de drones sobre reservas biológicas exigem autorização especial') + text.slice(reserve.length);
   const sensitive = /^([^:]+): no se permite volar drones sobre este sitio sensible sin autorización especial\. La cobertura puede estar incompleta$/.exec(text);
   if (sensitive) return `${localizeMapText(sensitive[1], locale)}: ` + (en ? 'drone flights over this sensitive site require special authorization. Coverage may be incomplete' : 'voos de drones sobre este local sensível exigem autorização especial. A cobertura pode estar incompleta');
+
+  // Aerocivil Colombia standard UAS legal notices (6–9 km ring, 6 km airport, heliports, ZNVD)
+  const atsTel = text.match(/Tel\.?\s*([+\d\s()óo/-]{6,45})/i)?.[1]?.trim();
+  if (/Operaci[oó]n restringida para UAS[\s\S]*entre los 6 y los 9 km/i.test(text)) {
+    const telLine = atsTel ? (en ? ` ATS coordination: Tel. ${atsTel}.` : ` Coordenação ATS: Tel. ${atsTel}.`) : '';
+    return en
+      ? `Restricted UAS operation within 9 km (4.8 NM) of the airport ARP. Between 6 and 9 km, flights may operate up to 200 ft (61 m) above the lowest runway threshold elevation. Verify site elevation before flying.${telLine}`
+      : `Operação restrita para UAS num raio de 9 km (4,8 MN) do ARP. Entre 6 e 9 km, é permitido voar até 200 ft (61 m) acima da cabeceira mais baixa da pista. Verifique a elevação do local antes de voar.${telLine}`;
+  }
+  if (/Operaci[oó]n (?:restringida|prohibida) para UAS[\s\S]*(?:6\s*km|3[.,]2\s*MN|aeropuerto)/i.test(text)) {
+    const telLine = atsTel ? (en ? ` ATS: Tel. ${atsTel}.` : ` ATS: Tel. ${atsTel}.`) : '';
+    return en
+      ? `Restricted UAS operation within 6 km (3.2 NM) of the airport reference point (ARP). Official aviation authority authorization is required.${telLine}`
+      : `Operação restrita para UAS num raio de 6 km (3,2 MN) do ponto de referência do aeroporto (ARP). Requer autorização oficial da autoridade aeronáutica.${telLine}`;
+  }
+  if (/helipuerto/i.test(text) && /UAS|dron/i.test(text)) {
+    return en
+      ? 'Restricted UAS operation around heliport (3 km / 1.6 NM radius). Official authorization is required before flying.'
+      : 'Operação restrita para UAS ao redor de heliponto (raio de 3 km / 1,6 MN). Requer autorização oficial antes de voar.';
+  }
+  if (/N[úu]cleo de seguridad de pista ([^\s.]+)(?: \((\d+ m)\))?/i.test(text)) {
+    const m = /N[úu]cleo de seguridad de pista ([^\s.]+)(?: \((\d+ m)\))?/i.exec(text)!;
+    const len = m[2] ? ` (${m[2]})` : '';
+    return en
+      ? `Runway ${m[1]}${len} safety core. Critical takeoff and landing zone.`
+      : `Núcleo de segurança da pista ${m[1]}${len}. Zona crítica de decolagem e pouso.`;
+  }
+  if (/Corredor de aproximaci[oó]n\/despegue alineado a pista ([^\s]+) \(rumbo (\d+)° · ([\d.]+ km)\)/i.test(text)) {
+    const m = /Corredor de aproximaci[oó]n\/despegue alineado a pista ([^\s]+) \(rumbo (\d+)° · ([\d.]+ km)\)/i.exec(text)!;
+    return en
+      ? `Approach/departure corridor aligned with runway ${m[1]} (heading ${m[2]}° · ${m[3]}). Avoid operating drones along aircraft flight paths.`
+      : `Corredor de aproximação/decolagem alinhado à pista ${m[1]} (proa ${m[2]}° · ${m[3]}). Evite operar drones na trajetória de aeronaves.`;
+  }
   return text;
 }
 

@@ -116,6 +116,18 @@ export async function loadExtraDroneZones(): Promise<AirspaceFeature[] | null> {
   return features;
 }
 
+const RUNWAY_CORRIDOR_FILES = ['hn-runways.geojson'];
+
+/** Visual runway-aligned approach/departure corridors ("bow-ties") per country. */
+export async function loadRunwayCorridors(): Promise<AirspaceFeature[]> {
+  const cols = await Promise.all(RUNWAY_CORRIDOR_FILES.map(loadFile));
+  const features: AirspaceFeature[] = [];
+  for (const col of cols) {
+    if (col) features.push(...col.features);
+  }
+  return features;
+}
+
 // ─── Geometría: distancia real a una zona ────────────────────────────────────
 // La distancia a una zona grande no es la distancia a su centro: si el piloto
 // está dentro, la distancia es 0; si está fuera, es la distancia al borde.

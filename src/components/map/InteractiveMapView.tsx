@@ -81,13 +81,13 @@ interface LayerDef { id: string; label: string; icon: LayerIcon; color: string; 
 
 const LAYER_DEFS: LayerDef[] = [
   // Zonas dron (unificadas entre países para no repetir botones en el menú)
-  { id: 'znvd',       label: 'No vuelo drones',       icon: ShieldAlert, color: '#DC2626', group: 'drones',   filter: p => p.type === 'ZNVD' },
+  { id: 'znvd',       label: 'No vuelo drones',       icon: ShieldAlert, color: '#DC2626', group: 'drones',   filter: p => p.type === 'ZNVD' || p.type === 'HN_SENS' },
+  { id: 'runwayCones',label: 'Conos de pista',        icon: Navigation,  color: '#06B6D4', group: 'drones',   filter: p => p.type === 'RWY_CORE' || p.type === 'RWY_CONE' },
   { id: 'adNoFly',    label: 'Aeropuertos · no vuelo', icon: RadioTower, color: '#F97316', group: 'drones',   filter: p => p.type === 'AD6' || p.type === 'HN_CTL' },
   { id: 'aerodromes', label: 'Aeródromos',            icon: RadioTower,  color: '#FB923C', group: 'drones',   filter: p => p.type === 'HN_AD' },
   { id: 'heliports',  label: 'Helipuertos',           icon: Target,      color: '#EC4899', group: 'drones',   filter: p => p.type === 'HEL' || p.type === 'HN_HEL' },
   { id: 'bioReserves',    label: 'Reservas biológicas', icon: ShieldAlert, color: '#DC2626', group: 'drones', filter: p => p.type === 'HN_BIO' },
   { id: 'protectedAreas', label: 'Áreas protegidas',    icon: Shield,      color: '#10B981', group: 'drones', filter: p => p.type === 'HN_PA' },
-  { id: 'sensitiveSites', label: 'Sitios sensibles',    icon: AlertTriangle, color: '#E11D48', group: 'drones', filter: p => p.type === 'HN_SENS' },
   { id: 'adOuter',    label: 'Aeropuertos · 6 a 9 km', icon: RadioTower, color: '#FBBF24', group: 'drones',   filter: p => p.type === 'AD9' },
   { id: 'dep',        label: 'Aviación deportiva',    icon: Wind,        color: '#14B8A6', group: 'drones',   filter: p => p.type === 'DEP' },
   { id: 'range',      label: 'Alcance de tu dron',    icon: DroneIcon,   color: '#22C55E', group: 'drones' },
@@ -106,11 +106,11 @@ const LAYER_DEFS: LayerDef[] = [
   { id: 'rc',         label: 'Aeromodelismo (RC)',    icon: DroneIcon,     color: '#00CED1', group: 'airspace', filter: p => p.activity === ACT.RC },
   { id: 'classE',     label: 'Clase E',               icon: MapPin,        color: '#9B59B6', group: 'airspace', filter: p => p.icaoClass === C.E },
   { id: 'classF',     label: 'Clase F',               icon: MapPin,        color: '#6C3483', group: 'airspace', filter: p => p.icaoClass === C.F },
-  { id: 'classG',     label: 'Clase G',               icon: MapPin,        color: '#27AE60', group: 'airspace', filter: p => p.icaoClass === C.G },
+  { id: 'classG',     label: 'Clase G',               icon: MapPin,        color: '#64748B', group: 'airspace', filter: p => p.icaoClass === C.G },
   // Last on purpose: only catches controlled airspace that no layer above matched
   { id: 'classAD',    label: 'Clase A–D (otros)',     icon: MapPin,        color: '#2E86C1', group: 'airspace', filter: p => typeof p.icaoClass === 'string' && ['A', 'B', 'C', 'D'].includes(p.icaoClass) },
   // Tráfico y aeropuertos
-  { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane,         color: 'var(--color-system-green)', group: 'traffic' },
+  { id: 'adsb',       label: 'Tráfico ADS-B en Vivo', icon: Plane,         color: '#EAB308', group: 'traffic' },
   { id: 'airports',   label: 'Aeropuertos y METAR',   icon: RadioTower,    color: 'var(--color-system-blue)',  group: 'traffic' },
   // Mapa base y clima
   { id: 'satellite',  label: 'Satélite Visual',       icon: Eye,           color: '#94A3B8', group: 'base' },
@@ -138,7 +138,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   classE: false, classF: false, classG: false,
   restricted: true, danger: true, prohibited: true, ctr: true, tma: true, special: false,
   military: true, hanggliding: false, obstacles: false, navaids: false, rc: false, parachuting: false, range: false,
-  znvd: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, sensitiveSites: true, adOuter: false, dep: false,
+  znvd: true, runwayCones: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
   adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
@@ -242,14 +242,16 @@ function formatLimit(limit?: { value?: number; unit?: number; referenceDatum?: n
 }
 
 const createAircraftIcon = (trueTrack: number, category: string) => {
-  const rotate = (trueTrack || 0) - 45;
-  const size = category === '5' ? 28 : 20;
-  const color = category === '7' ? HUD_COLORS.cyan : HUD_COLORS.green;
-  
+  const rotate = trueTrack || 0;
+  const size = category === '5' ? 30 : 24;
+  // Aviation gold (#FACC15) with crisp dark outline (#0F172A) so aircraft stand out
+  // unmistakably over green protected areas, red zones, blue/cyan airspace, and satellite maps.
+  const fill = category === '7' ? '#FDE047' : '#FACC15';
+
   return L.divIcon({
     className: 'adsb-icon',
-    html: `<div style="width: ${size}px; height: ${size}px; transform: rotate(${rotate}deg); filter: drop-shadow(0 0 4px ${color});">
-      <svg viewBox="0 0 24 24" fill="${color}"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+    html: `<div style="width: ${size}px; height: ${size}px; transform: rotate(${rotate}deg); filter: drop-shadow(0 1px 3px rgba(0,0,0,0.7));">
+      <svg viewBox="0 0 24 24" fill="${fill}" stroke="#0F172A" stroke-width="1.35" stroke-linejoin="round"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
     </div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
@@ -274,6 +276,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   };
   const layerLabel: Record<string, string> = {
     znvd: tr('No vuelo drones', 'Drone no-fly', 'Proibido drones'),
+    runwayCones: tr('Conos de pista', 'Runway corridors', 'Cones de pista'),
     adNoFly: tr('Aeropuertos · no vuelo', 'Airports · no-fly', 'Aeroportos · proibido'),
     aerodromes: tr('Aeródromos', 'Aerodromes', 'Aeródromos'),
     heliports: tr('Helipuertos', 'Heliports', 'Helipontos'),
@@ -768,20 +771,30 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         {airspaces.map(({ f, k }, idx) => {
           const typeDef = LAYER_DEFS.find(l => l.filter && l.filter(f.properties));
           if (!typeDef || !layers[typeDef.id]) return null;
+          const isRwyCore = f.properties.type === 'RWY_CORE';
+          const isRwyCone = f.properties.type === 'RWY_CONE';
+          // Zefyrio signature avionics colors for runway corridors:
+          // Deep Crimson-Magenta core (#E11D48) + Electric Cyan dashed approach cones (#06B6D4)
+          const strokeColor = isRwyCore ? '#E11D48' : isRwyCone ? '#06B6D4' : typeDef.color;
+          const fillColor = isRwyCore ? '#E11D48' : isRwyCone ? '#38BDF8' : typeDef.color;
+          const fillOpacity = isRwyCore ? 0.28 : isRwyCone ? 0.22 : 0.2;
+          const weight = isRwyCore ? 2 : isRwyCone ? 1.8 : 1.5;
+          const dashArray = isRwyCone ? '5 4' : undefined;
           return (
             <GeoJSON
               key={`airspace-${k}-${idx}`}
               data={f}
               style={{
-                color: typeDef.color,
-                weight: 1.5,
-                fillColor: typeDef.color,
-                fillOpacity: 0.2
+                color: strokeColor,
+                weight,
+                fillColor,
+                fillOpacity,
+                dashArray,
               }}
             >
               <Tooltip sticky>
                 <div className="font-medium text-[9px] bg-[var(--z-card)] text-[var(--z-text)] p-2 rounded border border-[var(--z-border)]">
-                  <div className="font-bold tracking-wider" style={{ color: typeDef.color }}>{f.properties.name ? localizeMapText(f.properties.name, locale) : layerLabel[typeDef.id]}</div>
+                  <div className="font-bold tracking-wider" style={{ color: strokeColor }}>{f.properties.name ? localizeMapText(f.properties.name, locale) : layerLabel[typeDef.id]}</div>
                   <div className="opacity-70">{f.properties.typeLabel ? localizeMapText(f.properties.typeLabel, locale) : layerLabel[typeDef.id]}{typeof f.properties.icaoClass === 'string' && f.properties.icaoClass !== 'SC' ? ` · ${tr('CLASE', 'CLASS', 'CLASSE')} ${f.properties.icaoClass}` : ''}</div>
                   {f.properties.aerocivil ? (
                     <>
@@ -943,12 +956,12 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         </div>
       )}
 
-      {(layers.openaipChart || (layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS'))) && (
+      {(layers.openaipChart || (layers.znvd && airspaces.some(({ f }) => f.properties.type === 'HN_SENS'))) && (
         <div
           className="absolute bottom-2.5 right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
           style={{ color: 'var(--z-text)', textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
         >
-          {layers.sensitiveSites && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (
+          {layers.znvd && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:opacity-100">
               © OpenStreetMap
             </a>

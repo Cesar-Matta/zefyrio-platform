@@ -66,6 +66,17 @@ export function normalizeAirspaceProps<P extends Record<string, unknown>>(p: P):
     out.typeLabel = TYPE_LABEL[t] ?? 'Espacio aéreo';
     if (MILITARY_TYPES.has(t)) out.activity = 'MIL';
   }
+  // OpenAIP contributors sometimes file TMAs/CTRs under generic type=0 ("OTHER");
+  // promote them by name so the TMA/CTR map layers actually display them.
+  if (out.type === 'OTHER' && typeof out.name === 'string') {
+    if (/\b(TMA|CTA)\b/i.test(out.name)) {
+      out.type = 'TMA';
+      out.typeLabel = 'TMA';
+    } else if (/\b(CTR|ATZ)\b/i.test(out.name)) {
+      out.type = 'CTR';
+      out.typeLabel = 'CTR';
+    }
+  }
   const c = p.icaoClass;
   if (typeof c === 'number') out.icaoClass = CLASS_CODE[c] ?? 'SC'; // 8 = no ICAO class
   const a = p.activity;

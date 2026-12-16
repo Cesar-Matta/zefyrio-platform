@@ -9,7 +9,7 @@ import path from 'path';
 import type { AirspaceFeature } from '@/lib/types/api';
 import { normalizeAirspaceProps } from '@/lib/openaip';
 import { fetchOpenAipCountry } from '@/lib/openaipCountry';
-import { loadAerodromeZones, loadAllAipFeatures, loadExtraDroneZones } from '@/lib/aipBackup';
+import { loadAerodromeZones, loadAllAipFeatures, loadExtraDroneZones, loadRunwayCorridors } from '@/lib/aipBackup';
 import { fetchAerocivil } from '@/lib/aerocivil';
 
 // 'zoom' past 3° because the viewer caps answers at 2000 zones per layer;
@@ -92,9 +92,9 @@ function touchesBox(geometry: unknown, south: string, west: string, north: strin
 }
 
 async function getDroneZonesInBox(south: string, west: string, north: string, east: string) {
-  const [ads, extra] = await Promise.all([loadAerodromeZones(), loadExtraDroneZones()]);
+  const [ads, extra, runways] = await Promise.all([loadAerodromeZones(), loadExtraDroneZones(), loadRunwayCorridors()]);
   const span = Math.max(parseFloat(north) - parseFloat(south), parseFloat(east) - parseFloat(west));
-  const all = [...(ads ?? []), ...(extra ?? [])];
+  const all = [...(ads ?? []), ...(extra ?? []), ...runways];
   return all
     .filter((f) => {
       const t = f.properties?.type;

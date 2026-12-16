@@ -9,6 +9,15 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Panel visual de aeródromo estilo cabina, Conos de pista en Honduras, aviones ADS-B amarillo dorado, TMAs, DJI FlySafe por ciudad y traducción total de Clima/NOTAMs
+
+- **Panel visual de aeródromo estilo cabina y estación METAR más cercana (`src/components/map/AirportAvionicsPanel.tsx`, `src/app/api/aero/route.ts`, `src/components/map/SmartAirportMarker.tsx`):** nuevo tablero de instrumentos SVG nativo (barra de 6 KPIs, brújula 360° con pista real y componente de frente/cruzado, velocímetro `0–45 kt` con ráfagas, perfil de techo de nubes `0–5,000 ft` y METAR crudo) 100 % trilingüe (`ES/EN/PT-BR`). En `/api/aero?icao=...&lat=...&lon=...` se añadió consulta directa a FAA/NOAA AviationWeather + respaldo NOAA TGFTP + búsqueda automática de la estación METAR más cercana con distancia en km para bases militares y aeródromos sin estación propia (como `SKPQ` → `SKQU`).
+- **Conos de pista de Honduras (`scripts/aip/build-hn-runways.mjs`, `public/data/aip/hn-runways.geojson`, `src/lib/aipBackup.ts`, `src/app/api/airspaces/route.ts`, `src/components/map/InteractiveMapView.tsx`):** 30 polígonos reales (núcleo carmesí `#E11D48` + conos cian eléctrico punteado `#06B6D4`/`#38BDF8`) para los 10 aeropuertos con pistas registradas en Honduras bajo la capa activable «Conos de pista».
+- **Aviones ADS-B en amarillo dorado y TMAs en OpenAIP (`src/components/map/InteractiveMapView.tsx`, `src/lib/openaip.ts`):** cambiado el icono de aeronaves ADS-B a amarillo dorado de aviación (`#FACC15`) con contorno oscuro (`#0F172A`) y rumbo alineado al norte real para que destaque sobre zonas verdes, rojas y azules; promovidos automáticamente a `TMA`/`CTR` los espacios de OpenAIP registrados bajo `type=0` cuyo nombre contiene `TMA`, `CTA`, `CTR` o `ATZ`.
+- **Zonas DJI FlySafe (`src/components/vuelo/OfficialMaps.tsx`, `src/components/vuelo/FlightHome.tsx`):** copia automáticamente el nombre de la ciudad para el buscador de DJI y ofrece botones «Copiar ciudad» y «GPS».
+- **Traducción completa de Clima y NOTAMs (`src/components/weather/ForecastCards.tsx`, `src/lib/i18n/localizeDynamic.ts`, `src/components/map/SmartAirportMarker.tsx`, `src/components/telemetry/NotamAlert.tsx`):** 100 % `ES/EN/PT-BR` en las 6 tarjetas/modales de clima y restricciones/NOTAMs.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Filtro «Ocultar mi actividad» en Logbook y redirección `cfyro.vercel.app` → `zefyrio.nodyt.com`
 
 - **Logbook sin ruido propio (`src/app/api/admin/activity/route.ts`, `src/components/admin/ActivityTab.tsx`):** añadido filtro `excludeSelf=1` (activado por defecto como «✓ Ocultando mi actividad») que excluye las sesiones y clics del propio superadministrador tanto de la lista como de los KPIs en vivo (`Activos últimos 15 min`, `Eventos última hora`, `Países hoy`), con botón de 1 clic para volver a verlos si se desea.
