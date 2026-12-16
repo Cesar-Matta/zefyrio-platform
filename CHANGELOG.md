@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Filtro «Ocultar mi actividad» en Logbook y redirección `cfyro.vercel.app` → `zefyrio.nodyt.com`
+
+- **Logbook sin ruido propio (`src/app/api/admin/activity/route.ts`, `src/components/admin/ActivityTab.tsx`):** añadido filtro `excludeSelf=1` (activado por defecto como «✓ Ocultando mi actividad») que excluye las sesiones y clics del propio superadministrador tanto de la lista como de los KPIs en vivo (`Activos últimos 15 min`, `Eventos última hora`, `Países hoy`), con botón de 1 clic para volver a verlos si se desea.
+- **Dominio canónico (`next.config.ts`):** redirección permanente (308) de `cfyro.vercel.app` hacia `https://zefyrio.nodyt.com` para todas las rutas de usuario (conservando rutas `/api/*` y crons de Vercel intactos).
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Traducción completa del PDF Resumen de Vuelos (`ES / EN / PT-BR`), sin publicar
 
 - **PDF Resumen de Vuelos (`src/lib/pilotCardPrint.ts`, `src/components/log/FlightsMapView.tsx`, `src/components/telemetry/FlightAnalytics.tsx`):** localizados al 100 % encabezados, KPIs, tablas, meses, fechas, etiqueta «Sin dron anotado», pie de página, título del archivo PDF y texto al compartir según el idioma activo del usuario (`ES / EN / PT-BR`).

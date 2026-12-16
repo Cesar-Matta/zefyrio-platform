@@ -19,6 +19,7 @@ export async function GET(req: Request) {
   const type = searchParams.get('type') ?? 'all';
   const country = (searchParams.get('country') ?? 'all').trim().toUpperCase();
   const userId = (searchParams.get('userId') ?? '').trim();
+  const excludeSelf = searchParams.get('excludeSelf') === '1';
   const limit = Math.min(200, Math.max(20, Number(searchParams.get('limit') || '100') || 100));
 
   let query = admin
@@ -35,6 +36,8 @@ export async function GET(req: Request) {
   }
   if (userId) {
     query = query.eq('user_id', userId);
+  } else if (excludeSelf && auth.email) {
+    query = query.or(`user_email.is.null,user_email.neq.${auth.email}`);
   }
 
   const { data, error } = await query;
@@ -59,7 +62,14 @@ export async function GET(req: Request) {
   const onlineKeys = new Set<string>();
   const countryCounts = new Map<string, number>();
 
-  let events: AdminActivityItem[] = (data ?? []).map((r) => {
+  const filteredRows = (data ?? []).filter((r) => {
+    if (!excludeSelf || userId) return true;
+    if (r.user_id && r.user_id === auth.userId) return false;
+    if (r.user_email && String(r.user_email).toLowerCase() === auth.email) return false;
+    return true;
+  });
+
+  let events: AdminActivityItem[] = filteredRows.map((r) => {
     const ms = Date.parse(r.created_at);
     if (Number.isFinite(ms)) {
       if (nowMs - ms <= hour1Ms) lastHourEvents++;

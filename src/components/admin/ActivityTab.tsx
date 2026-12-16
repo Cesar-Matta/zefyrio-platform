@@ -39,6 +39,7 @@ export default function ActivityTab({ refreshKey, onSelectUser, onNotify }: Prop
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
+  const [hideSelf, setHideSelf] = useState(true);
 
   const [loading, setLoading] = useState(true);
   const [tableReady, setTableReady] = useState(true);
@@ -61,6 +62,7 @@ export default function ActivityTab({ refreshKey, onSelectUser, onNotify }: Prop
       type: typeFilter,
       country: countryFilter,
       q: query.trim(),
+      excludeSelf: hideSelf ? '1' : '0',
       limit: '120',
     });
     fetch(`/api/admin/activity?${params.toString()}`, { cache: 'no-store' })
@@ -82,7 +84,7 @@ export default function ActivityTab({ refreshKey, onSelectUser, onNotify }: Prop
         setLoading(false);
       });
     return () => { alive = false; };
-  }, [typeFilter, countryFilter, query, tick, refreshKey, onNotify]);
+  }, [typeFilter, countryFilter, query, hideSelf, tick, refreshKey, onNotify]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -200,6 +202,18 @@ export default function ActivityTab({ refreshKey, onSelectUser, onNotify }: Prop
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setHideSelf((v) => !v)}
+            className="px-3 h-8 rounded-full text-[11px] font-semibold shrink-0"
+            style={{
+              background: hideSelf ? 'rgba(52,199,89,0.16)' : 'var(--z-card)',
+              color: hideSelf ? 'var(--color-system-green)' : 'var(--z-muted)',
+              border: `1px solid ${hideSelf ? 'rgba(52,199,89,0.45)' : 'var(--z-border)'}`,
+            }}
+          >
+            {hideSelf ? '✓ Ocultando mi actividad' : 'Mostrar solo otros'}
+          </button>
         </div>
       </div>
 
