@@ -248,11 +248,11 @@ const MISSION_CSS = `
   line-height: 1.4;
 }
 #zefyrio-print-root .cover-qr {
-  width: 124px;
-  height: 124px;
+  width: 132px;
+  height: 132px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  padding: 5px;
+  padding: 6px;
   background: #ffffff;
   flex-shrink: 0;
 }
@@ -653,13 +653,12 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
       if (token && sigShort) {
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zefyrio.nodyt.com';
         const verifyUrl = `${origin}/verify?t=${encodeURIComponent(token)}`;
-        const qrSvg = await QRCode.toString(verifyUrl, {
-          type: 'svg',
-          margin: 2,
+        const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
+          width: 512,
+          margin: 3,
           errorCorrectionLevel: 'L',
           color: { dark: '#000000', light: '#ffffff' },
         });
-        const qrDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`;
         verifyInfo = { qrDataUrl, sigShort, folio: draft.folio };
       }
     }

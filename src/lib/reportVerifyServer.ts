@@ -36,8 +36,8 @@ function compactPayload(p: VerifiedMissionPayload): Record<string, string | numb
   if (!isPlaceholder(p.maxAlt)) out.ma = p.maxAlt;
   if (!isPlaceholder(p.flightsBat)) out.fb = p.flightsBat;
   if (!isPlaceholder(p.media)) out.md = p.media;
-  if (!isPlaceholder(p.weather)) out.w = p.weather.slice(0, 120);
-  if (!isPlaceholder(p.airspace)) out.a = p.airspace.slice(0, 100);
+  if (!isPlaceholder(p.weather)) out.w = p.weather.slice(0, 64);
+  if (!isPlaceholder(p.airspace)) out.a = p.airspace.slice(0, 48);
   if (!isPlaceholder(p.risk)) out.r = p.risk!;
   if (typeof p.radiusM === 'number' && Number.isFinite(p.radiusM)) out.rm = Math.round(p.radiusM);
   if (!isPlaceholder(p.checklists)) out.ch = p.checklists;
