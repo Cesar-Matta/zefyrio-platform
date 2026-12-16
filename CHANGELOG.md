@@ -9,6 +9,11 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Traducción completa del PDF Resumen de Vuelos (`ES / EN / PT-BR`), sin publicar
+
+- **PDF Resumen de Vuelos (`src/lib/pilotCardPrint.ts`, `src/components/log/FlightsMapView.tsx`, `src/components/telemetry/FlightAnalytics.tsx`):** localizados al 100 % encabezados, KPIs, tablas, meses, fechas, etiqueta «Sin dron anotado», pie de página, título del archivo PDF y texto al compartir según el idioma activo del usuario (`ES / EN / PT-BR`).
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Creador automático «Mi dron no está en la lista» y textos limpios de catálogo, sin publicar
 
 - **Dron fuera del catálogo (`src/components/profile/DroneManager.tsx`):** añadido botón «Mi dron no está en la lista · Crear automáticamente» debajo del buscador y en resultados vacíos; toma automáticamente el texto buscado, permite elegir tipo de dron (`Micro`, `Consumo`, `Pro`, `Enterprise`, `Agrícola`, `FPV`, `Ala fija`), asigna límites seguros de viento/peso/autonomía y permite guardar en 1 toque o editar detalles.

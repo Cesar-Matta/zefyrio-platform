@@ -88,7 +88,7 @@ function HoursList({ title, rows }: { title: string; rows: TotalsRow[] }) {
 type PeriodMode = 'day' | 'month' | 'year';
 
 function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMonth: PeriodBucket[]; byYear: PeriodBucket[] }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const [mode, setMode] = useState<PeriodMode>('month');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -167,7 +167,7 @@ function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMont
 }
 
 export default function FlightAnalytics() {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
   const [copied, setCopied] = useState(false);
   const { drones, profile, documents } = usePilotData();
@@ -190,10 +190,10 @@ export default function FlightAnalytics() {
   const cityCountry = [profile?.city, profile?.country].filter(Boolean).join(', ') || null;
 
   const handleShare = async () => {
-    const text = buildPilotShareText(profile?.full_name || 'Piloto', totals);
+    const text = buildPilotShareText(profile?.full_name || tr('Piloto', 'Pilot', 'Piloto'), totals, locale);
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Resumen de vuelos con dron · Zefyrio', text });
+        await navigator.share({ title: tr('Resumen de vuelos con dron · Zefyrio', 'Drone flight summary · Zefyrio', 'Resumo de voos com drone · Zefyrio'), text });
         return;
       }
       await navigator.clipboard.writeText(text);
@@ -204,11 +204,12 @@ export default function FlightAnalytics() {
 
   const handlePrint = () => {
     printPilotCard({
-      pilotName: profile?.full_name || 'Piloto de Dron',
+      pilotName: profile?.full_name || tr('Piloto de Dron', 'Drone Pilot', 'Piloto de Drone'),
       cityCountry,
       licenseNumber: licenseDoc?.number ?? null,
       unit,
       totals,
+      locale,
     });
   };
 
