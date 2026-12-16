@@ -206,8 +206,7 @@ html, body, * {
   color: #0f172a;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  display: flex;
-  flex-direction: column;
+  display: block;
 }
 #zefyrio-print-toolbar {
   position: sticky;
@@ -222,10 +221,14 @@ html, body, * {
   background: #ffffff;
   width: 100%;
   max-width: 860px;
-  margin: 12px auto 32px;
+  margin: 12px auto 40px;
+  padding: 20px 24px 28px;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
+}
+#zefyrio-print-root.zpr-overlay .cover {
+  margin-bottom: 28px;
 }
 @media print {
   html, body {

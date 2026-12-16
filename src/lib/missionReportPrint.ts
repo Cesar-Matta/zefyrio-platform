@@ -290,10 +290,11 @@ const MISSION_CSS = `
 #zefyrio-print-root .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #zefyrio-print-root .photo { border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; height: 110px; background: #f1f5f9; }
 #zefyrio-print-root .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#zefyrio-print-root .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; page-break-inside: avoid; }
-#zefyrio-print-root .sig { border-top: 1.5px solid #091326; padding-top: 5px; margin-top: 34px; font-size: 9.5px; }
+#zefyrio-print-root .sigs-wrap { break-inside: avoid; page-break-inside: avoid; }
+#zefyrio-print-root .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 10px; page-break-inside: avoid; }
+#zefyrio-print-root .sig { border-top: 1.5px solid #091326; padding-top: 4px; margin-top: 22px; font-size: 9.5px; }
 #zefyrio-print-root .sig .role { color: #64748b; font-size: 8.5px; }
-#zefyrio-print-root .ft { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8.5px; color: #64748b; }
+#zefyrio-print-root .ft { margin-top: 8px; padding-top: 5px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8.5px; color: #64748b; }
 #zefyrio-print-root .report-section { break-inside: avoid; page-break-inside: avoid; }
 #zefyrio-print-root h2, #zefyrio-print-root h3 { break-after: avoid; page-break-after: avoid; }
 #zefyrio-print-root tr, #zefyrio-print-root .box, #zefyrio-print-root .photo { break-inside: avoid; page-break-inside: avoid; }
@@ -595,6 +596,7 @@ function buildMissionReportBody(
   ${evidenceHtml}
   ${incidentPhotosHtml}
 
+  <div class="sigs-wrap">
   <div class="sigs">
     <div>
       <div class="sig">
@@ -613,6 +615,7 @@ function buildMissionReportBody(
   <div class="ft">
     <span>${esc(tr('Reporte de Misión · Zefyrio', 'Mission Report · Zefyrio', 'Relatório de Missão · Zefyrio'))}</span>
     <span>${esc(tr('Generado el', 'Generated on', 'Gerado em'))} ${esc(fmtDateTime(new Date().toISOString()))}</span>
+  </div>
   </div>`;
 
   const fileTitle = locale === 'en'

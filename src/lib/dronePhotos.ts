@@ -95,8 +95,10 @@ export const DRONE_PHOTOS: Record<string, string> = {
   'potensic-atom': '/images/drones/potensic-atom.jpg',
 };
 
+const PHOTO_CACHE_VERSION = 'v3';
+
 /** Returns the verified photo path for a specific model, or '' if none exists yet. */
 export function getDronePhoto(catalogId?: string | null): string {
-  if (catalogId && DRONE_PHOTOS[catalogId]) return DRONE_PHOTOS[catalogId];
+  if (catalogId && DRONE_PHOTOS[catalogId]) return `${DRONE_PHOTOS[catalogId]}?${PHOTO_CACHE_VERSION}`;
   return '';
 }

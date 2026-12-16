@@ -9,6 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Vista previa multipágina en pantalla, PDF sin hoja 3 vacía y cache-buster de fotos de drones, sin publicar
+
+- **Vista previa del reporte en pantalla (`src/app/globals.css`):** cambiado `#zefyrio-print-root.zpr-overlay` de `display: flex` a `display: block` y `.zpr-doc` de `overflow: hidden` a `overflow: visible` con separación entre portada y cuerpo, resolviendo el recorte a 1 sola página visible en PC y móvil antes de imprimir.
+- **PDF sin página 3 huérfana (`src/lib/missionReportPrint.ts`):** compactados los márgenes de `.sigs` y `.ft` dentro de `.sigs-wrap` (`break-inside: avoid`) para que el reporte estándar cierre limpio en 2 páginas exactas.
+- **Catálogo de drones (`src/lib/dronePhotos.ts`, `public/images/drones/yuneec-h850.jpg`):** reemplazada `yuneec-h850.jpg` (única coincidencia visual detectada por dHash respecto a `yuneec-h520e.jpg`) y añadido parámetro de caché `?v3` en `getDronePhoto()` para invalidar de inmediato las fotos antiguas en caché del navegador.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — 92/92 fotos únicas de drones (0 duplicados) y corrección de impresión PDF multipágina, sin publicar
 
 - **92/92 fotografías únicas de drones (`src/lib/dronePhotos.ts`, `public/images/drones/*`):** eliminados los 24 duplicados detectados en el catálogo. Reemplazados con 13 fotografías de estudio dedicadas + 11 fotografías oficiales/reales por modelo, optimizadas a **4.58 MB en total** para mantener la app ligera para Play Store y App Store. Verificación automática por hash MD5: `CatalogIds: 92`, `MappedEntries: 92`, `MissingFiles: 0`, `UniqueMD5Hashes: 92`, `DuplicateGroups: 0`.
