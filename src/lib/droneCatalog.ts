@@ -143,15 +143,15 @@ export const DRONE_CATALOG: CatalogDrone[] = [
   { id: 'fpv-longrange-7', manufacturer: 'Custom FPV', model: 'FPV 7" Long Range', category: 'fpv', mtowG: 1150, maxWindKmh: 52, flightTimeMin: 22, cruiseSpeedKmh: 110, radioRangeKm: 15 },
 ];
 
-/** Filter catalog by free text (manufacturer, model, category). */
+/** Filter catalog by free text (manufacturer, model, category). Returns all matching models (no 12-item cap). */
 export function searchDroneCatalog(query: string): CatalogDrone[] {
   const q = query.trim().toLowerCase();
-  if (!q) return DRONE_CATALOG.slice(0, 12);
+  if (!q) return DRONE_CATALOG;
   const terms = q.split(/\s+/).filter(Boolean);
   return DRONE_CATALOG.filter((d) => {
     const hay = `${d.manufacturer} ${d.model} ${d.category}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
-  }).slice(0, 20);
+  });
 }
 
 /** Matches a pilot's saved drone to its closest catalog entry for real photo lookup. */

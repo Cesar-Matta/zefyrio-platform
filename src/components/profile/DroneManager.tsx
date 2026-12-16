@@ -90,10 +90,10 @@ function guessCategory(drone: Drone): DroneCategory {
   return 'consumer';
 }
 
-export default function DroneManager() {
+export default function DroneManager({ startAdding = false }: { startAdding?: boolean } = {}) {
   const { tr } = useTranslation();
   const { drones, state } = usePilotData();
-  const [editing, setEditing] = useState<Omit<Drone, 'user_id'> | null>(null);
+  const [editing, setEditing] = useState<Omit<Drone, 'user_id'> | null>(() => (startAdding ? blankDrone() : null));
   const blocked = stateMessage(state);
   const canSave = state === 'live';
 
@@ -359,8 +359,15 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
               })}
             </div>
 
-            {/* Visual card grid */}
-            <div className="max-h-[420px] overflow-y-auto pr-0.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {/* Visual card grid — full natural scroll, shows all matching drones (up to all 92) */}
+            <p className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
+              {tr(
+                `Mostrando ${catalogResults.length} modelos`,
+                `Showing ${catalogResults.length} models`,
+                `Mostrando ${catalogResults.length} modelos`
+              )}
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
               {catalogResults.map((c) => {
                 const theme = CAT_THEME[c.category];
                 const selected = pickedId === c.id;
