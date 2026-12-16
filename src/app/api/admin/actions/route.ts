@@ -276,15 +276,16 @@ export async function POST(req: Request) {
     const { data: linkData, error } = await admin.auth.admin.generateLink({
       type: 'magiclink',
       email,
-      options: { redirectTo: `${origin}/auth/callback` },
     });
-    if (error || !linkData?.properties?.action_link) {
+    const hashedToken = linkData?.properties?.hashed_token;
+    if (error || !hashedToken) {
       return NextResponse.json({ error: error?.message || 'No se pudo generar el enlace de acceso.' }, { status: 500 });
     }
+    const supportLink = `${origin}/auth/callback?token_hash=${encodeURIComponent(hashedToken)}&type=magiclink&next=/`;
     await writeAuditLog(admin, auth.email, 'impersonate_user', body.targetUserId ?? null, email, { reason });
     return NextResponse.json({
       ok: true,
-      link: linkData.properties.action_link,
+      link: supportLink,
       message: 'Enlace temporal de 1 solo uso generado. Ábrelo en ventana incógnito.',
     });
   }
