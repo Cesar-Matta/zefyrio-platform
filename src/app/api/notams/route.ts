@@ -57,6 +57,100 @@ function zoneDistanceNm(geom: GeoPolygon | null | undefined, lat: number, lon: n
   return c ? getDistanceNm(lat, lon, c[0], c[1]) : null;
 }
 
+// ─── Official FAA ArcGIS Airspace (Class B/C/D + Special Use P/R/D/W/A) ─────
+// Free, authoritative, commercial-safe US airspace source (no API key needed).
+interface FaaArcGisFeature {
+  properties?: {
+    CLASS?: string;
+    NAME?: string;
+    IDENT?: string;
+    TYPE_CODE?: string;
+    LOWER_VAL?: number | string | null;
+    UPPER_VAL?: number | string | null;
+  };
+  geometry?: GeoPolygon | null;
+}
+
+async function fetchFaaArcGisZones(lat: number, lon: number, radiusNm: number): Promise<AirspaceFeature[] | null> {
+  try {
+    const degLat = Math.max(0.25, radiusNm / 60);
+    const degLon = degLat / Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+    const geom = encodeURIComponent(JSON.stringify({
+      xmin: lon - degLon,
+      ymin: lat - degLat,
+      xmax: lon + degLon,
+      ymax: lat + degLat,
+      spatialReference: { wkid: 4326 },
+    }));
+    const baseUrl = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services';
+    const params = `f=geojson&geometryType=esriGeometryEnvelope&geometry=${geom}&inSR=4326&outSR=4326&outFields=CLASS,NAME,IDENT,TYPE_CODE,LOWER_VAL,UPPER_VAL`;
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6500);
+    const [classRes, suaRes] = await Promise.all([
+      fetch(`${baseUrl}/Class_Airspace/FeatureServer/0/query?${params}`, { signal: ctrl.signal }).catch(() => null),
+      fetch(`${baseUrl}/Special_Use_Airspace/FeatureServer/0/query?${params}`, { signal: ctrl.signal }).catch(() => null),
+    ]);
+    clearTimeout(timer);
+
+    if ((!classRes || !classRes.ok) && (!suaRes || !suaRes.ok)) return null;
+
+    const out: AirspaceFeature[] = [];
+    const parseFeet = (v: unknown): number | undefined => {
+      if (typeof v === 'number' && Number.isFinite(v)) return v;
+      if (typeof v === 'string') {
+        const n = parseFloat(v);
+        if (Number.isFinite(n)) return n;
+      }
+      return undefined;
+    };
+
+    if (classRes && classRes.ok) {
+      const json = await classRes.json() as { features?: FaaArcGisFeature[] };
+      for (const f of json.features ?? []) {
+        const cls = f.properties?.CLASS;
+        const type = cls === 'B' || cls === 'C' ? 7 : cls === 'D' ? 4 : null;
+        if (!type || !f.geometry) continue;
+        const lowerVal = parseFeet(f.properties?.LOWER_VAL);
+        out.push({
+          type: 'Feature',
+          properties: {
+            name: f.properties?.NAME || f.properties?.IDENT || `Class ${cls}`,
+            type,
+            country: 'US',
+            lowerLimit: lowerVal !== undefined ? { value: lowerVal, unit: 1, referenceDatum: 0 } : undefined,
+          } as AirspaceFeature['properties'],
+          geometry: f.geometry,
+        });
+      }
+    }
+
+    if (suaRes && suaRes.ok) {
+      const json = await suaRes.json() as { features?: FaaArcGisFeature[] };
+      for (const f of json.features ?? []) {
+        const tc = f.properties?.TYPE_CODE;
+        const type = tc === 'P' ? 3 : tc === 'R' ? 1 : (tc === 'D' || tc === 'W' || tc === 'A') ? 2 : null;
+        if (!type || !f.geometry) continue;
+        const lowerVal = parseFeet(f.properties?.LOWER_VAL);
+        out.push({
+          type: 'Feature',
+          properties: {
+            name: f.properties?.NAME || f.properties?.IDENT || `SUA ${tc}`,
+            type,
+            country: 'US',
+            lowerLimit: lowerVal !== undefined ? { value: lowerVal, unit: 1, referenceDatum: 0 } : undefined,
+          } as AirspaceFeature['properties'],
+          geometry: f.geometry,
+        });
+      }
+    }
+
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 // ─── FAA NOTAM API ───────────────────────────────────────────────────────────
 // Docs: https://api.faa.gov/s/ → "NOTAM API". Register (free) for client_id /
 // client_secret and set FAA_NOTAM_CLIENT_ID / FAA_NOTAM_CLIENT_SECRET.
@@ -307,23 +401,36 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // ── 3) Fallback: nearby restricted airspaces (OpenAIP / official AIP / local)
+  // ── 3) Official US FAA ArcGIS Airspace (fast, free, authoritative for USA) ─
   let features: AirspaceFeature[] = [];
+  let usedFaaOfficial = false;
+  const inUsBounds = country === 'US' || (lat >= 18 && lat <= 72 && lon >= -170 && lon <= -65 && !country);
 
   try {
+    let usedLive = false;
+    if (inUsBounds) {
+      const faaZones = await fetchFaaArcGisZones(lat, lon, radius);
+      if (faaZones !== null) {
+        features = faaZones;
+        usedFaaOfficial = true;
+        usedLive = true;
+      }
+    }
+
     // OpenAIP only counts when it has zones for the pilot's country: an empty
     // country (e.g. Honduras) means "no data", never "clear".
-    let usedLive = false;
-    const live = await fetchOpenAipCountry(country);
-    if (live.status === 'ok') {
-      features = live.items.map((item) => ({
-        type: "Feature" as const,
-        properties: item as AirspaceFeature['properties'],
-        geometry: item.geometry as GeoPolygon | null,
-      }));
-      usedLive = true;
-    } else if (live.status.startsWith('http_') || live.status === 'error') {
-      console.warn(`[NOTAMs] OpenAIP ${live.status} for country ${country}. Falling back to official AIP / local data.`);
+    if (!usedLive) {
+      const live = await fetchOpenAipCountry(country);
+      if (live.status === 'ok') {
+        features = live.items.map((item) => ({
+          type: "Feature" as const,
+          properties: item as AirspaceFeature['properties'],
+          geometry: item.geometry as GeoPolygon | null,
+        }));
+        usedLive = true;
+      } else if (live.status.startsWith('http_') || live.status === 'error') {
+        console.warn(`[NOTAMs] OpenAIP ${live.status} for country ${country}. Falling back to official AIP / local data.`);
+      }
     }
 
     // Backup when OpenAIP is not available.
@@ -442,7 +549,7 @@ export async function GET(req: NextRequest) {
     // pilot's own country, or the local file's area can confirm that.
     // Anywhere else an empty result means "we don't know", not "clear".
     const verified = adZones !== null && extraZones !== null && (usedLive || backup !== null || localCovers(localFeatures, lat, lon));
-    const source = usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
+    const source = usedFaaOfficial ? 'faa-official' : usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
     return NextResponse.json({ items: [...extraFaa, ...items], source, verified, backup, fetchedAt: Date.now() });
   } catch (err) {

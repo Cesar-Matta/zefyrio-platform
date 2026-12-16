@@ -12,6 +12,7 @@ import {
 import { useStore, type FlightStatus, type TelemetryData } from '@/store/useStore';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeText } from '@/lib/i18n/localizeDynamic';
 import { usePilotData, usePilotSettings, patchPilotData } from '@/components/profile/usePilotData';
 import { droneLabel, saveProfile } from '@/lib/api/pilot';
 import { fromKmh, WIND_UNIT_LABEL, formatDistKm, type WindUnit } from '@/lib/units';
@@ -66,7 +67,7 @@ export default function InicioHome({
   onOpenLocationSearch,
   onNavigate,
 }: InicioHomeProps) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const { isDark } = useTheme();
   const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
@@ -133,6 +134,13 @@ export default function InicioHome({
     });
   }, [data.windForecast, win]);
 
+  const exactReason =
+    airVerdict.level !== 'GO' && airVerdict.message
+      ? localizeText(airVerdict.message, locale)
+      : data.aiMessage
+        ? localizeText(data.aiMessage, locale)
+        : null;
+
   // Status hero styling — faithful to PLAN_INICIO_VISUAL.md in both Dark Navy and Light mode
   const heroTone =
     combinedStatus === 'GO'
@@ -153,7 +161,7 @@ export default function InicioHome({
       : combinedStatus === 'NO-GO'
         ? {
             title: tr('NO VOLAR', 'DO NOT FLY', 'NÃO VOAR'),
-            sub: tr('Condiciones o espacio aéreo fuera de límites', 'Conditions or airspace outside limits', 'Condições ou espaço aéreo fora dos limites'),
+            sub: exactReason || tr('Condiciones o espacio aéreo fuera de límites', 'Conditions or airspace outside limits', 'Condições ou espaço aéreo fora dos limites'),
             bg: isDark
               ? 'linear-gradient(135deg, rgba(125, 24, 28, 0.48) 0%, rgba(46, 14, 20, 0.82) 100%)'
               : 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)',
@@ -167,9 +175,7 @@ export default function InicioHome({
           }
         : {
             title: tr('VOLAR CON PRECAUCIÓN', 'FLY WITH CAUTION', 'VOAR COM ATENÇÃO'),
-            sub: airVerdict.level === 'CAUTION' && as && !as.verified
-              ? tr('Revisa restricciones de espacio aéreo antes de despegar', 'Verify airspace restrictions before takeoff', 'Verifique restrições do espaço aéreo antes de decolar')
-              : tr('Revisa ráfagas, nubosidad o alertas activas', 'Review gusts, clouds, or active alerts', 'Revise rajadas, nuvens ou alertas ativos'),
+            sub: exactReason || tr('Revisa ráfagas, nubosidad o espacio aéreo', 'Review gusts, clouds, or airspace', 'Revise rajadas, nuvens ou espaço aéreo'),
             bg: isDark
               ? 'linear-gradient(135deg, rgba(132, 78, 12, 0.44) 0%, rgba(44, 28, 12, 0.82) 100%)'
               : 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
