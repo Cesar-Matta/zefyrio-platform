@@ -12,6 +12,7 @@ import { useActiveDrone, usePilotSettings } from "@/components/profile/usePilotD
 import { limitsFor } from "@/lib/limits";
 
 import FlightHome from "@/components/vuelo/FlightHome";
+import InicioHome from "@/components/inicio/InicioHome";
 import KpTimelineScrubber from "@/components/weather/KpTimelineScrubber";
 import FlightLog from "@/components/telemetry/FlightLog";
 import FlightAnalytics from "@/components/telemetry/FlightAnalytics";
@@ -35,7 +36,7 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 import { trackFeature } from "@/lib/telemetry/trackFeature";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<TabId>('vuelo');
+  const [activeTab, setActiveTab] = useState<TabId>('inicio');
   const [climaView, setClimaView] = useState<'horas' | 'dias' | 'viento'>('horas');
   const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
   const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
@@ -363,7 +364,7 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setActiveTab('vuelo')}
+                onClick={() => setActiveTab('inicio')}
                 className="flex items-center gap-2 flex-1 min-w-0 text-left"
               >
                 <img
@@ -376,6 +377,7 @@ export default function Home() {
               {/* Desktop horizontal navigation bar */}
               <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                 {([
+                  ['inicio', tr('Inicio', 'Home', 'Início')],
                   ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
                   ['clima', tr('Clima', 'Weather', 'Clima')],
                   ['mapa', tr('Mapa', 'Map', 'Mapa')],
@@ -415,7 +417,8 @@ export default function Home() {
               />
             </div>
 
-            {/* Place being shown */}
+            {/* Place being shown (hidden on Inicio which has its own full-width location bar) */}
+            {activeTab !== 'inicio' && (
             <div className="flex items-center gap-2 min-w-0">
               <MapPin className="w-4 h-4 shrink-0" style={{ color: viewingAirport ? 'var(--color-system-orange)' : 'var(--z-cyan)' }} />
               <div className="flex-1 min-w-0">
@@ -463,6 +466,7 @@ export default function Home() {
                 </button>
               )}
             </div>
+            )}
           </header>
         )}
 
@@ -566,14 +570,14 @@ export default function Home() {
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveTab('vuelo')}
+                      onClick={() => setActiveTab('inicio')}
                       className="pointer-events-auto flex items-center gap-2 px-3 h-[42px] rounded-full shadow-lg shrink-0"
                       style={{
                         background: 'var(--z-nav-bg)',
                         border: '0.5px solid var(--z-border)',
                         backdropFilter: 'var(--z-glass-blur)',
                       }}
-                      aria-label="Ir al inicio de Zefyrio"
+                      aria-label={tr('Ir al inicio de Zefyrio', 'Go to Zefyrio home', 'Ir ao início do Zefyrio')}
                     >
                       <img
                         src={isDark ? "/logo-dark.png" : "/logo-light.png"}
@@ -594,6 +598,7 @@ export default function Home() {
                       }}
                     >
                       {([
+                        ['inicio', tr('Inicio', 'Home', 'Início')],
                         ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
                         ['clima', tr('Clima', 'Weather', 'Clima')],
                         ['mapa', tr('Mapa', 'Map', 'Mapa')],
@@ -707,6 +712,20 @@ export default function Home() {
                   {tr('⚠️ Modo Demo — Sin señal GPS', '⚠️ Demo Mode — No GPS fix', '⚠️ Modo Demo — Sem sinal GPS')}
                 </span>
               </div>
+            )}
+
+            {activeTab === 'inicio' && (
+              <InicioHome
+                data={telemetryData}
+                lat={effectiveLat}
+                lon={effectiveLon}
+                locationLabel={placeTitle}
+                onOpenLocationSearch={() => setSearchOpen(true)}
+                onNavigate={(nextTab) => {
+                  if (nextTab !== 'mapa') setShowWindy(false);
+                  setActiveTab(nextTab);
+                }}
+              />
             )}
 
             {activeTab === 'vuelo' && (

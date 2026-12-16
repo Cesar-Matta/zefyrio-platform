@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/admin/auth';
 export const dynamic = 'force-dynamic';
 
 const ALLOWED_FEATURES = new Set([
+  'tab_inicio',
   'tab_vuelo',
   'tab_clima',
   'tab_mapa',

@@ -1,6 +1,7 @@
 // Lightweight fire-and-forget feature usage tracker (feeds both feature_events & live activity_logs).
 
 export type TrackableFeature =
+  | 'tab_inicio'
   | 'tab_vuelo'
   | 'tab_clima'
   | 'tab_mapa'
@@ -22,6 +23,7 @@ export type TrackableFeature =
   | 'onboarding_completed';
 
 const FEATURE_ACTION_NAMES: Record<TrackableFeature, string> = {
+  tab_inicio: 'Abrió pantalla Inicio',
   tab_vuelo: 'Abrió pestaña Vuelo',
   tab_clima: 'Abrió pestaña Clima',
   tab_mapa: 'Abrió pestaña Mapa',

@@ -11,7 +11,8 @@ import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/For
 import PhotoStrip from './PhotoStrip';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { KMH_PER_KT, kt } from '@/lib/units';
-import { searchDroneCatalog, type CatalogDrone, type DroneCategory } from '@/lib/droneCatalog';
+import { searchDroneCatalog, matchCatalogDrone, type CatalogDrone, type DroneCategory } from '@/lib/droneCatalog';
+import { getDronePhoto } from '@/lib/dronePhotos';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type NumField = 'flight_time_min' | 'cruise_speed_kmh' | 'radio_range_km' | 'max_gust_kmh' | 'max_wind120_kmh';
@@ -53,95 +54,28 @@ const CAT_THEME: Record<DroneCategory, { bg: string; accent: string }> = {
   'fixed-wing': { bg: 'linear-gradient(135deg,#0C1A2A 0%,#0E4D64 100%)', accent: '#2DD4BF' },
 };
 
-/** Distinct studio-lit vector silhouette per aircraft class so every catalog card looks premium. */
-function DroneIllustration({ category, accent, className = 'w-full h-20' }: { category: DroneCategory; accent: string; className?: string }) {
-  if (category === 'fixed-wing') {
-    return (
-      <svg viewBox="0 0 180 76" className={className} fill="none" aria-hidden="true">
-        <ellipse cx="90" cy="60" rx="58" ry="6" fill="rgba(0,0,0,0.35)" />
-        <path d="M90 14 L162 42 L158 49 L98 37 L95 54 L112 60 L110 64 L90 59 L70 64 L68 60 L85 54 L82 37 L22 49 L18 42 Z" fill="rgba(255,255,255,0.92)" />
-        <path d="M90 14 L96 36 L90 54 L84 36 Z" fill={accent} opacity="0.85" />
-        <circle cx="90" cy="24" r="3" fill="#0F172A" />
-      </svg>
-    );
-  }
-  if (category === 'fpv') {
-    return (
-      <svg viewBox="0 0 180 76" className={className} fill="none" aria-hidden="true">
-        <ellipse cx="90" cy="62" rx="46" ry="5" fill="rgba(0,0,0,0.35)" />
-        {/* Cinewhoop ducted guards */}
-        <ellipse cx="46" cy="34" rx="22" ry="11" stroke={accent} strokeWidth="3.5" fill="rgba(255,255,255,0.08)" />
-        <ellipse cx="134" cy="34" rx="22" ry="11" stroke={accent} strokeWidth="3.5" fill="rgba(255,255,255,0.08)" />
-        <ellipse cx="56" cy="48" rx="18" ry="8" stroke="rgba(255,255,255,0.65)" strokeWidth="2.5" fill="rgba(255,255,255,0.06)" />
-        <ellipse cx="124" cy="48" rx="18" ry="8" stroke="rgba(255,255,255,0.65)" strokeWidth="2.5" fill="rgba(255,255,255,0.06)" />
-        <rect x="66" y="27" width="48" height="22" rx="9" fill="rgba(255,255,255,0.92)" />
-        <circle cx="90" cy="38" r="7" fill="#0F172A" stroke={accent} strokeWidth="2" />
-        <circle cx="90" cy="38" r="2.5" fill={accent} />
-      </svg>
-    );
-  }
-  if (category === 'agri') {
-    return (
-      <svg viewBox="0 0 180 76" className={className} fill="none" aria-hidden="true">
-        <ellipse cx="90" cy="64" rx="56" ry="5" fill="rgba(0,0,0,0.35)" />
-        {/* Heavy coaxial 6/8-rotor agricultural booms */}
-        <line x1="22" y1="22" x2="158" y2="22" stroke="rgba(255,255,255,0.75)" strokeWidth="3" strokeLinecap="round" />
-        <line x1="40" y1="30" x2="140" y2="30" stroke="rgba(255,255,255,0.55)" strokeWidth="2.5" strokeLinecap="round" />
-        <ellipse cx="26" cy="18" rx="18" ry="3.5" fill={accent} opacity="0.7" />
-        <ellipse cx="154" cy="18" rx="18" ry="3.5" fill={accent} opacity="0.7" />
-        <ellipse cx="56" cy="24" rx="15" ry="3" fill="rgba(255,255,255,0.7)" />
-        <ellipse cx="124" cy="24" rx="15" ry="3" fill="rgba(255,255,255,0.7)" />
-        {/* Spray tank */}
-        <rect x="70" y="24" width="40" height="24" rx="7" fill="rgba(255,255,255,0.94)" />
-        <rect x="77" y="31" width="26" height="12" rx="3" fill={accent} opacity="0.85" />
-        {/* Landing skids */}
-        <path d="M68 48 L60 58 M112 48 L120 58 M52 58 L128 58" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (category === 'enterprise') {
-    return (
-      <svg viewBox="0 0 180 76" className={className} fill="none" aria-hidden="true">
-        <ellipse cx="90" cy="64" rx="50" ry="5" fill="rgba(0,0,0,0.35)" />
-        <path d="M30 24 L72 34 L108 34 L150 24" stroke="rgba(255,255,255,0.85)" strokeWidth="4" strokeLinecap="round" />
-        <ellipse cx="30" cy="19" rx="22" ry="3.5" fill={accent} opacity="0.8" />
-        <ellipse cx="150" cy="19" rx="22" ry="3.5" fill={accent} opacity="0.8" />
-        <rect x="64" y="25" width="52" height="18" rx="5" fill="rgba(255,255,255,0.94)" />
-        {/* RTK dome */}
-        <rect x="82" y="18" width="16" height="7" rx="3" fill={accent} />
-        {/* Dual thermal/zoom gimbal */}
-        <rect x="78" y="43" width="24" height="12" rx="4" fill="#0F172A" stroke={accent} strokeWidth="1.5" />
-        <circle cx="85" cy="49" r="3" fill={accent} />
-        <circle cx="95" cy="49" r="3" fill="#38BDF8" />
-        <path d="M64 43 L56 59 M116 43 L124 59" stroke="rgba(255,255,255,0.7)" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  // Micro / Consumer / Pro foldable quadcopter
-  const bodyW = category === 'micro' ? 36 : category === 'pro' ? 48 : 42;
-  const bodyX = 90 - bodyW / 2;
+/** Real downloaded drone photograph (Wikimedia Commons) with clean studio framing. */
+function DronePhoto({
+  catalogId,
+  category,
+  alt,
+  className = 'w-full h-24',
+}: {
+  catalogId?: string | null;
+  category: DroneCategory;
+  alt: string;
+  className?: string;
+}) {
+  const src = getDronePhoto(catalogId, category);
+  if (!src) return null;
   return (
-    <svg viewBox="0 0 180 76" className={className} fill="none" aria-hidden="true">
-      <ellipse cx="90" cy="61" rx="44" ry="5" fill="rgba(0,0,0,0.3)" />
-      {/* Foldable arms */}
-      <path d="M34 26 L72 36 M146 26 L108 36 M46 46 L72 41 M134 46 L108 41" stroke="rgba(255,255,255,0.85)" strokeWidth="3.5" strokeLinecap="round" />
-      {/* Spinning rotor discs */}
-      <ellipse cx="34" cy="22" rx="22" ry="3.5" fill={accent} opacity="0.78" />
-      <ellipse cx="146" cy="22" rx="22" ry="3.5" fill={accent} opacity="0.78" />
-      <ellipse cx="46" cy="43" rx="16" ry="2.8" fill="rgba(255,255,255,0.55)" />
-      <ellipse cx="134" cy="43" rx="16" ry="2.8" fill="rgba(255,255,255,0.55)" />
-      {/* Sleek fuselage */}
-      <rect x={bodyX} y="29" width={bodyW} height="17" rx="8" fill="rgba(255,255,255,0.95)" />
-      {/* Gimbal camera */}
-      <circle cx="90" cy="47" r="6" fill="#0F172A" stroke={accent} strokeWidth="2" />
-      <circle cx="90" cy="47" r="2.2" fill={accent} />
-      {category === 'pro' && (
-        <>
-          <circle cx="82" cy="36" r="2" fill={accent} />
-          <circle cx="98" cy="36" r="2" fill={accent} />
-        </>
-      )}
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      className={`${className} object-cover`}
+    />
   );
 }
 
@@ -191,8 +125,8 @@ export default function DroneManager() {
           className="rounded-[24px] p-6 text-center flex flex-col items-center gap-2"
           style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
         >
-          <div className="w-28 h-16 rounded-2xl flex items-center justify-center mb-1" style={{ background: CAT_THEME.pro.bg }}>
-            <DroneIllustration category="pro" accent={CAT_THEME.pro.accent} className="w-24 h-12" />
+          <div className="w-36 h-24 rounded-2xl overflow-hidden mb-1" style={{ background: CAT_THEME.pro.bg }}>
+            <DronePhoto catalogId="dji-mini-4-pro" category="pro" alt="DJI Mini 4 Pro" className="w-full h-full" />
           </div>
           <p className="text-[15px] font-bold" style={{ color: 'var(--z-text)' }}>
             {tr('Tu hangar está vacío', 'Your hangar is empty', 'Seu hangar está vazio')}
@@ -216,7 +150,8 @@ export default function DroneManager() {
 function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
   const { tr } = useTranslation();
   const left = drone.registration_expires ? daysUntil(drone.registration_expires) : null;
-  const cat = guessCategory(drone);
+  const matched = matchCatalogDrone(drone);
+  const cat = matched?.category ?? guessCategory(drone);
   const theme = CAT_THEME[cat];
   return (
     <button
@@ -225,8 +160,8 @@ function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
       className="w-full flex items-center gap-3 px-3.5 py-3 border-b last:border-b-0 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
       style={{ borderColor: 'var(--z-border)' }}
     >
-      <div className="w-14 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden" style={{ background: theme.bg }}>
-        <DroneIllustration category={cat} accent={theme.accent} className="w-12 h-9" />
+      <div className="w-16 h-12 rounded-xl shrink-0 overflow-hidden" style={{ background: theme.bg }}>
+        <DronePhoto catalogId={matched?.id} category={cat} alt={droneLabel(drone) || 'Drone'} className="w-full h-full" />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>
@@ -440,19 +375,24 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
                       border: `1.5px solid ${selected ? 'var(--color-system-blue)' : 'var(--z-border)'}`,
                     }}
                   >
-                    <div className="relative px-3 pt-2.5 pb-1.5 flex flex-col" style={{ background: theme.bg }}>
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-white">
+                    <div className="relative h-28 overflow-hidden" style={{ background: theme.bg }}>
+                      <DronePhoto
+                        catalogId={c.id}
+                        category={c.category}
+                        alt={`${c.manufacturer} ${c.model}`}
+                        className="w-full h-full transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-x-0 top-0 p-2 flex items-center justify-between gap-1 bg-gradient-to-b from-black/70 via-black/30 to-transparent">
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/55 text-white backdrop-blur-sm">
                           {c.manufacturer}
                         </span>
                         <span
-                          className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                          style={{ background: `${theme.accent}2A`, color: theme.accent }}
+                          className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full backdrop-blur-sm"
+                          style={{ background: 'rgba(0,0,0,0.6)', color: theme.accent }}
                         >
                           {catLabels[c.category]}
                         </span>
                       </div>
-                      <DroneIllustration category={c.category} accent={theme.accent} className="w-full h-16 transition-transform duration-200 group-hover:scale-105" />
                     </div>
 
                     <div className="p-3 flex flex-col gap-2 flex-1">

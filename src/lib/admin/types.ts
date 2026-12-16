@@ -165,6 +165,7 @@ export interface AdminDailyPoint {
 }
 
 export const FEATURE_LABELS: Record<string, string> = {
+  tab_inicio: 'Pantalla Inicio (Portada)',
   tab_vuelo: 'Pestaña Vuelo (HUD)',
   tab_clima: 'Pestaña Clima',
   tab_mapa: 'Pestaña Mapa Aeronáutico',

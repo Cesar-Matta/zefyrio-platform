@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Calculator, Shield, Languages,
+  Calculator, Shield, Languages, Home,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -23,7 +23,7 @@ import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
 import { trackFeature, type TrackableFeature } from '@/lib/telemetry/trackFeature';
 
-export type TabId = 'vuelo' | 'clima' | 'mapa' | 'bitacora';
+export type TabId = 'inicio' | 'vuelo' | 'clima' | 'mapa' | 'bitacora';
 
 interface SupabaseUser {
   email?: string | null;
@@ -53,7 +53,8 @@ const NAV_ITEMS: Array<{
   subEs: string; subEn: string; subPt: string;
   icon: typeof CloudSun | typeof DroneIcon;
 }> = [
-  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  labelPt: 'Voo',    subEs: 'Resumen hoy',    subEn: 'Today summary', subPt: 'Resumo hoje',    icon: DroneIcon },
+  { id: 'inicio',   labelEs: 'Inicio',   labelEn: 'Home',    labelPt: 'Início', subEs: 'Vista rápida',   subEn: 'Quick view',    subPt: 'Visão rápida',   icon: Home },
+  { id: 'vuelo',    labelEs: 'Vuelo',    labelEn: 'Flight',  labelPt: 'Voo',    subEs: 'Análisis total', subEn: 'Full analysis', subPt: 'Análise total',  icon: DroneIcon },
   { id: 'clima',    labelEs: 'Clima',    labelEn: 'Weather', labelPt: 'Clima',  subEs: 'Horas y 8 días', subEn: 'Hourly & 8-day', subPt: 'Horas e 8 dias', icon: CloudSun },
   { id: 'mapa',     labelEs: 'Mapa',     labelEn: 'Map',     labelPt: 'Mapa',   subEs: 'Zonas y radar',  subEn: 'Zones & radar',  subPt: 'Zonas e radar',  icon: MapIcon },
   { id: 'bitacora', labelEs: 'Bitácora', labelEn: 'Logbook', labelPt: 'Diário', subEs: 'Vuelos y PDF',   subEn: 'Flights & PDF',  subPt: 'Voos e PDF',     icon: BookOpen },

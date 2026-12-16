@@ -153,3 +153,18 @@ export function searchDroneCatalog(query: string): CatalogDrone[] {
     return terms.every((t) => hay.includes(t));
   }).slice(0, 20);
 }
+
+/** Matches a pilot's saved drone to its closest catalog entry for real photo lookup. */
+export function matchCatalogDrone(drone: { manufacturer?: string | null; model?: string | null }): CatalogDrone | null {
+  const model = (drone.model ?? '').trim().toLowerCase();
+  const mfg = (drone.manufacturer ?? '').trim().toLowerCase();
+  if (!model) return null;
+  const exact = DRONE_CATALOG.find(
+    (c) => c.model.toLowerCase() === model && (!mfg || c.manufacturer.toLowerCase() === mfg),
+  );
+  if (exact) return exact;
+  const partial = DRONE_CATALOG.find(
+    (c) => model.includes(c.model.toLowerCase()) || c.model.toLowerCase().includes(model),
+  );
+  return partial ?? null;
+}
