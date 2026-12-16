@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — 92/92 fotos únicas de drones (0 duplicados) y corrección de impresión PDF multipágina, sin publicar
+
+- **92/92 fotografías únicas de drones (`src/lib/dronePhotos.ts`, `public/images/drones/*`):** eliminados los 24 duplicados detectados en el catálogo. Reemplazados con 13 fotografías de estudio dedicadas + 11 fotografías oficiales/reales por modelo, optimizadas a **4.58 MB en total** para mantener la app ligera para Play Store y App Store. Verificación automática por hash MD5: `CatalogIds: 92`, `MappedEntries: 92`, `MissingFiles: 0`, `UniqueMD5Hashes: 92`, `DuplicateGroups: 0`.
+- **Impresión PDF multipágina del reporte de misión (`src/lib/printHtml.ts`, `src/app/globals.css`):** corregido el recorte a una sola página al imprimir o guardar como PDF. Se amplió el `iframe` de impresión de `1px × 1px` a tamaño carta (`816px × 1056px`) fuera de pantalla y se forzó `height: auto !important; overflow: visible !important; display: block !important;` en `@media print` para `html`, `body`, `.zpr-doc` y `.cover`.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `scripts/i18n-audit.mjs` con 0 fugas, `scripts/regression-core.cjs`, `scripts/regression-admin.cjs` y `next build --webpack`).
+
 ### 15 de diciembre de 2026 — Nueva pantalla Inicio visual y catálogo con fotos reales de los 92 drones, sin publicar
 
 - **Fotos reales para los 92 modelos de drones (`scripts/fetch-drone-photos.mjs`, `public/images/drones/*`, `src/lib/dronePhotos.ts`, `src/lib/droneCatalog.ts`, `src/components/profile/DroneManager.tsx`):** eliminadas las ilustraciones SVG dibujadas por código y reemplazadas por fotografías reales descargadas de Wikimedia Commons (34 fotografías reales mapeadas a los 92 modelos + emparejamiento automático para drones guardados).

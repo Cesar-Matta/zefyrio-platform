@@ -32,8 +32,13 @@ function buildStandaloneHtml(opts: {
 <style>
   ${opts.pageCss}
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; }
+  html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; height: auto !important; overflow: visible !important; }
+  .zpr-doc { display: block !important; width: 100% !important; height: auto !important; overflow: visible !important; margin: 0 !important; }
   ${cleanCss}
+  @media print {
+    html, body, .zpr-doc { height: auto !important; overflow: visible !important; display: block !important; }
+    .cover { overflow: visible !important; }
+  }
 </style>
 </head>
 <body><div class="zpr-doc">${fixedBody}</div></body>
@@ -44,10 +49,10 @@ function printViaIframe(html: string): boolean {
   try {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '1px';
-    iframe.style.height = '1px';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = '816px';
+    iframe.style.height = '1056px';
     iframe.style.border = '0';
     iframe.style.opacity = '0';
     iframe.setAttribute('aria-hidden', 'true');

@@ -253,8 +253,11 @@ html, body, * {
     background: #ffffff !important;
   }
   #zefyrio-print-root .zpr-doc {
+    display: block !important;
     margin: 0 !important;
     max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
     box-shadow: none !important;
     border-radius: 0 !important;
   }
