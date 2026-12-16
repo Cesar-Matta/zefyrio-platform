@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Loader2, Search, Wind, Clock, Radio, Scale, Check } from 'lucide-react';
 import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone } from '@/lib/api/pilot';
 import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
-import { Group, TextRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
+import { Group, TextRow, SelectRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
 import PhotoStrip from './PhotoStrip';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { KMH_PER_KT, kt } from '@/lib/units';
@@ -131,9 +131,9 @@ export default function DroneManager({ startAdding = false }: { startAdding?: bo
           </p>
           <p className="text-[13px] max-w-sm" style={{ color: 'var(--z-muted)' }}>
             {tr(
-              'Agrega tu primer dron desde nuestro catálogo visual de 92 modelos para configurar automáticamente sus límites de viento y alcance.',
-              'Add your first drone from our visual 92-model catalog to auto-fill wind limits, weight and flight range.',
-              'Adicione seu primeiro drone do nosso catálogo visual com 92 modelos para preencher automaticamente limites de vento e alcance.'
+              'Agrega tu dron para conocer sus límites de viento, peso y alcance.',
+              'Add your drone to configure its wind limits, weight and flight range.',
+              'Adicione seu drone para configurar seus limites de vento, peso e alcance.'
             )}
           </p>
         </div>
@@ -197,6 +197,10 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
   const [catFilter, setCatFilter] = useState<DroneCategory | 'all'>('all');
   const [catalogPage, setCatalogPage] = useState(1);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customBrand, setCustomBrand] = useState('');
+  const [customModel, setCustomModel] = useState('');
+  const [customCat, setCustomCat] = useState<DroneCategory>('consumer');
   const PAGE_SIZE = 8;
   const up = (patch: Partial<Drone>) => setD((prev) => ({ ...prev, ...patch }));
   const txt = (v: string) => (v.trim() ? v : null);
@@ -305,8 +309,81 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
     } else setError(stateMessage(res.state) ?? tr('No se pudo borrar el dron.', 'Could not delete drone.', 'Não foi possível excluir o drone.'));
   };
 
+  const CATEGORY_DEFAULTS: Record<DroneCategory, { mtowG: number; flightTimeMin: number; cruiseSpeedKmh: number; radioRangeKm: number; maxWindKmh: number }> = {
+    micro:       { mtowG: 249,  flightTimeMin: 30, cruiseSpeedKmh: 45, radioRangeKm: 10, maxWindKmh: 38 },
+    consumer:    { mtowG: 650,  flightTimeMin: 34, cruiseSpeedKmh: 55, radioRangeKm: 12, maxWindKmh: 38 },
+    pro:         { mtowG: 950,  flightTimeMin: 40, cruiseSpeedKmh: 65, radioRangeKm: 15, maxWindKmh: 43 },
+    enterprise:  { mtowG: 3800, flightTimeMin: 42, cruiseSpeedKmh: 65, radioRangeKm: 15, maxWindKmh: 48 },
+    agri:        { mtowG: 25000, flightTimeMin: 18, cruiseSpeedKmh: 36, radioRangeKm: 5,  maxWindKmh: 36 },
+    fpv:         { mtowG: 600,  flightTimeMin: 12, cruiseSpeedKmh: 90, radioRangeKm: 4,  maxWindKmh: 45 },
+    'fixed-wing':{ mtowG: 1800, flightTimeMin: 60, cruiseSpeedKmh: 70, radioRangeKm: 15, maxWindKmh: 45 },
+  };
+
+  const openCustomCreator = () => {
+    const q = catalogQuery.trim();
+    if (q) {
+      const parts = q.split(/\s+/);
+      if (parts.length >= 2) {
+        setCustomBrand(parts[0]);
+        setCustomModel(parts.slice(1).join(' '));
+      } else {
+        setCustomBrand('');
+        setCustomModel(q);
+      }
+    }
+    if (catFilter !== 'all') setCustomCat(catFilter);
+    setCustomOpen(true);
+  };
+
+  const createCustomDrone = async (saveNow: boolean) => {
+    const model = customModel.trim();
+    if (!model) {
+      setError(tr('Escribe el modelo de tu dron.', 'Enter your drone model.', 'Informe o modelo do seu drone.'));
+      return;
+    }
+    const brand = customBrand.trim() || null;
+    const def = CATEGORY_DEFAULTS[customCat];
+    const nextDrone: Omit<Drone, 'user_id'> = {
+      ...d,
+      manufacturer: brand,
+      model,
+      mtow_g: def.mtowG,
+      flight_time_min: def.flightTimeMin,
+      cruise_speed_kmh: def.cruiseSpeedKmh,
+      radio_range_km: def.radioRangeKm,
+      max_gust_kmh: def.maxWindKmh,
+      max_wind120_kmh: Math.round(def.maxWindKmh * 1.1),
+    };
+    setPickedId(null);
+    setD(nextDrone);
+    setNum({
+      flight_time_min: String(def.flightTimeMin),
+      cruise_speed_kmh: String(def.cruiseSpeedKmh),
+      radio_range_km: String(def.radioRangeKm),
+      max_gust_kmh: String(kt(def.maxWindKmh)),
+      max_wind120_kmh: String(kt(Math.round(def.maxWindKmh * 1.1))),
+    });
+    setCustomOpen(false);
+    setError(null);
+
+    if (!saveNow || !canSave) {
+      setEditorTab('datos');
+      return;
+    }
+    setSaving(true);
+    const res = await saveDrone(nextDrone);
+    setSaving(false);
+    if (res.data) {
+      patchPilotData({ drones: [...drones.filter((x) => x.id !== res.data!.id), res.data] });
+      onDone();
+    } else {
+      setError(stateMessage(res.state) ?? tr('No se pudo guardar el dron.', 'Could not save drone.', 'Não foi possível salvar o drone.'));
+      setEditorTab('datos');
+    }
+  };
+
   const editorTabs: Array<{ id: 'catalog' | 'datos' | 'vuelo' | 'registro'; label: string }> = [
-    { id: 'catalog', label: tr('Catálogo (92)', 'Catalog (92)', 'Catálogo (92)') },
+    { id: 'catalog', label: tr('Catálogo', 'Catalog', 'Catálogo') },
     { id: 'datos', label: tr('Datos', 'Details', 'Dados') },
     { id: 'vuelo', label: tr('Vuelo y límites', 'Flight & limits', 'Voo e limites') },
     { id: 'registro', label: tr('Registro', 'Registration', 'Registro') },
@@ -360,6 +437,77 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
               style={{ color: 'var(--z-text)' }}
             />
           </div>
+
+          {/* Unlisted custom drone trigger */}
+          {!customOpen ? (
+            <button
+              type="button"
+              onClick={openCustomCreator}
+              className="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left transition active:scale-[0.99]"
+              style={{
+                background: 'rgba(10,132,255,0.08)',
+                border: '1px dashed var(--color-system-blue)',
+                color: 'var(--color-system-blue)',
+              }}
+            >
+              <span className="text-[12px] font-bold flex items-center gap-1.5 min-w-0 truncate">
+                <Plus className="w-4 h-4 shrink-0" />
+                {catalogQuery.trim()
+                  ? tr(`¿No está? Crear «${catalogQuery.trim()}» automáticamente`, `Not listed? Create "${catalogQuery.trim()}" automatically`, `Não encontrou? Criar «${catalogQuery.trim()}» automaticamente`)
+                  : tr('Mi dron no está en la lista · Crear automáticamente', 'My drone is not listed · Create automatically', 'Meu drone não está na lista · Criar automaticamente')}
+              </span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          ) : (
+            <Group title={tr('Crear dron que no está en la lista', 'Create unlisted drone', 'Criar drone fora da lista')}>
+              <TextRow
+                label={tr('Marca', 'Brand', 'Marca')}
+                value={customBrand}
+                onChange={setCustomBrand}
+                placeholder={tr('Ej. DJI, Autel, BetaFPV, Propio', 'e.g. DJI, Autel, BetaFPV, Custom', 'Ex: DJI, Autel, BetaFPV, Próprio')}
+              />
+              <TextRow
+                label={tr('Modelo', 'Model', 'Modelo')}
+                value={customModel}
+                onChange={setCustomModel}
+                placeholder={tr('Ej. Phantom 3, Pavo20, Dron armado 5"', 'e.g. Phantom 3, Pavo20, Custom 5"', 'Ex: Phantom 3, Pavo20, Drone 5"')}
+              />
+              <SelectRow
+                label={tr('Tipo de dron', 'Drone type', 'Tipo de drone')}
+                value={customCat}
+                onChange={(v) => setCustomCat((v || 'consumer') as DroneCategory)}
+                options={[
+                  { value: 'micro', label: tr('Micro (< 250 g)', 'Micro (< 250 g)', 'Micro (< 250 g)') },
+                  { value: 'consumer', label: tr('Consumo / Recreativo', 'Consumer / Recreational', 'Consumo / Recreativo') },
+                  { value: 'pro', label: tr('Profesional / Cine', 'Pro / Cinema', 'Profissional / Cinema') },
+                  { value: 'enterprise', label: tr('Enterprise / Inspección', 'Enterprise / Inspection', 'Enterprise / Inspeção') },
+                  { value: 'agri', label: tr('Agrícola / Fumigación', 'Agriculture / Spraying', 'Agrícola / Pulverização') },
+                  { value: 'fpv', label: 'FPV' },
+                  { value: 'fixed-wing', label: tr('Ala fija / Mapeo', 'Fixed-Wing / Mapping', 'Asa fixa / Mapeamento') },
+                ]}
+              />
+              <p className="px-3.5 py-2 text-[11px]" style={{ color: 'var(--z-muted)' }}>
+                {tr(
+                  'Se asignan límites seguros de viento, peso y autonomía automáticamente según el tipo elegido. Podrás ajustarlos después si quieres.',
+                  'Safe wind, weight and flight-time defaults are assigned automatically based on the selected type. You can adjust them anytime.',
+                  'Limites seguros de vento, peso e autonomia são preenchidos automaticamente conforme o tipo escolhido. Você poderá ajustar depois.'
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2 p-3">
+                <Button tone="plain" onClick={() => setCustomOpen(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
+                <Button tone="plain" disabled={!customModel.trim() || saving} onClick={() => createCustomDrone(false)}>
+                  {tr('Editar detalles', 'Edit details', 'Editar detalhes')}
+                </Button>
+                <div className="flex-1 min-w-[160px]">
+                  <Button full disabled={!customModel.trim() || saving} onClick={() => createCustomDrone(true)}>
+                    {saving
+                      ? <Loader2 className="w-4 h-4 animate-spin inline" />
+                      : tr('Crear y guardar', 'Create & save', 'Criar e salvar')}
+                  </Button>
+                </div>
+              </div>
+            </Group>
+          )}
 
           {/* Category filter pills */}
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -496,9 +644,22 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
               );
             })}
             {pagedCatalog.length === 0 && (
-              <p className="col-span-full text-center text-[12px] py-6" style={{ color: 'var(--z-muted)' }}>
-                {tr('No encontramos ese modelo. Puedes llenarlo manualmente en Datos.', 'Model not found. You can enter it manually in Details.', 'Modelo não encontrado. Você pode preencher manualmente em Dados.')}
-              </p>
+              <div className="col-span-full text-center py-5 flex flex-col items-center gap-2">
+                <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>
+                  {tr('No encontramos ese modelo en el catálogo.', 'Model not found in the catalog.', 'Modelo não encontrado no catálogo.')}
+                </p>
+                <button
+                  type="button"
+                  onClick={openCustomCreator}
+                  className="px-3.5 h-9 rounded-full text-[12px] font-bold text-white inline-flex items-center gap-1.5"
+                  style={{ background: 'var(--color-system-blue)' }}
+                >
+                  <Plus className="w-4 h-4" />
+                  {catalogQuery.trim()
+                    ? tr(`Crear «${catalogQuery.trim()}» automáticamente`, `Create "${catalogQuery.trim()}" automatically`, `Criar «${catalogQuery.trim()}» automaticamente`)
+                    : tr('Crear mi dron automáticamente', 'Create my drone automatically', 'Criar meu drone automaticamente')}
+                </button>
+              </div>
             )}
           </div>
 

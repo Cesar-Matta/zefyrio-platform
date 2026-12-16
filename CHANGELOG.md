@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Creador automático «Mi dron no está en la lista» y textos limpios de catálogo, sin publicar
+
+- **Dron fuera del catálogo (`src/components/profile/DroneManager.tsx`):** añadido botón «Mi dron no está en la lista · Crear automáticamente» debajo del buscador y en resultados vacíos; toma automáticamente el texto buscado, permite elegir tipo de dron (`Micro`, `Consumo`, `Pro`, `Enterprise`, `Agrícola`, `FPV`, `Ala fija`), asigna límites seguros de viento/peso/autonomía y permite guardar en 1 toque o editar detalles.
+- **Copy limpio (`src/components/inicio/InicioHome.tsx`, `src/components/profile/DroneManager.tsx`):** eliminadas todas las menciones a «92 modelos reales» y «fotos reales» en español, inglés y portugués; ahora muestra directamente «Elige tu dron» y «Catálogo».
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Scroll/impresión en `/verify` y mantenimiento específico por batería o componente
 
 - **Página de verificación `/verify` (`src/app/verify/page.tsx`, `src/app/globals.css`):** habilitado el scroll táctil fluido en celular y PC (`flex-1 h-full overflow-y-auto overscroll-y-contain`) y corregida la regla `@media print` (`body:has(#zefyrio-print-root)`) para que imprimir o guardar copia PDF desde el certificado verificado funcione completo sin quedar en blanco.

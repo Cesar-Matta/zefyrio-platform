@@ -298,7 +298,7 @@ export default function InicioHome({
         >
           <span className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: '#20DCEB' }}>
             <Plus className="w-4 h-4 shrink-0" />
-            {tr('Elige tu dron (92 modelos reales)', 'Choose your drone (92 real models)', 'Escolha seu drone (92 modelos reais)')}
+            {tr('Elige tu dron', 'Choose your drone', 'Escolha seu drone')}
           </span>
           <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />
         </button>
@@ -544,7 +544,7 @@ export default function InicioHome({
         open={droneSheetOpen}
         onClose={() => setDroneSheetOpen(false)}
         title={tr('Mis drones', 'My drones', 'Meus drones')}
-        subtitle={tr('Catálogo con 92 modelos y fotos reales', 'Catalog with 92 models & real photos', 'Catálogo com 92 modelos e fotos reais')}
+        subtitle={tr('Selecciona o agrega tu aeronave', 'Select or add your aircraft', 'Selecione ou adicione sua aeronave')}
         fullScreen
       >
         <DroneManager startAdding={activeDrones.length === 0} />
