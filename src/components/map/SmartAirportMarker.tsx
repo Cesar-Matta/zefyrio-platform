@@ -99,7 +99,11 @@ export default function SmartAirportMarker({
   const { tr, locale } = useTranslation();
   const [open, setOpen] = useState(false);
   const [liveNotams, setLiveNotams] = useState<NotamShape[] | null>(null);
-  const [liveAirport, setLiveAirport] = useState<{ name?: string; elevation?: number } | null>(null);
+  const [liveAirport, setLiveAirport] = useState<{
+    name?: string;
+    elevation?: number;
+    runways?: Array<{ designator: string; trueHeading?: number }>;
+  } | null>(null);
   const [liveMetar, setLiveMetar] = useState<MetarData | null>(null);
   const [liveTaf, setLiveTaf] = useState<TafShape | null>(null);
   const [localWx, setLocalWx] = useState<LocalWeatherSnapshot | null>(null);
@@ -165,12 +169,12 @@ export default function SmartAirportMarker({
         .catch(() => setLiveNotams([]))
     );
 
-    if (!airportInfo?.elevation && !liveAirport) {
+    if ((!airportInfo?.elevation || !airportInfo?.runways?.length) && !liveAirport) {
       reqs.push(
         fetch(`/api/airport?icao=${encodeURIComponent(metar.icaoId)}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((d: { name?: string; elevation?: number } | null) => {
-            if (d) setLiveAirport({ name: d.name, elevation: d.elevation });
+          .then((d: { name?: string; elevation?: number; runways?: Array<{ designator: string; trueHeading?: number }> } | null) => {
+            if (d) setLiveAirport({ name: d.name, elevation: d.elevation, runways: d.runways });
           })
           .catch(() => {})
       );
@@ -206,7 +210,7 @@ export default function SmartAirportMarker({
     }
 
     Promise.all(reqs).finally(() => setLoadingDetails(false));
-  }, [liveNotams, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, liveAirport, hasMetar, localWx]);
+  }, [liveNotams, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, airportInfo?.runways?.length, liveAirport, hasMetar, localWx]);
 
   const displayName = airportInfo?.name || liveAirport?.name || activeMetar.name || activeMetar.icaoId;
   const elevationM = airportInfo?.elevation?.value ?? liveAirport?.elevation ?? localWx?.elevation ?? null;
@@ -295,7 +299,11 @@ export default function SmartAirportMarker({
         {hasMetar ? (
           <AirportAvionicsPanel
             metar={activeMetar}
-            runways={airportInfo?.runways?.flatMap((r) => (r.designator ? [{ designator: r.designator }] : []))}
+            runways={
+              liveAirport?.runways?.length
+                ? liveAirport.runways
+                : airportInfo?.runways?.flatMap((r) => (r.designator ? [{ designator: r.designator }] : []))
+            }
           />
         ) : (
           <>

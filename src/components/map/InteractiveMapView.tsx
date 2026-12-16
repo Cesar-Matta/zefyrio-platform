@@ -963,7 +963,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         >
           {layers.znvd && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:opacity-100">
-              © OpenStreetMap
+              © OpenStreetMap contributors
             </a>
           )}
           {layers.openaipChart && (
