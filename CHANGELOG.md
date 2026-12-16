@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — QR vectorial compacto escaneable y purga de caché de imágenes PWA (v5), sin publicar
+
+- **QR de verificación del reporte (`src/lib/reportVerifyServer.ts`, `src/lib/missionReportPrint.ts`):** compactado y comprimido el payload firmado con `deflateRaw` y llaves cortas (`v2`, compatible con tokens `v1` previos), reduciendo el QR de versión 24 (`113×113`) a versión 15 (`77×77`). Renderizado como SVG vectorial en negro puro (`#000000` sobre `#ffffff`) a `124×124 px` para lectura instantánea desde cualquier celular o PDF impreso.
+- **Purga de caché PWA (`public/sw.js`):** incrementado `CACHE_VERSION` de `zefyrio-v4` a `zefyrio-v5` para limpiar la caché `Cache-First` de imágenes antiguas en navegadores y celulares y forzar la carga inmediata de las 92 fotos únicas de drones.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Vista previa multipágina en pantalla, PDF sin hoja 3 vacía y cache-buster de fotos de drones, sin publicar
 
 - **Vista previa del reporte en pantalla (`src/app/globals.css`):** cambiado `#zefyrio-print-root.zpr-overlay` de `display: flex` a `display: block` y `.zpr-doc` de `overflow: hidden` a `overflow: visible` con separación entre portada y cuerpo, resolviendo el recorte a 1 sola página visible en PC y móvil antes de imprimir.

@@ -248,15 +248,16 @@ const MISSION_CSS = `
   line-height: 1.4;
 }
 #zefyrio-print-root .cover-qr {
-  width: 92px;
-  height: 92px;
+  width: 124px;
+  height: 124px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  padding: 4px;
+  padding: 5px;
   background: #ffffff;
   flex-shrink: 0;
 }
-#zefyrio-print-root .cover-qr img {
+#zefyrio-print-root .cover-qr img,
+#zefyrio-print-root .cover-qr svg {
   width: 100%;
   height: 100%;
   display: block;
@@ -627,7 +628,7 @@ function buildMissionReportBody(
   // Keep each heading with its complete section when it fits on one sheet.
   // Oversized narratives can continue naturally, with table rows kept intact.
   const groupedHtml = html.replace(
-    /(<h2>[1-7]\. [\s\S]*?)(?=<h2>[1-7]\. |<div class="sigs">)/g,
+    /(<h2>[1-7]\. [\s\S]*?)(?=<h2>[1-7]\. |<div class="sigs-wrap">)/g,
     '<section class="report-section">$1</section>',
   );
   return { folio, html: groupedHtml, fileTitle, verifyPayload };
@@ -652,12 +653,13 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
       if (token && sigShort) {
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zefyrio.nodyt.com';
         const verifyUrl = `${origin}/verify?t=${encodeURIComponent(token)}`;
-        const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-          width: 180,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-          color: { dark: '#091326', light: '#ffffff' },
+        const qrSvg = await QRCode.toString(verifyUrl, {
+          type: 'svg',
+          margin: 2,
+          errorCorrectionLevel: 'L',
+          color: { dark: '#000000', light: '#ffffff' },
         });
+        const qrDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`;
         verifyInfo = { qrDataUrl, sigShort, folio: draft.folio };
       }
     }
