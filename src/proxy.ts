@@ -9,6 +9,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/login') ||
     pathname.startsWith('/demo') ||        // guest demo: signs in anonymously client-side
     pathname.startsWith('/verify') ||      // public QR mission report verification for clients/authorities
+    pathname.startsWith('/cuenta/eliminar') || // public account-deletion instructions (Google Play requirement)
     pathname.startsWith('/auth/') ||       // callback + cualquier ruta de auth
     pathname === '/manifest.json' ||
     pathname === '/sw.js' ||
@@ -62,6 +63,11 @@ export async function proxy(request: NextRequest) {
   // Con sesión en login → HUD
   if (signedIn && pathname.startsWith('/login')) {
     return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  // Evita que Chrome/Android guarde /login en bfcache y la muestre al tocar Atrás
+  if (pathname.startsWith('/login')) {
+    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate')
   }
 
   return response

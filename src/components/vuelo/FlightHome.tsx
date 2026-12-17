@@ -307,7 +307,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
             <NoFlyZones lat={lat} lon={lon} />
             <ObstaclesNote {...obstacles} locationName={data.locationName} nearestAirportKm={nearest?.distanceKm ?? null} />
             <NotamAlert lat={lat} lon={lon} />
-            <OfficialMaps lat={lat} lon={lon} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
+            <OfficialMaps lat={lat} lon={lon} locationName={data.locationName} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
         ) : <Note tone="warn">{tr('Necesitamos tu ubicación para revisar las zonas cercanas.', 'Location is needed to check nearby airspace.', 'Precisamos da sua localização para verificar o espaço aéreo.')}</Note>}
       </Sheet>

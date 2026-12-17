@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyMissionReportToken } from '@/lib/reportVerifyServer';
 import { createServiceRoleClient } from '@/lib/admin/auth';
 import type { VerifiedMissionPayload } from '@/lib/reportVerify';
+import { hitDurable, ipBucket, tooManyRequests } from '@/lib/rateLimit';
 
 export async function GET(req: NextRequest) {
   const folio = (req.nextUrl.searchParams.get('f') ?? '').trim();
@@ -16,13 +17,18 @@ export async function GET(req: NextRequest) {
     if (!admin) {
       return NextResponse.json({ valid: false, reason: 'service_unavailable' }, { status: 503 });
     }
+    // Only real lookups count: stops anyone walking through folios to read reports.
+    if (!(await hitDurable(ipBucket(req, 'verify'), 300, 600))) return tooManyRequests(600);
     const { data, error } = await admin
       .from('verified_reports')
       .select('sig_short, payload')
       .eq('folio', folio)
       .maybeSingle();
 
-    if (error || !data?.payload || !data?.sig_short) {
+    if (error) {
+      return NextResponse.json({ valid: false, reason: 'service_unavailable' }, { status: 503 });
+    }
+    if (!data?.payload || !data?.sig_short) {
       return NextResponse.json({ valid: false, reason: 'not_found' }, { status: 200 });
     }
     return NextResponse.json(
@@ -35,7 +41,12 @@ export async function GET(req: NextRequest) {
   if (!token) {
     return NextResponse.json({ valid: false, reason: 'missing_token' }, { status: 400 });
   }
-  const result = verifyMissionReportToken(token);
+  let result: ReturnType<typeof verifyMissionReportToken>;
+  try {
+    result = verifyMissionReportToken(token);
+  } catch {
+    return NextResponse.json({ valid: false, reason: 'service_unavailable' }, { status: 503 });
+  }
   if (!result.valid) {
     return NextResponse.json({ valid: false, reason: result.reason }, { status: 200 });
   }

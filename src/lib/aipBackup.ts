@@ -30,13 +30,13 @@ export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; 
     file: 'mx.geojson',
     countryName: 'México',
     aerodromes: 'mx-ad.geojson',
-    extraZones: ['mx-pa.geojson'],
+    extraZones: ['mx-pa.geojson', 'mx-sensitive.geojson'],
   },
   BR: {
     file: 'br.geojson',
     countryName: 'Brasil',
     aerodromes: 'br-ad.geojson',
-    extraZones: ['br-pa.geojson', 'br-ctl.geojson'],
+    extraZones: ['br-pa.geojson', 'br-ctl.geojson', 'br-sensitive.geojson'],
   },
 };
 
@@ -112,6 +112,18 @@ export async function loadExtraDroneZones(): Promise<AirspaceFeature[] | null> {
   for (const col of cols) {
     if (!col) return null;
     features.push(...col.features);
+  }
+  return features;
+}
+
+const RUNWAY_CORRIDOR_FILES = ['hn-runways.geojson'];
+
+/** Visual runway-aligned approach/departure corridors ("bow-ties") per country. */
+export async function loadRunwayCorridors(): Promise<AirspaceFeature[]> {
+  const cols = await Promise.all(RUNWAY_CORRIDOR_FILES.map(loadFile));
+  const features: AirspaceFeature[] = [];
+  for (const col of cols) {
+    if (col) features.push(...col.features);
   }
   return features;
 }

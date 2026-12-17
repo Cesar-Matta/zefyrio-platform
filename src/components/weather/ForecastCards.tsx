@@ -7,19 +7,22 @@ import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, ChevronRight, type Lu
 import type { ForecastResponse, HourlyForecast } from "@/app/api/forecast/route";
 import { kt } from '@/lib/units';
 import Sheet from '@/components/ui/Sheet';
-import { useTranslation } from '@/lib/i18n/useTranslation';
+import { useTranslation, type Locale } from '@/lib/i18n/useTranslation';
 
 export type ForecastMetric = "wind" | "precipitation" | "visibility" | "uv" | "humidity" | "temperature";
 
+type TrFn = (es: string, en: string, pt: string) => string;
+const makeTr = (locale: Locale): TrFn => (es, en, pt) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
+
 interface MetricConfig {
-  label: string;
-  subtitle: string;
+  label: (L: TrFn) => string;
+  subtitle: (L: TrFn) => string;
   unit: string;
   Icon: LucideIcon;
   accent: string;
   pick: (h: HourlyForecast) => number | null;
   tier: (v: number) => "ok" | "warn" | "crit";
-  tip: (v: number) => string;
+  tip: (v: number, L: TrFn) => string;
   format?: (v: number) => string;
 }
 
@@ -29,100 +32,100 @@ const TIER_COLOR: Record<"ok" | "warn" | "crit", string> = {
   crit: "var(--color-system-red)",
 };
 
-const TIER_LABEL: Record<"ok" | "warn" | "crit", string> = {
-  ok: "Óptimo",
-  warn: "Precaución",
-  crit: "Alto riesgo",
-};
+function tierLabel(tier: "ok" | "warn" | "crit", L: TrFn): string {
+  if (tier === "ok") return L("Óptimo", "Optimal", "Ótimo");
+  if (tier === "warn") return L("Precaución", "Caution", "Atenção");
+  return L("Alto riesgo", "High risk", "Alto risco");
+}
 
 const METRIC: Record<ForecastMetric, MetricConfig> = {
   wind: {
-    label: "Viento por horas",
-    subtitle: "Velocidad prevista en superficie (nudos)",
+    label: (L) => L("Viento por horas", "Hourly Wind", "Vento por hora"),
+    subtitle: (L) => L("Velocidad prevista en superficie (nudos)", "Forecast surface wind speed (knots)", "Velocidade prevista na superfície (nós)"),
     unit: "kt",
     Icon: Wind,
     accent: "var(--color-system-blue)",
     pick: (h) => h.windSpeed,
     tier: (v) => (v >= 25 ? "crit" : v >= 15 ? "warn" : "ok"),
-    tip: (v) =>
-      v >= 25 ? "Vientos críticos — no despegar"
-      : v >= 15 ? "Viento marginal — extrema precaución"
-      : "Viento estable para drones",
+    tip: (v, L) =>
+      v >= 25 ? L("Vientos críticos — no despegar", "Critical winds — do not take off", "Ventos críticos — não decole")
+      : v >= 15 ? L("Viento marginal — extrema precaución", "Marginal wind — exercise caution", "Vento moderado — redobre a atenção")
+      : L("Viento estable para drones", "Stable wind for drones", "Vento estável para drones"),
     format: (v) => String(kt(v)),
   },
   precipitation: {
-    label: "Lluvia por hora",
-    subtitle: "Precipitación acumulada por hora (mm)",
+    label: (L) => L("Lluvia por hora", "Hourly Rain", "Chuva por hora"),
+    subtitle: (L) => L("Precipitación acumulada por hora (mm)", "Hourly accumulated precipitation (mm)", "Precipitação acumulada por hora (mm)"),
     unit: "mm",
     Icon: CloudRain,
     accent: "#3b82f6",
     pick: (h) => h.precipitation,
     tier: (v) => (v > 2 ? "crit" : v > 0 ? "warn" : "ok"),
-    tip: (v) =>
-      v > 2 ? "Lluvia fuerte — vuelo prohibido"
-      : v > 0 ? "Llovizna — riesgo eléctrico"
-      : "Seco — sin lluvia prevista",
+    tip: (v, L) =>
+      v > 2 ? L("Lluvia fuerte — vuelo prohibido", "Heavy rain — do not fly", "Chuva forte — voo proibido")
+      : v > 0 ? L("Llovizna — riesgo eléctrico", "Light rain — electrical hazard", "Garoa — risco elétrico")
+      : L("Seco — sin lluvia prevista", "Dry — no rain expected", "Seco — sem previsão de chuva"),
     format: (v) => v.toFixed(1),
   },
   temperature: {
-    label: "Temperatura",
-    subtitle: "Evolución térmica horaria (°C)",
+    label: (L) => L("Temperatura", "Temperature", "Temperatura"),
+    subtitle: (L) => L("Evolución térmica horaria (°C)", "Hourly temperature outlook (°C)", "Evolução térmica por hora (°C)"),
     unit: "°C",
     Icon: Thermometer,
     accent: "#f97316",
     pick: (h) => h.temperature,
     tier: (v) => (v > 35 || v < 0 ? "crit" : v > 30 || v < 5 ? "warn" : "ok"),
-    tip: (v) =>
-      v > 35 ? "Riesgo de sobrecalentamiento de batería"
-      : v < 0 ? "Batería pierde voltaje rápido"
-      : v > 30 ? "Calor — vigila la temperatura de batería"
-      : v < 5 ? "Frío — precalienta la batería"
-      : "Rango térmico óptimo",
+    tip: (v, L) =>
+      v > 35 ? L("Riesgo de sobrecalentamiento de batería", "Battery overheating risk", "Risco de superaquecimento da bateria")
+      : v < 0 ? L("Batería pierde voltaje rápido", "Battery voltage drops rapidly", "A bateria perde voltagem rápido")
+      : v > 30 ? L("Calor — vigila la temperatura de batería", "Hot — monitor battery temperature", "Calor — monitore a temperatura da bateria")
+      : v < 5 ? L("Frío — precalienta la batería", "Cold — preheat battery before takeoff", "Frio — pré-aqueça a bateria")
+      : L("Rango térmico óptimo", "Optimal temperature range", "Faixa térmica ótima"),
     format: (v) => v.toFixed(0),
   },
   uv: {
-    label: "Índice UV",
-    subtitle: "Radiación solar por hora",
+    label: (L) => L("Índice UV", "UV Index", "Índice UV"),
+    subtitle: (L) => L("Radiación solar por hora", "Hourly solar radiation", "Radiação solar por hora"),
     unit: "",
     Icon: Sun,
     accent: "#f59e0b",
     pick: (h) => h.uvIndex,
     tier: (v) => (v >= 8 ? "crit" : v >= 6 ? "warn" : "ok"),
-    tip: (v) =>
-      v >= 11 ? "Extremo — usa filtro ND y protección"
-      : v >= 8 ? "Muy alto — usa filtros ND/polarizador"
-      : v >= 6 ? "Alto — brillo intenso en pantalla"
-      : v >= 3 ? "Moderado"
-      : "Bajo",
+    tip: (v, L) =>
+      v >= 11 ? L("Extremo — usa filtro ND y protección", "Extreme — use ND filter & sun protection", "Extremo — use filtro ND e proteção")
+      : v >= 8 ? L("Muy alto — usa filtros ND/polarizador", "Very high — use ND/polarizer filters", "Muito alto — use filtros ND/polarizador")
+      : v >= 6 ? L("Alto — brillo intenso en pantalla", "High — intense screen glare", "Alto — brilho intenso na tela")
+      : v >= 3 ? L("Moderado", "Moderate", "Moderado")
+      : L("Bajo", "Low", "Baixo"),
     format: (v) => v.toFixed(1),
   },
   humidity: {
-    label: "Humedad",
-    subtitle: "Humedad relativa del aire (%)",
+    label: (L) => L("Humedad", "Humidity", "Umidade"),
+    subtitle: (L) => L("Humedad relativa del aire (%)", "Relative air humidity (%)", "Umidade relativa do ar (%)"),
     unit: "%",
     Icon: Droplets,
     accent: "#06b6d4",
     pick: (h) => h.humidity,
     tier: (v) => (v >= 95 ? "crit" : v >= 85 ? "warn" : "ok"),
-    tip: (v) =>
-      v >= 95 ? "Riesgo de niebla y condensación en lente"
-      : v >= 85 ? "Humedad alta — revisa lente y sensores"
-      : "Humedad confortable",
+    tip: (v, L) =>
+      v >= 95 ? L("Riesgo de niebla y condensación en lente", "Fog & lens condensation risk", "Risco de neblina e condensação na lente")
+      : v >= 85 ? L("Humedad alta — revisa lente y sensores", "High humidity — check lens & sensors", "Umidade alta — verifique lente e sensores")
+      : L("Humedad confortable", "Comfortable humidity", "Umidade confortável"),
     format: (v) => v.toFixed(0),
   },
   visibility: {
-    label: "Visibilidad",
-    subtitle: "Alcance visual horizontal (km)",
+    label: (L) => L("Visibilidad", "Visibility", "Visibilidade"),
+    subtitle: (L) => L("Alcance visual horizontal (km)", "Horizontal visual range (km)", "Alcance visual horizontal (km)"),
     unit: "km",
     Icon: Eye,
     accent: "#8b5cf6",
     pick: (h) => (h.visibility === null ? null : h.visibility / 1000),
     tier: (v) => (v < 3 ? "crit" : v < 5 ? "warn" : "ok"),
-    tip: (v) =>
-      v < 1 ? "VLOS imposible — no operar"
-      : v < 3 ? "VLOS comprometido — mantener bajo y cerca"
-      : v < 5 ? "Visibilidad reducida — vigila referencias"
-      : "Visibilidad óptima",
+    tip: (v, L) =>
+      v < 1 ? L("VLOS imposible — no operar", "VLOS impossible — do not fly", "VLOS impossível — não opere")
+      : v < 3 ? L("VLOS comprometido — mantener bajo y cerca", "VLOS compromised — fly low and close", "VLOS comprometido — voe baixo e perto")
+      : v < 5 ? L("Visibilidad reducida — vigila referencias", "Reduced visibility — watch visual references", "Visibilidade reduzida — monitore referências")
+      : L("Visibilidad óptima", "Optimal visibility", "Visibilidade ótima"),
     format: (v) => v.toFixed(1),
   },
 };
@@ -303,7 +306,8 @@ function ForecastCard({
 
 // ─── Full-screen Hourly Breakdown Modal ─────────────────────────────────────
 function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: HourlyForecast[] }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
+  const L = makeTr(locale);
   const cfg = METRIC[metric];
   const fmt = cfg.format ?? ((v: number) => v.toFixed(1));
   const samples = hourly
@@ -352,10 +356,10 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
             className="px-3 py-1 rounded-full text-[12px] font-semibold"
             style={{ background: `${TIER_COLOR[currentTier]}20`, color: TIER_COLOR[currentTier] }}
           >
-            {TIER_LABEL[currentTier]}
+            {tierLabel(currentTier, L)}
           </span>
         </div>
-        <p className="text-[13px]" style={{ color: "var(--z-text)" }}>{cfg.tip(current)}</p>
+        <p className="text-[13px]" style={{ color: "var(--z-text)" }}>{cfg.tip(current, L)}</p>
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl p-2.5 text-center" style={{ background: "var(--z-surface)" }}>
             <span className="text-[10px] block" style={{ color: "var(--z-muted)" }}>{tr('Mínimo', 'Min', 'Mínimo')}</span>
@@ -375,7 +379,7 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
       {/* Trend chart */}
       <section className="rounded-[22px] p-4 flex flex-col gap-2" style={{ background: "var(--z-card)", border: "1px solid var(--z-border)" }}>
         <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--z-muted)" }}>
-          Tendencia próximas {samples.length} horas
+          {tr(`Tendencia próximas ${samples.length} horas`, `Next ${samples.length}-hour trend`, `Tendência próximas ${samples.length} horas`)}
         </p>
         <Sparkline values={vals} accent={cfg.accent} tiers={tiers} height={74} gradKey={`sheet-${metric}`} />
         <div className="flex justify-between text-[10px] font-data" style={{ color: "var(--z-muted)" }}>
@@ -388,7 +392,7 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
       {/* Hour-by-hour rows */}
       <section className="rounded-[22px] overflow-hidden" style={{ background: "var(--z-card)", border: "1px solid var(--z-border)" }}>
         <div className="px-4 py-3 border-b" style={{ borderColor: "var(--z-border)" }}>
-          <p className="text-[12px] font-semibold" style={{ color: "var(--z-text)" }}>Detalle hora por hora</p>
+          <p className="text-[12px] font-semibold" style={{ color: "var(--z-text)" }}>{tr("Detalle hora por hora", "Hour-by-hour breakdown", "Detalhe hora a hora")}</p>
         </div>
         <div className="divide-y" style={{ borderColor: "var(--z-border)" }}>
           {samples.map((s, idx) => {
@@ -397,7 +401,7 @@ function HourlyDetailView({ metric, hourly }: { metric: ForecastMetric; hourly: 
             return (
               <div key={`${s.hour}-${idx}`} className="flex items-center gap-3 px-4 py-2.5" style={{ borderColor: "var(--z-border)" }}>
                 <span className="w-12 text-[12px] font-semibold font-data shrink-0" style={{ color: idx === 0 ? "var(--z-cyan)" : "var(--z-text)" }}>
-                  {idx === 0 ? "Ahora" : s.hour}
+                  {idx === 0 ? tr("Ahora", "Now", "Agora") : s.hour}
                 </span>
                 <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--z-surface)" }}>
                   <div className="h-full rounded-full" style={{ width: `${pct}%`, background: TIER_COLOR[tier] }} />
@@ -432,6 +436,8 @@ function loadSavedForecast(lat: number, lon: number): { data: ForecastResponse; 
 }
 
 export default function ForecastCards({ lat, lon }: { lat: number; lon: number }) {
+  const { tr, locale } = useTranslation();
+  const L = makeTr(locale);
   const [data, setData] = useState<ForecastResponse | null>(null);
   const [savedAgeMin, setSavedAgeMin] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -484,7 +490,11 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
       </div>
       {!loading && savedAgeMin !== null && (
         <p className="text-[10px] text-center" style={{ color: "var(--color-system-orange)" }}>
-          Guardado hace {savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)
+          {tr(
+            `Guardado hace ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sin conexión ahora)`,
+            `Saved ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} ago (offline)`,
+            `Salvo há ${savedAgeMin < 60 ? `${savedAgeMin} min` : `${Math.floor(savedAgeMin / 60)} h ${savedAgeMin % 60} min`} (sem conexão agora)`,
+          )}
         </p>
       )}
 
@@ -492,8 +502,8 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
         open={activeMetric !== null}
         onClose={() => setActiveMetric(null)}
         fullScreen
-        title={activeMetric ? METRIC[activeMetric].label : ''}
-        subtitle={activeMetric ? METRIC[activeMetric].subtitle : undefined}
+        title={activeMetric ? METRIC[activeMetric].label(L) : ''}
+        subtitle={activeMetric ? METRIC[activeMetric].subtitle(L) : undefined}
       >
         {activeMetric && <HourlyDetailView metric={activeMetric} hourly={hourly} />}
       </Sheet>

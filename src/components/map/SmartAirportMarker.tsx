@@ -7,6 +7,8 @@ import Sheet from '@/components/ui/Sheet';
 import { notamsUrl } from '@/lib/countryCode';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
+import { localizeNotamText } from '@/lib/i18n/localizeDynamic';
+import AirportAvionicsPanel, { type AvionicsCloudLayer } from './AirportAvionicsPanel';
 import { kt } from '@/lib/units';
 
 interface MetarData {
@@ -17,10 +19,15 @@ interface MetarData {
   temp?: number;
   dewp?: number;
   wspd?: number;
+  wgst?: number;
   wdir?: number;
   visib?: number;
+  altim?: number;
+  clouds?: AvionicsCloudLayer[];
   rawOb: string;
   fltcat?: string;
+  nearbyStationIcao?: string;
+  nearbyDistanceKm?: number;
 }
 
 interface AirportInfo {
@@ -92,13 +99,21 @@ export default function SmartAirportMarker({
   const { tr, locale } = useTranslation();
   const [open, setOpen] = useState(false);
   const [liveNotams, setLiveNotams] = useState<NotamShape[] | null>(null);
-  const [liveAirport, setLiveAirport] = useState<{ name?: string; elevation?: number } | null>(null);
+  const [liveAirport, setLiveAirport] = useState<{
+    name?: string;
+    elevation?: number;
+    runways?: Array<{ designator: string; trueHeading?: number }>;
+  } | null>(null);
+  const [liveMetar, setLiveMetar] = useState<MetarData | null>(null);
+  const [liveTaf, setLiveTaf] = useState<TafShape | null>(null);
   const [localWx, setLocalWx] = useState<LocalWeatherSnapshot | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [copiedArp, setCopiedArp] = useState(false);
 
-  const hasMetar = Boolean(metar.rawOb && metar.rawOb.trim());
-  const color = hasMetar ? getCategoryColor(metar.fltcat) : HUD_COLORS.unknown;
+  const activeMetar = liveMetar ?? metar;
+  const activeTaf = liveTaf ?? taf;
+  const hasMetar = Boolean(activeMetar.rawOb && activeMetar.rawOb.trim());
+  const color = hasMetar ? getCategoryColor(activeMetar.fltcat) : HUD_COLORS.unknown;
 
   const surfaceLabel = (code?: number) => {
     const m: Record<number, string> = {
@@ -154,12 +169,29 @@ export default function SmartAirportMarker({
         .catch(() => setLiveNotams([]))
     );
 
-    if (!airportInfo?.elevation && !liveAirport) {
+    if ((!airportInfo?.elevation || !airportInfo?.runways?.length) && !liveAirport) {
       reqs.push(
         fetch(`/api/airport?icao=${encodeURIComponent(metar.icaoId)}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((d: { name?: string; elevation?: number } | null) => {
-            if (d) setLiveAirport({ name: d.name, elevation: d.elevation });
+          .then((d: { name?: string; elevation?: number; runways?: Array<{ designator: string; trueHeading?: number }> } | null) => {
+            if (d) setLiveAirport({ name: d.name, elevation: d.elevation, runways: d.runways });
+          })
+          .catch(() => {})
+      );
+    }
+
+    // Query direct ICAO METAR + TAF on demand (FAA/NOAA AviationWeather + NOAA TGFTP + nearest METAR station for military bases)
+    if ((!hasMetar || !activeTaf?.rawTAF) && /^[A-Z0-9]{4}$/i.test(metar.icaoId)) {
+      reqs.push(
+        fetch(`/api/aero?icao=${encodeURIComponent(metar.icaoId)}&lat=${metar.lat.toFixed(4)}&lon=${metar.lon.toFixed(4)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { metar?: MetarData[]; taf?: TafShape[] } | null) => {
+            if (d?.metar?.[0]?.rawOb) {
+              setLiveMetar({ ...metar, ...d.metar[0], lat: metar.lat, lon: metar.lon, icaoId: metar.icaoId });
+            }
+            if (d?.taf?.[0]?.rawTAF) {
+              setLiveTaf(d.taf[0]);
+            }
           })
           .catch(() => {})
       );
@@ -178,9 +210,9 @@ export default function SmartAirportMarker({
     }
 
     Promise.all(reqs).finally(() => setLoadingDetails(false));
-  }, [liveNotams, loadingDetails, metar.lat, metar.lon, metar.icaoId, airportInfo?.elevation, liveAirport, hasMetar, localWx]);
+  }, [liveNotams, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, airportInfo?.runways?.length, liveAirport, hasMetar, localWx]);
 
-  const displayName = airportInfo?.name || liveAirport?.name || metar.name || metar.icaoId;
+  const displayName = airportInfo?.name || liveAirport?.name || activeMetar.name || activeMetar.icaoId;
   const elevationM = airportInfo?.elevation?.value ?? liveAirport?.elevation ?? localWx?.elevation ?? null;
   const activeNotams = (notams && notams.length > 0) ? notams : (liveNotams ?? []);
   const arpDms = `${toDms(metar.lat, 'N', 'S')} ${toDms(metar.lon, 'E', 'W')}`;
@@ -189,17 +221,17 @@ export default function SmartAirportMarker({
   const subtitleParts = [
     displayName !== metar.icaoId ? displayName : null,
     airportInfo?.iataCode ? `IATA ${airportInfo.iataCode}` : null,
-    hasMetar && metar.fltcat ? metar.fltcat : (!hasMetar ? tr('Aeródromo AIP (sin METAR)', 'AIP Aerodrome (no METAR)', 'Aeródromo AIP (sem METAR)') : null),
+    hasMetar && activeMetar.fltcat ? activeMetar.fltcat : (!hasMetar ? tr('Aeródromo AIP (sin METAR)', 'AIP Aerodrome (no METAR)', 'Aeródromo AIP (sem METAR)') : null),
   ].filter(Boolean);
 
   const windDisplay = hasMetar
-    ? `${metar.wspd ?? 0} kt · ${metar.wdir ?? 0}°`
+    ? `${activeMetar.wspd ?? 0} kt · ${activeMetar.wdir ?? 0}°`
     : localWx?.windKmh != null
       ? `${kt(localWx.windKmh)} kt${localWx.gustKmh != null ? ` (G${kt(localWx.gustKmh)})` : ''}${localWx.windDir != null ? ` · ${Math.round(localWx.windDir)}°` : ''}`
       : (loadingDetails ? '…' : '—');
 
   const visDisplay = hasMetar
-    ? (metar.visib ? `${metar.visib} SM` : '—')
+    ? (activeMetar.visib ? `${activeMetar.visib} SM` : '—')
     : localWx?.visM != null
       ? `${(localWx.visM / 1000).toFixed(1)} km`
       : (loadingDetails ? '…' : '—');
@@ -263,46 +295,53 @@ export default function SmartAirportMarker({
           </div>
         }
       >
-        {/* Non-METAR explanatory banner */}
-        {!hasMetar && (
-          <div
-            className="rounded-2xl px-3.5 py-2.5 text-[12px] flex items-start gap-2"
-            style={{ background: 'rgba(10,132,255,0.1)', border: '1px solid rgba(10,132,255,0.25)', color: 'var(--z-text)' }}
-          >
-            <CloudRain className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--color-system-blue)' }} />
-            <span>
-              {tr(
-                'Este aeródromo no transmite METAR/TAF automático. Mostramos sus datos oficiales AIP y el clima local estimado en sus coordenadas.',
-                'This aerodrome does not broadcast automated METAR/TAF. Showing official AIP data and live estimated weather at its coordinates.',
-                'Este aeródromo não transmite METAR/TAF automático. Exibimos seus dados oficiais AIP e o clima local estimado nas coordenadas.'
-              )}
-            </span>
-          </div>
-        )}
-
-        {/* Weather / Flight category grid */}
-        <div className="grid grid-cols-2 gap-2.5">
-          {[
-            {
-              label: hasMetar
-                ? tr('Categoría', 'Category', 'Categoria')
-                : tr('Nubosidad est.', 'Est. clouds', 'Nebulosidade est.'),
-              value: hasMetar
-                ? (metar.fltcat || '—')
-                : (localWx?.cloudPct != null ? `${Math.round(localWx.cloudPct)}%` : (loadingDetails ? '…' : '—')),
-              accent: hasMetar,
-            },
-            { label: hasMetar ? tr('Viento METAR', 'METAR Wind', 'Vento METAR') : tr('Viento local est.', 'Est. local wind', 'Vento local est.'), value: windDisplay },
-            { label: tr('Visibilidad', 'Visibility', 'Visibilidade'), value: visDisplay },
-            { label: tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho'), value: tempDisplay },
-          ].map(({ label, value, accent }) => (
-            <div key={label} className="p-3 rounded-2xl border"
-              style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-              <div className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--z-muted)' }}>{label}</div>
-              <div className="text-[15px] font-bold font-data" style={{ color: accent ? color : 'var(--z-text)' }}>{value}</div>
+        {/* Cockpit-style Avionics METAR Panel (or non-METAR local weather fallback) */}
+        {hasMetar ? (
+          <AirportAvionicsPanel
+            metar={activeMetar}
+            runways={
+              liveAirport?.runways?.length
+                ? liveAirport.runways
+                : airportInfo?.runways?.flatMap((r) => (r.designator ? [{ designator: r.designator }] : []))
+            }
+          />
+        ) : (
+          <>
+            <div
+              className="rounded-2xl px-3.5 py-2.5 text-[12px] flex items-start gap-2"
+              style={{ background: 'rgba(10,132,255,0.1)', border: '1px solid rgba(10,132,255,0.25)', color: 'var(--z-text)' }}
+            >
+              <CloudRain className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--color-system-blue)' }} />
+              <span>
+                {loadingDetails
+                  ? tr('Buscando estación METAR más cercana…', 'Searching nearest METAR station…', 'Buscando estação METAR mais próxima…')
+                  : tr(
+                      'Este aeródromo no transmite METAR/TAF automático. Mostramos sus datos oficiales AIP y el clima local estimado en sus coordenadas.',
+                      'This aerodrome does not broadcast automated METAR/TAF. Showing official AIP data and live estimated weather at its coordinates.',
+                      'Este aeródromo não transmite METAR/TAF automático. Exibimos seus dados oficiais AIP e o clima local estimado nas coordenadas.'
+                    )}
+              </span>
             </div>
-          ))}
-        </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                {
+                  label: tr('Nubosidad est.', 'Est. clouds', 'Nebulosidade est.'),
+                  value: localWx?.cloudPct != null ? `${Math.round(localWx.cloudPct)}%` : (loadingDetails ? '…' : '—'),
+                },
+                { label: tr('Viento local est.', 'Est. local wind', 'Vento local est.'), value: windDisplay },
+                { label: tr('Visibilidad', 'Visibility', 'Visibilidade'), value: visDisplay },
+                { label: tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho'), value: tempDisplay },
+              ].map(({ label, value }) => (
+                <div key={label} className="p-3 rounded-2xl border"
+                  style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+                  <div className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--z-muted)' }}>{label}</div>
+                  <div className="text-[15px] font-bold font-data" style={{ color: 'var(--z-text)' }}>{value}</div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Always-present AIP & Aerodrome Reference Card (ARP, Elevation, Restriction, Runways, Frequencies) */}
         <div className="rounded-2xl border overflow-hidden" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
@@ -414,27 +453,15 @@ export default function SmartAirportMarker({
           </div>
         </div>
 
-        {/* METAR & TAF — only shown when station actually transmits them */}
-        {hasMetar && (
-          <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
-            <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
-              <CloudRain className="w-4 h-4" style={{ color: 'var(--color-system-blue)' }} /> {tr('METAR actual', 'Current METAR', 'METAR atual')}
-            </div>
-            <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
-              style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
-              {metar.rawOb}
-            </div>
-          </div>
-        )}
-
-        {(hasMetar || taf?.rawTAF) && (
+        {/* TAF forecast (METAR raw text is already displayed inside AirportAvionicsPanel) */}
+        {(hasMetar || activeTaf?.rawTAF) && (
           <div className="rounded-2xl border p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
             <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
               <FileText className="w-4 h-4" style={{ color: 'var(--color-system-green)' }} /> {tr('TAF pronóstico', 'TAF forecast', 'TAF previsão')}
             </div>
             <div className="p-3 rounded-xl font-mono text-[12px] leading-relaxed break-words"
               style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
-              {taf?.rawTAF || tr('Sin TAF disponible para esta estación.', 'No TAF available for this station.', 'Sem TAF disponível para esta estação.')}
+              {activeTaf?.rawTAF || tr('Sin TAF disponible para esta estación.', 'No TAF available for this station.', 'Sem TAF disponível para esta estação.')}
             </div>
           </div>
         )}
@@ -454,8 +481,8 @@ export default function SmartAirportMarker({
               {activeNotams.map((n, i) => (
                 <div key={i} className="p-3 rounded-xl border text-[12px] leading-relaxed"
                   style={{ background: 'rgba(251,146,60,0.08)', borderColor: 'rgba(251,146,60,0.25)', color: 'var(--z-text)' }}>
-                  <span className="font-bold mr-1" style={{ color: 'var(--color-system-orange)' }}>{n.id}:</span>
-                  {n.content}
+                  <span className="font-bold mr-1" style={{ color: 'var(--color-system-orange)' }}>{localizeNotamText(n.id, locale)}:</span>
+                  {localizeNotamText(n.content, locale)}
                 </div>
               ))}
             </div>

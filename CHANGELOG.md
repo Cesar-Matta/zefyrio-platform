@@ -19,6 +19,76 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ### 15 de diciembre de 2026 · En copia de prueba · Auditoría Forense de Traducción (`🇨🇴 ES` | `🇺🇸 EN` | `🇧🇷 PT`) — 0 fugas en veredictos y tarjetas
 
+### 16 de diciembre de 2026 — Corrección de botón Atrás en Android y caché de `/login`
+
+- **Navegación con flecha Atrás en Android (`src/app/page.tsx`):** cada cambio de pestaña (`Inicio`, `Vuelo`, `Clima`, `Mapa`, `Bitácora`) ahora registra su estado en `history.pushState` y escucha `popstate`, de modo que al pulsar Atrás en Android el usuario vuelve a la pestaña anterior (o cierra búsqueda/Windy) en lugar de salir hacia `/login`.
+- **Bloqueo de `/login` en bfcache de Android (`src/app/login/page.tsx`, `src/proxy.ts`):** añadido `Cache-Control: no-store, no-cache, must-revalidate` en `/login`, verificación de sesión activa al cargar y en `pageshow` (`persisted`) con `window.location.replace('/')`, y reemplazo del historial tras verificar código por correo.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
+### 16 de diciembre de 2026 — Foto de perfil en el Carnet y barra rápida de experiencia del piloto
+
+- **Foto de perfil editable en el Carnet y Hoja de Vida (`src/components/profile/InspectionWallet.tsx`, `src/lib/carnetPrint.ts`, `src/components/profile/CoursesManager.tsx`):** el carnet de inspección y la hoja de vida PDF muestran automáticamente la foto de Google (`avatar_url` / `picture`) con `referrerPolicy="no-referrer"` cuando no hay foto personalizada; además se añadió el botón **Cambiar foto** (y toque directo sobre la foto del carnet) para subir y reemplazar la foto al instante desde el propio carnet.
+- **Mini experiencia en el Carnet y limpieza visual (`src/components/profile/InspectionWallet.tsx`, `src/lib/carnetPrint.ts`):** añadido resumen compacto de 3 indicadores en el anverso (pantalla y PDF CR80): **Horas**, **Misiones** y **Drones** operados, 100 % trilingüe (`ES/EN/PT-BR`), y eliminado el pie de texto «Generado automáticamente desde Mi perfil...» del reverso.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
+### 17 de diciembre de 2026 — Sprint de seguridad, fase 2: límites de uso
+
+- **Antes:** solo ADS-B tenía límite; cualquiera podía llenar la app de tickets, vuelos, suscripciones o firmas, o recorrer folios en `/api/verify`.
+- **Ahora** (contador compartido en Supabase, `src/lib/rateLimit.ts`):
+  - Firmar reportes: 30 cada 10 min por piloto.
+  - Guardar/editar/borrar vuelos: 1000 cada 10 min por piloto; la sincronización se detiene al primer 429 y reintenta después.
+  - Notificaciones: 20 cada 10 min (suscribir y probar por separado); darse de baja nunca se limita.
+  - Tickets de soporte: 10/hora con sesión, 40/hora por red sin sesión; un envío que falla se devuelve.
+  - Verificar folios: 300 consultas a la base cada 10 min por red.
+  - Cuentas anónimas de la demo cuentan por red (con margen ×20), para que no se pueda esquivar creando cuentas.
+  - Las IP se guardan como huella cifrada (HMAC), nunca en claro; IPv6 se agrupa por /64; solo se confía en las cabeceras que pone Vercel.
+  - Si Supabase tarda más de 1,5 s el límite deja pasar (la app no se cae por esto).
+- **Base de datos:** migración `0015_rate_limits.sql` **aplicada en producción** y probada (2 pasan, la 3.ª se bloquea, la devolución resta 1, `anon` no puede llamarla).
+- **Auditoría en bucle:** 5 rondas de `/code-review` (máximo). La 5.ª solo dejó detalles menores, todos corregidos. Se descartó el límite en memoria dentro de `proxy.ts` porque la documentación de Next 16 advierte que el proxy no debe depender de variables globales.
+- **Pendiente:**
+  - Freno contra avalanchas de tráfico en lecturas públicas: hoy dependen de la caché de Vercel. Recomendado: regla de límite en el firewall de Vercel (requiere el plan Pro).
+  - Variable opcional `RATE_LIMIT_SECRET` en Vercel (si no existe se usa la clave de servicio).
+
+### 17 de diciembre de 2026 — Sprint de seguridad, fase 1: firma de reportes con QR
+
+- **Antes:** `POST /api/verify/sign` no pedía sesión; cualquiera podía firmar datos falsos o **reemplazar el reporte verificado de otro piloto** enviando su folio (fácil de adivinar: fecha + 4 caracteres).
+- **Ahora:**
+  - Exige sesión y que el vuelo sea del usuario (RLS).
+  - El servidor asigna un **folio aleatorio por emisión** (`ZEF-AAAAMMDD-XXXXXXXX`); cada emisión es un registro nuevo e inmutable, así que una copia impresa siempre verifica lo que muestra.
+  - Horas, piloto, lugar, coordenadas e incidente salen del vuelo guardado; si la copia local difiere → 409 y el PDF lo explica.
+  - Vuelos sin sincronizar o sin sesión imprimen una «Copia sin verificación» con aviso claro, en vez de un folio que se pudiera reclamar.
+  - La firma ya no recurre a la clave pública ni a un texto fijo si falta el secreto (`reportVerifyServer.ts`).
+  - La página `/verify` distingue «no disponible por ahora» de «firma inválida»; un error de base de datos ya no se muestra como reporte falso.
+- **Base de datos:** migración `0014_verified_reports_owner.sql` **aplicada en producción** (columnas `user_id`, `session_id`; 1 de 2 reportes antiguos ligado a su dueño; el otro no coincide con ningún vuelo y queda congelado).
+- **Auditoría en bucle:** 5 rondas de `/code-review` (máximo); se corrigieron 11 hallazgos importantes. No convergió a 2 rondas limpias. `tsc`, `eslint` y `next build` sin errores; en local la llamada antigua → 400, sin sesión → 401.
+- **Pendiente:**
+  - Licencia, dron, altura máxima, duración, clima, espacio aéreo y checklists siguen siendo lo que declara el piloto; firmarlos desde el servidor queda para la fase de planes.
+  - Límite de uso en `/api/verify/sign` y `/api/verify` (fase 2), que también frena adivinar folios antiguos de 4 caracteres.
+  - Aviso en `/verify` cuando existe una versión más reciente del mismo vuelo.
+  - Reportes emitidos antes del arreglo pudieron ser falsificados por el fallo anterior: solo hay 2 en producción.
+
+### 16 de diciembre de 2026 — Rediseño del panel de aeródromo con pistas reales, sitios críticos de México/Brasil y atribución exacta OSM
+
+- **Rediseño del panel de aeródromo y pistas reales (`src/components/map/AirportAvionicsPanel.tsx`, `src/app/api/airport/route.ts`, `src/components/map/SmartAirportMarker.tsx`):** rediseñado el tablero METAR estilo cabina con barra única de 6 KPIs compactos en escritorio, brújula grande de `208 px` con **pista asfaltada negra, marcas blancas de cabecera (piano keys), línea central punteada, números reales de pista (`13/31`, `01/19`, etc.)** y selector de pistas cuando el aeropuerto tiene varias; arco izquierdo de velocidad del viento (`0–45 kt`) con aguja y marca de ráfaga; y perfil de techo de nubes (`0–5,000 ft`) alineado. `/api/airport` ahora conserva y entrega las pistas reales (`runways`) obtenidas de AviationWeather (FAA/NOAA) en lugar de descartarlas.
+- **Sitios críticos de México y Brasil (`scripts/aip/build-mx-br-sensitive.mjs`, `public/data/aip/mx-sensitive.geojson`, `public/data/aip/br-sensitive.geojson`, `src/lib/aipBackup.ts`):** generados **123 sitios críticos en México** (98 KB: cárceles, bases militares, plantas eléctricas, puertos y embajadas) y **674 sitios críticos en Brasil** (547 KB: cárceles, bases militares, plantas eléctricas/nucleares/hidroeléctricas, puertos y embajadas) desde Wikidata (Dominio Público CC0). Integrados automáticamente dentro de la capa **No vuelo drones** (`type=135` → `znvd`) y en la evaluación de legalidad de `/api/notams`.
+- **Atribución OpenStreetMap (`src/components/map/InteractiveMapView.tsx`):** actualizado el texto exacto a `© OpenStreetMap contributors` con enlace directo a `https://www.openstreetmap.org/copyright`.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
+### 16 de diciembre de 2026 — Panel visual de aeródromo estilo cabina, Conos de pista en Honduras, aviones ADS-B amarillo dorado, TMAs, DJI FlySafe por ciudad y traducción total de Clima/NOTAMs
+
+- **Panel visual de aeródromo estilo cabina y estación METAR más cercana (`src/components/map/AirportAvionicsPanel.tsx`, `src/app/api/aero/route.ts`, `src/components/map/SmartAirportMarker.tsx`):** nuevo tablero de instrumentos SVG nativo (barra de 6 KPIs, brújula 360° con pista real y componente de frente/cruzado, velocímetro `0–45 kt` con ráfagas, perfil de techo de nubes `0–5,000 ft` y METAR crudo) 100 % trilingüe (`ES/EN/PT-BR`). En `/api/aero?icao=...&lat=...&lon=...` se añadió consulta directa a FAA/NOAA AviationWeather + respaldo NOAA TGFTP + búsqueda automática de la estación METAR más cercana con distancia en km para bases militares y aeródromos sin estación propia (como `SKPQ` → `SKQU`).
+- **Conos de pista de Honduras (`scripts/aip/build-hn-runways.mjs`, `public/data/aip/hn-runways.geojson`, `src/lib/aipBackup.ts`, `src/app/api/airspaces/route.ts`, `src/components/map/InteractiveMapView.tsx`):** 30 polígonos reales (núcleo carmesí `#E11D48` + conos cian eléctrico punteado `#06B6D4`/`#38BDF8`) para los 10 aeropuertos con pistas registradas en Honduras bajo la capa activable «Conos de pista».
+- **Aviones ADS-B en amarillo dorado y TMAs en OpenAIP (`src/components/map/InteractiveMapView.tsx`, `src/lib/openaip.ts`):** cambiado el icono de aeronaves ADS-B a amarillo dorado de aviación (`#FACC15`) con contorno oscuro (`#0F172A`) y rumbo alineado al norte real para que destaque sobre zonas verdes, rojas y azules; promovidos automáticamente a `TMA`/`CTR` los espacios de OpenAIP registrados bajo `type=0` cuyo nombre contiene `TMA`, `CTA`, `CTR` o `ATZ`.
+- **Zonas DJI FlySafe (`src/components/vuelo/OfficialMaps.tsx`, `src/components/vuelo/FlightHome.tsx`):** copia automáticamente el nombre de la ciudad para el buscador de DJI y ofrece botones «Copiar ciudad» y «GPS».
+- **Traducción completa de Clima y NOTAMs (`src/components/weather/ForecastCards.tsx`, `src/lib/i18n/localizeDynamic.ts`, `src/components/map/SmartAirportMarker.tsx`, `src/components/telemetry/NotamAlert.tsx`):** 100 % `ES/EN/PT-BR` en las 6 tarjetas/modales de clima y restricciones/NOTAMs.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
+### 16 de diciembre de 2026 — Filtro «Ocultar mi actividad» en Logbook y redirección `cfyro.vercel.app` → `zefyrio.nodyt.com`
+
+- **Logbook sin ruido propio (`src/app/api/admin/activity/route.ts`, `src/components/admin/ActivityTab.tsx`):** añadido filtro `excludeSelf=1` (activado por defecto como «✓ Ocultando mi actividad») que excluye las sesiones y clics del propio superadministrador tanto de la lista como de los KPIs en vivo (`Activos últimos 15 min`, `Eventos última hora`, `Países hoy`), con botón de 1 clic para volver a verlos si se desea.
+- **Dominio canónico (`next.config.ts`):** redirección permanente (308) de `cfyro.vercel.app` hacia `https://zefyrio.nodyt.com` para todas las rutas de usuario (conservando rutas `/api/*` y crons de Vercel intactos).
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Traducción completa del PDF Resumen de Vuelos (`ES / EN / PT-BR`), sin publicar
 
 - **PDF Resumen de Vuelos (`src/lib/pilotCardPrint.ts`, `src/components/log/FlightsMapView.tsx`, `src/components/telemetry/FlightAnalytics.tsx`):** localizados al 100 % encabezados, KPIs, tablas, meses, fechas, etiqueta «Sin dron anotado», pie de página, título del archivo PDF y texto al compartir según el idioma activo del usuario (`ES / EN / PT-BR`).

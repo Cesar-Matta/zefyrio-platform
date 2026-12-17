@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { hitUserLimit, tooManyRequests } from '@/lib/rateLimit';
 
 const VAPID_PUBLIC_KEY  = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY  || '';
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY             || '';
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!(await hitUserLimit(req, user, 'push-sub', 20, 600))) return tooManyRequests(600);
 
     const { error } = await supabase
       .from('push_subscriptions')
@@ -120,6 +122,7 @@ export async function PUT(req: NextRequest) {
   } else {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
+    if (user && !(await hitUserLimit(req, user, 'push-test', 20, 600))) return tooManyRequests(600);
     if (user) {
       const { data } = await supabase
         .from('push_subscriptions')

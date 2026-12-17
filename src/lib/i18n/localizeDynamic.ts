@@ -244,3 +244,64 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
   }
   return out;
 }
+
+/** Localizes generated AIP / NOTAM restriction titles and descriptions (ES → EN / PT-BR). */
+export function localizeNotamText(text: string | null | undefined, locale: Locale): string {
+  if (!text || locale === 'es') return text ?? '';
+  let out = text;
+
+  const rules: Array<[RegExp, string]> = locale === 'en'
+    ? [
+        [/Zona de no vuelo para drones:/g, 'Drone no-fly zone:'],
+        [/Área protegida:/g, 'Protected area:'],
+        [/Zona restringida:/g, 'Restricted zone:'],
+        [/Zona prohibida:/g, 'Prohibited zone:'],
+        [/Zona peligrosa:/g, 'Danger zone:'],
+        [/Zona de control \(CTR\):/g, 'Control zone (CTR):'],
+        [/Límites verticales: desde ([^.]+?) hasta ([^.]+?)\./g, 'Vertical limits: from $1 to $2.'],
+        [/Observaciones:/g, 'Remarks:'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeródromo vigente/g, 'Drone flights are not permitted within $1 of an active aerodrome'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeropuerto/g, 'Drone flights are not permitted within $1 of an airport'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeródromo/g, 'Drone flights are not permitted within $1 of an aerodrome'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un helipuerto/g, 'Drone flights are not permitted within $1 of a heliport'],
+        [/PRECAUCIÓN: entre ([^ ]+) y ([^ ]+) de un aeropuerto principal la altura máxima es ([^.(]+)/g, 'CAUTION: between $1 and $2 of a major airport, max altitude is $3'],
+        [/No se permite volar drones sobre reservas biológicas sin autorización especial/g, 'Drone flights over biological reserves require special authorization'],
+        [/Área protegida declarada: verifica permisos y evita perturbar la fauna/g, 'Declared protected area: check permits and avoid disturbing wildlife'],
+        [/No se permite volar drones sobre este sitio sensible sin autorización especial/g, 'Drone flights over this sensitive site require special authorization'],
+        [/\bAeropuerto\b/g, 'Airport'],
+        [/\bAeródromo\b/g, 'Aerodrome'],
+        [/\bHelipuerto\b/g, 'Heliport'],
+        [/· Zona ([\d.,]+ km)/g, '· $1 Zone'],
+        [/· Anillo ([\d.,–-]+ km) \(máx\. ([^)]+)\)/g, '· $1 Ring (max $2)'],
+        [/· radio de ([\d.,]+ km)/g, '· $1 radius'],
+      ]
+    : [
+        [/Zona de no vuelo para drones:/g, 'Zona de proibição de voo para drones:'],
+        [/Área protegida:/g, 'Área protegida:'],
+        [/Zona restringida:/g, 'Zona restrita:'],
+        [/Zona prohibida:/g, 'Zona proibida:'],
+        [/Zona peligrosa:/g, 'Zona perigosa:'],
+        [/Zona de control \(CTR\):/g, 'Zona de controle (CTR):'],
+        [/Límites verticales: desde ([^.]+?) hasta ([^.]+?)\./g, 'Limites verticais: de $1 até $2.'],
+        [/Observaciones:/g, 'Observações:'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeródromo vigente/g, 'Não é permitido voar drones a menos de $1 de um aeródromo ativo'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeropuerto/g, 'Não é permitido voar drones a menos de $1 de um aeroporto'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un aeródromo/g, 'Não é permitido voar drones a menos de $1 de um aeródromo'],
+        [/No se permite volar drones a menos de ([^.(]+(?:\([^)]*\))?) de un helipuerto/g, 'Não é permitido voar drones a menos de $1 de um heliponto'],
+        [/PRECAUCIÓN: entre ([^ ]+) y ([^ ]+) de un aeropuerto principal la altura máxima es ([^.(]+)/g, 'ATENÇÃO: entre $1 e $2 de um aeroporto principal, a altitude máxima é $3'],
+        [/No se permite volar drones sobre reservas biológicas sin autorización especial/g, 'Voos de drones sobre reservas biológicas exigem autorização especial'],
+        [/Área protegida declarada: verifica permisos y evita perturbar la fauna/g, 'Área protegida declarada: verifique as autorizações e evite perturbar a fauna'],
+        [/No se permite volar drones sobre este sitio sensible sin autorización especial/g, 'Voos de drones sobre este local sensível exigem autorização especial'],
+        [/\bAeropuerto\b/g, 'Aeroporto'],
+        [/\bAeródromo\b/g, 'Aeródromo'],
+        [/\bHelipuerto\b/g, 'Heliponto'],
+        [/· Zona ([\d.,]+ km)/g, '· Zona $1'],
+        [/· Anillo ([\d.,–-]+ km) \(máx\. ([^)]+)\)/g, '· Anel $1 (máx. $2)'],
+        [/· radio de ([\d.,]+ km)/g, '· raio de $1'],
+      ];
+
+  for (const [re, rep] of rules) {
+    out = out.replace(re, rep);
+  }
+  return out;
+}

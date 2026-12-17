@@ -180,7 +180,7 @@ function pickDetails(r: FlightDetails): FlightDetails {
 
 // Try once to upload rows that were saved while offline. Returns the rows
 // that are still pending (failed again).
-async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: FlightSessionRow[]; still: FlightSessionRow[] }> {
+async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: FlightSessionRow[]; still: FlightSessionRow[]; limited?: boolean }> {
   const synced: FlightSessionRow[] = [];
   const still: FlightSessionRow[] = [];
   for (const row of pending) {
@@ -190,6 +190,11 @@ async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: Flig
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toInput(row)),
       });
+      // Over the server's limit: keep the rest for the next sync instead of hammering it.
+      if (res.status === 429) {
+        still.push(...pending.slice(pending.indexOf(row)));
+        return { synced, still, limited: true };
+      }
       const data = res.ok ? await res.json() : null;
       if (data?.source === 'live' && data.session) synced.push(data.session as FlightSessionRow);
       else still.push(row);
@@ -225,23 +230,28 @@ export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state
   const serverRows = data.sessions ?? [];
   const local = readLocal();
   const pending = local.filter(r => r._pending);
-  const { synced, still } = pending.length ? await retryPending(pending) : { synced: [], still: [] };
+  const { synced, still, limited } = pending.length ? await retryPending(pending) : { synced: [], still: [], limited: false };
   // Edits made offline: send them again; if they still fail, show the edited copy.
   const edited = local.filter(r => r._editPending && !r._pending);
   const editedNow = new Map<string, FlightSessionRow>();
-  for (const row of edited) {
+  for (const row of limited ? [] : edited) {
     try {
       const res = await fetch(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toInput(row)),
       });
+      if (res.status === 429) {
+        for (const r of edited.slice(edited.indexOf(row))) editedNow.set(r.id, r);
+        break;
+      }
       const d = res.ok ? await res.json() : null;
       editedNow.set(row.id, d?.session ? (d.session as FlightSessionRow) : row);
     } catch {
       editedNow.set(row.id, row);
     }
   }
+  if (limited) for (const r of edited) editedNow.set(r.id, r);
   const fromServer = serverRows.map(r => editedNow.get(r.id) ?? r);
   const merged = [...new Map([...fromServer, ...synced, ...still].map(r => [r.id, r])).values()]
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));

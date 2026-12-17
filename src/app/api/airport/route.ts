@@ -10,13 +10,28 @@ interface LocalAirport {
   geometry?: { coordinates?: number[] };
 }
 
+interface AwcRunway {
+  id?: string;
+  dimension?: string;
+  surface?: string;
+  alignment?: number;
+}
+
 export async function GET(req: NextRequest) {
   const icao = req.nextUrl.searchParams.get('icao')?.toUpperCase().trim();
   if (!icao || !/^[A-Z0-9]{3,4}$/.test(icao)) {
     return NextResponse.json({ error: 'Invalid ICAO code' }, { status: 400 });
   }
 
-  let airport: { icaoId?: string; name?: string; lat?: number; lon?: number; elev?: number; country?: string } | null = null;
+  let airport: {
+    icaoId?: string;
+    name?: string;
+    lat?: number;
+    lon?: number;
+    elev?: number;
+    country?: string;
+    runways?: AwcRunway[];
+  } | null = null;
 
   try {
     const res = await fetch(
@@ -60,6 +75,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'not_found' }, { status: 404 });
   }
 
+  const runways = Array.isArray(airport.runways)
+    ? airport.runways
+        .filter((r) => typeof r?.id === 'string' && r.id.trim().length > 0)
+        .map((r) => ({
+          designator: String(r.id).trim(),
+          trueHeading: typeof r.alignment === 'number' && Number.isFinite(r.alignment) ? r.alignment : undefined,
+        }))
+    : [];
+
   return NextResponse.json({
     icao: airport.icaoId || icao,
     name: airport.name || icao,
@@ -67,5 +91,6 @@ export async function GET(req: NextRequest) {
     lon: airport.lon,
     elevation: airport.elev,
     country: airport.country,
+    runways,
   });
 }

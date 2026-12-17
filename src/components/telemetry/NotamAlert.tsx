@@ -9,9 +9,10 @@ import AlertDetailModal from '@/components/ui/AlertDetailModal';
 import { notamsUrl } from '@/lib/countryCode';
 import { formatAirac } from '@/lib/airac';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localizeNotamText } from '@/lib/i18n/localizeDynamic';
 
 export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const [notams, setNotams] = useState<NotamItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<NotamItem | null>(null);
@@ -100,13 +101,13 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
                   <span>{notam.properties.notamEvent?.type === 'AIP'
                     ? `AIRAC: ${formatAirac(notam.properties.notamEvent.effectiveStart)}`
                     : notam.properties.notamEvent?.type === 'AEROCIVIL'
-                    ? `ACTUALIZADO: ${notam.properties.notamEvent.effectiveStart ? formatAirac(notam.properties.notamEvent.effectiveStart) : '—'}`
-                    : `EFECTIVO: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</span>
+                    ? `${tr('ACTUALIZADO', 'UPDATED', 'ATUALIZADO')}: ${notam.properties.notamEvent.effectiveStart ? formatAirac(notam.properties.notamEvent.effectiveStart) : '—'}`
+                    : `${tr('EFECTIVO', 'EFFECTIVE', 'EFETIVO')}: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString(locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</span>
                 </div>
               </div>
               
               <p className="text-[10px] leading-relaxed text-[var(--z-muted)] line-clamp-2 font-medium italic">
-                {notam.properties.notamEvent.text}
+                {localizeNotamText(notam.properties.notamEvent.text, locale)}
               </p>
             </div>
 
@@ -123,17 +124,17 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
             onClose={() => setSelected(null)}
             icon={Info}
             accent="var(--color-system-orange)"
-            badge={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? 'ZONA OFICIAL' : 'NOTAM'}
-            title={selected.properties.notamNumber}
+            badge={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? tr('ZONA OFICIAL', 'OFFICIAL ZONE', 'ZONA OFICIAL') : 'NOTAM'}
+            title={localizeNotamText(selected.properties.notamNumber, locale)}
             subtitle={ev?.location || undefined}
-            body={ev?.text || 'Sin descripción disponible.'}
+            body={localizeNotamText(ev?.text, locale) || tr('Sin descripción disponible.', 'No description available.', 'Sem descrição disponível.')}
             fields={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? [
-              { label: 'País', value: ev?.location, mono: true },
-              { label: ev?.type === 'AIP' ? 'Edición AIRAC' : 'Actualizado', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
+              { label: tr('País', 'Country', 'País'), value: ev?.location, mono: true },
+              { label: ev?.type === 'AIP' ? tr('Edición AIRAC', 'AIRAC Edition', 'Edição AIRAC') : tr('Actualizado', 'Updated', 'Atualizado'), value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
             ] : [
-              { label: 'Ubicación', value: ev?.location, mono: true },
-              { label: 'Vigente desde', value: fmtDate(ev?.effectiveStart), mono: true },
-              { label: 'Vigente hasta', value: fmtDate(ev?.effectiveEnd), mono: true },
+              { label: tr('Ubicación', 'Location', 'Localização'), value: ev?.location, mono: true },
+              { label: tr('Vigente desde', 'Effective from', 'Vigente desde'), value: fmtDate(ev?.effectiveStart), mono: true },
+              { label: tr('Vigente hasta', 'Effective until', 'Vigente até'), value: fmtDate(ev?.effectiveEnd), mono: true },
             ]}
           />
         );
