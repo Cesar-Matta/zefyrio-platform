@@ -26,6 +26,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request })
   }
 
+  // Las rutas /api comprueban la sesión ellas mismas, y las páginas públicas no la
+  // necesitan (salvo /login, que redirige si ya entraste). Saltarlas aquí evita
+  // dos consultas a la base por cada pedido (lectura de disco de Supabase).
+  if (pathname.startsWith('/api/') || (isPublicRoute && !pathname.startsWith('/login'))) {
+    return NextResponse.next({ request })
+  }
+
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return NextResponse.next({ request })
   }

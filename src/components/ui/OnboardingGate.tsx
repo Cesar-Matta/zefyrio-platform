@@ -66,7 +66,10 @@ export default function OnboardingGate() {
       } catch { /* Offline access to cached work stays available. */ }
     };
     void check();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 30_000);
+    // Cada 5 minutos (antes 30 s): la base ya bloquea una sesión cerrada en cada
+    // consulta, así que esto solo sirve para mandar al login; al volver a la
+    // pestaña se revisa al momento.
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 5 * 60_000);
     const onFocus = () => { void check(); };
     window.addEventListener('focus', onFocus);
     return () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', onFocus); };
