@@ -36,13 +36,47 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 import { trackFeature } from "@/lib/telemetry/trackFeature";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<TabId>('inicio');
+  const [activeTab, setActiveTabState] = useState<TabId>('inicio');
   const [climaView, setClimaView] = useState<'horas' | 'dias' | 'viento'>('horas');
   const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
   const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
+  const activeTabRef = useRef<TabId>('inicio');
+
+  // Keep Android/browser Back button navigating inside Zefyrio tabs instead of
+  // popping back to /login in history.
+  const setActiveTab = useCallback((next: TabId) => {
+    setActiveTabState(next);
+    if (typeof window !== 'undefined' && activeTabRef.current !== next) {
+      activeTabRef.current = next;
+      try {
+        window.history.pushState({ zefyrioTab: next }, '');
+      } catch {
+        // Ignore history restrictions in embedded webviews
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.replaceState({ zefyrioTab: activeTabRef.current }, '');
+    } catch {
+      // ignore
+    }
+    const onPopState = (e: PopStateEvent) => {
+      const state = e.state as { zefyrioTab?: TabId } | null;
+      const targetTab: TabId = state?.zefyrioTab ?? 'inicio';
+      activeTabRef.current = targetTab;
+      setShowWindy(false);
+      setSearchOpen(false);
+      setActiveTabState(targetTab);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [coords, setCoords] = useState<{lat: number, lon: number} | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
   // True when neither the IP lookup nor the browser GPS gave a position

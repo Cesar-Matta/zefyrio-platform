@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Corrección de botón Atrás en Android y caché de `/login`
+
+- **Navegación con flecha Atrás en Android (`src/app/page.tsx`):** cada cambio de pestaña (`Inicio`, `Vuelo`, `Clima`, `Mapa`, `Bitácora`) ahora registra su estado en `history.pushState` y escucha `popstate`, de modo que al pulsar Atrás en Android el usuario vuelve a la pestaña anterior (o cierra búsqueda/Windy) en lugar de salir hacia `/login`.
+- **Bloqueo de `/login` en bfcache de Android (`src/app/login/page.tsx`, `src/proxy.ts`):** añadido `Cache-Control: no-store, no-cache, must-revalidate` en `/login`, verificación de sesión activa al cargar y en `pageshow` (`persisted`) con `window.location.replace('/')`, y reemplazo del historial tras verificar código por correo.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 16 de diciembre de 2026 — Foto de perfil en el Carnet y barra rápida de experiencia del piloto
 
 - **Foto de perfil editable en el Carnet y Hoja de Vida (`src/components/profile/InspectionWallet.tsx`, `src/lib/carnetPrint.ts`, `src/components/profile/CoursesManager.tsx`):** el carnet de inspección y la hoja de vida PDF muestran automáticamente la foto de Google (`avatar_url` / `picture`) con `referrerPolicy="no-referrer"` cuando no hay foto personalizada; además se añadió el botón **Cambiar foto** (y toque directo sobre la foto del carnet) para subir y reemplazar la foto al instante desde el propio carnet.

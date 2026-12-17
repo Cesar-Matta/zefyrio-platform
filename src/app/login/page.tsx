@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Loader2, Mail } from 'lucide-react';
 
 const GoogleIcon = () => (
@@ -29,6 +29,8 @@ function codeError(message: string): string {
   return 'No se pudo completar. Intenta de nuevo.';
 }
 
+const noopSubscribe = () => () => {};
+
 export default function LoginPage() {
   const { tr, locale, setLocale } = useTranslation();
   const [loading, setLoading] = useState<'google' | 'send' | 'verify' | null>(null);
@@ -43,7 +45,42 @@ export default function LoginPage() {
     const urlError = new URLSearchParams(window.location.search).get('error');
     return urlError ? decodeURIComponent(urlError) : '';
   });
+  // Set only by this device's own account deletion (a link can't fake it); cleared
+  // as soon as a new sign-in starts. Server snapshot is false so hydration matches.
+  const deletedFlag = useSyncExternalStore(
+    noopSubscribe,
+    () => { try { return sessionStorage.getItem('zefyrio:accountDeleted') === '1'; } catch { return false; } },
+    () => false,
+  );
+  const accountDeleted = deletedFlag && !codeSent && !loading;
+  const clearDeletedFlag = () => { try { sessionStorage.removeItem('zefyrio:accountDeleted'); } catch { /* ignore */ } };
+  // Shown while on this page only: leaving it clears the notice for good.
+  useEffect(() => clearDeletedFlag, []);
   const supabase = createClient();
+
+  // Guard against Android Chrome bfcache restoring /login on hardware Back button
+  // when the pilot already has an active session.
+  useEffect(() => {
+    let alive = true;
+    const redirectIfSignedIn = () => {
+      supabase.auth.getUser().then(async ({ data }) => {
+        if (!alive || !data.user) return;
+        const { data: active } = await supabase.rpc('has_active_pilot_session');
+        if (alive && active === true) {
+          window.location.replace('/');
+        }
+      }).catch(() => {});
+    };
+    redirectIfSignedIn();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) redirectIfSignedIn();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      alive = false;
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [supabase]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -52,6 +89,7 @@ export default function LoginPage() {
   }, [cooldown]);
 
   const handleGoogle = async () => {
+    clearDeletedFlag();
     setError('');
     setLoading('google');
     const { error } = await supabase.auth.signInWithOAuth({
@@ -66,6 +104,7 @@ export default function LoginPage() {
   };
 
   const sendCode = async (e?: React.FormEvent) => {
+    clearDeletedFlag();
     e?.preventDefault();
     if (cooldown > 0) return;
     const cleanEmail = email.trim();
@@ -99,8 +138,8 @@ export default function LoginPage() {
       setLoading(null);
       return;
     }
-    // Full reload so the proxy sees the new session cookie.
-    window.location.href = '/';
+    // Replace /login in browser history so Android Back doesn't return to /login.
+    window.location.replace('/');
   };
 
   const inputClass =
@@ -240,6 +279,12 @@ export default function LoginPage() {
                   </button>
                 </div>
               </form>
+            )}
+
+            {accountDeleted && !error && (
+              <p role="status" className="text-xs px-1 text-center" style={{ color: 'var(--color-system-green, #16a34a)' }}>
+                {tr('Tu cuenta y tus datos se eliminaron.', 'Your account and data were deleted.', 'Sua conta e seus dados foram excluídos.')}
+              </p>
             )}
 
             {error && (
