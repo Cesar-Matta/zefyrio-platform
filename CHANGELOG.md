@@ -9,6 +9,24 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 17 de diciembre de 2026 — Sprint de seguridad, fase 2: límites de uso
+
+- **Antes:** solo ADS-B tenía límite; cualquiera podía llenar la app de tickets, vuelos, suscripciones o firmas, o recorrer folios en `/api/verify`.
+- **Ahora** (contador compartido en Supabase, `src/lib/rateLimit.ts`):
+  - Firmar reportes: 30 cada 10 min por piloto.
+  - Guardar/editar/borrar vuelos: 1000 cada 10 min por piloto; la sincronización se detiene al primer 429 y reintenta después.
+  - Notificaciones: 20 cada 10 min (suscribir y probar por separado); darse de baja nunca se limita.
+  - Tickets de soporte: 10/hora con sesión, 40/hora por red sin sesión; un envío que falla se devuelve.
+  - Verificar folios: 300 consultas a la base cada 10 min por red.
+  - Cuentas anónimas de la demo cuentan por red (con margen ×20), para que no se pueda esquivar creando cuentas.
+  - Las IP se guardan como huella cifrada (HMAC), nunca en claro; IPv6 se agrupa por /64; solo se confía en las cabeceras que pone Vercel.
+  - Si Supabase tarda más de 1,5 s el límite deja pasar (la app no se cae por esto).
+- **Base de datos:** migración `0015_rate_limits.sql` **aplicada en producción** y probada (2 pasan, la 3.ª se bloquea, la devolución resta 1, `anon` no puede llamarla).
+- **Auditoría en bucle:** 5 rondas de `/code-review` (máximo). La 5.ª solo dejó detalles menores, todos corregidos. Se descartó el límite en memoria dentro de `proxy.ts` porque la documentación de Next 16 advierte que el proxy no debe depender de variables globales.
+- **Pendiente:**
+  - Freno contra avalanchas de tráfico en lecturas públicas: hoy dependen de la caché de Vercel. Recomendado: regla de límite en el firewall de Vercel (requiere el plan Pro).
+  - Variable opcional `RATE_LIMIT_SECRET` en Vercel (si no existe se usa la clave de servicio).
+
 ### 17 de diciembre de 2026 — Sprint de seguridad, fase 1: firma de reportes con QR
 
 - **Antes:** `POST /api/verify/sign` no pedía sesión; cualquiera podía firmar datos falsos o **reemplazar el reporte verificado de otro piloto** enviando su folio (fácil de adivinar: fecha + 4 caracteres).

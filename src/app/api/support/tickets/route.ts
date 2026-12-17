@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/admin/auth';
 import { isMissingTableError } from '@/lib/admin/audit';
 import type { TicketCategory } from '@/lib/admin/types';
+import { hitDurable, ipBucket, refundDurable, secondsToReset } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Por favor escribe asunto y detalle del mensaje.' }, { status: 400 });
   }
 
+  // Only well-formed submissions count (failed saves are refunded), so typos never lock anyone out.
+  const ticketBucket = userId ? `ticket:user:${userId}` : ipBucket(req, 'ticket');
+  // Signed-out senders share their network's allowance (offices, mobile carriers).
+  if (!(await hitDurable(ticketBucket, userId ? 10 : 40, 3600))) {
+    const wait = secondsToReset(3600);
+    const minutes = Math.ceil(wait / 60);
+    const tooMany = body.lang === 'en'
+      ? `You have sent several messages in a row. Please try again in ${minutes} min or write to support@nodyt.com.`
+      : body.lang === 'pt'
+        ? `Você enviou várias mensagens seguidas. Tente novamente em ${minutes} min ou escreva para support@nodyt.com.`
+        : `Has enviado varios mensajes seguidos. Inténtalo de nuevo en ${minutes} min o escríbenos a support@nodyt.com.`;
+    return NextResponse.json(
+      { error: tooMany },
+      { status: 429, headers: { 'Retry-After': String(wait) } },
+    );
+  }
+
   const ua = req.headers.get('user-agent') ?? '';
   const device = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ? 'mobile' : 'desktop';
   const country = (req.headers.get('x-vercel-ip-country') ?? '').trim().toUpperCase().slice(0, 2) || null;
@@ -95,6 +113,7 @@ export async function POST(req: Request) {
     .single();
 
   if (error) {
+    await refundDurable(ticketBucket, 3600);
     const missing = isMissingTableError(error);
     return NextResponse.json(
       { error: missing ? 'Bandeja de soporte en configuración. Escríbenos a support@nodyt.com.' : 'No se pudo enviar el mensaje.' },

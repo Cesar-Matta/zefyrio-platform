@@ -94,7 +94,7 @@ function VerifyContent() {
           </div>
         )}
 
-        {state.status === 'invalid' && (state.reason === 'service_unavailable' || state.reason === 'network_error') && (
+        {state.status === 'invalid' && (state.reason === 'service_unavailable' || state.reason === 'network_error' || state.reason === 'rate_limited') && (
           <div className="rounded-[24px] bg-white border-2 border-amber-300 p-8 flex flex-col items-center text-center gap-3 shadow-sm">
             <h1 className="text-[20px] font-extrabold text-amber-700">
               {tr('Verificación no disponible en este momento', 'Verification temporarily unavailable', 'Verificação indisponível no momento')}
@@ -109,7 +109,7 @@ function VerifyContent() {
           </div>
         )}
 
-        {state.status === 'invalid' && state.reason !== 'service_unavailable' && state.reason !== 'network_error' && (
+        {state.status === 'invalid' && state.reason !== 'service_unavailable' && state.reason !== 'network_error' && state.reason !== 'rate_limited' && (
           <div className="rounded-[24px] bg-white border-2 border-red-300 p-8 flex flex-col items-center text-center gap-3 shadow-sm">
             <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center">
               <ShieldX className="w-8 h-8 text-red-600" />

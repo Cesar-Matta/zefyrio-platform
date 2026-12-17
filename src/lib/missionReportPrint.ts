@@ -308,7 +308,7 @@ function buildMissionReportBody(
   opts: MissionReportOptions,
   photoUrls: Record<string, string>,
   verifyInfo?: { qrDataUrl: string; sigShort: string; folio: string } | null,
-  staleCopy = false,
+  unverifiedReason: 'stale' | 'busy' | null = null,
 ): { folio: string; html: string; fileTitle: string; verifyPayload: VerifiedMissionPayload } {
   const { session: s, drone, unit } = opts;
   const locale: Locale = opts.locale ?? 'es';
@@ -431,7 +431,11 @@ function buildMissionReportBody(
         <div class="cover-verify-text">
           <div class="cover-verify-badge">${esc(tr('Copia sin verificación', 'Unverified copy', 'Cópia sem verificação'))}</div>
           <div class="cover-verify-desc">
-            ${esc(staleCopy ? tr(
+            ${esc(unverifiedReason === 'busy' ? tr(
+              'Generaste muchos reportes verificados en poco tiempo. Vuelve a generarlo en unos 10 minutos para obtener la versión con QR.',
+              'You generated many verified reports in a short time. Generate it again in about 10 minutes to get the QR version.',
+              'Você gerou muitos relatórios verificados em pouco tempo. Gere-o novamente em cerca de 10 minutos para obter a versão com QR.'
+            ) : unverifiedReason === 'stale' ? tr(
               'Este vuelo cambió en otro dispositivo. Actualiza la bitácora y vuelve a generar el reporte para obtener la versión con QR.',
               'This flight changed on another device. Refresh your logbook and generate the report again to get the QR version.',
               'Este voo mudou em outro dispositivo. Atualize o diário de bordo e gere o relatório novamente para obter a versão com QR.'
@@ -656,7 +660,7 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
   // First build payload to sign with server HMAC-SHA256 & generate scannable QR code
   const draft = buildMissionReportBody(opts, photoUrls, null);
   let verifyInfo: { qrDataUrl: string; sigShort: string; folio: string } | null = null;
-  let staleCopy = false;
+  let unverifiedReason: 'stale' | 'busy' | null = null;
   // A flight that isn't on the server yet (or has an unsynced edit) can't be verified.
   const synced = !opts.session._local && !opts.session._pending && !opts.session._editPending;
   if (synced) try {
@@ -665,7 +669,7 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: opts.session.id, payload: draft.verifyPayload }),
     });
-    staleCopy = res.status === 409;
+    unverifiedReason = res.status === 409 ? 'stale' : res.status === 429 ? 'busy' : null;
     if (res.ok) {
       const { folio, shortUrl, stored, token, sigShort } = (await res.json()) as {
         folio?: string;
@@ -692,7 +696,7 @@ export async function printMissionReport(opts: MissionReportOptions): Promise<vo
     // Offline fallback: print report cleanly without QR if signing endpoint unreachable
   }
 
-  const { html, fileTitle } = verifyInfo || staleCopy ? buildMissionReportBody(opts, photoUrls, verifyInfo, staleCopy) : draft;
+  const { html, fileTitle } = verifyInfo || unverifiedReason ? buildMissionReportBody(opts, photoUrls, verifyInfo, unverifiedReason) : draft;
 
   printReportHtml({
     title: fileTitle,

@@ -5,6 +5,7 @@
 // DELETE ?id=<uuid> → remove a flight
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { hitUserLimit, tooManyRequests } from '@/lib/rateLimit';
 
 const DEV_BYPASS = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === 'true';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +106,7 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 });
+  if (!(await hitUserLimit(req, user, 'sessions', 1000, 600))) return tooManyRequests(600);
 
   if (fields.drone_id) fields.drone_id = await ownDrone(supabase, fields.drone_id as string);
 
@@ -134,6 +136,7 @@ export async function PATCH(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 });
+  if (!(await hitUserLimit(req, user, 'sessions', 1000, 600))) return tooManyRequests(600);
 
   if (fields.drone_id) fields.drone_id = await ownDrone(supabase, fields.drone_id as string);
 
@@ -159,6 +162,7 @@ export async function DELETE(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 });
+  if (!(await hitUserLimit(req, user, 'sessions', 1000, 600))) return tooManyRequests(600);
 
   const { error } = await supabase
     .from('flight_sessions')

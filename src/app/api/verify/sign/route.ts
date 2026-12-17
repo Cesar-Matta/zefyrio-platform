@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { signMissionReport } from '@/lib/reportVerifyServer';
 import { createServiceRoleClient } from '@/lib/admin/auth';
 import { createClient } from '@/lib/supabase/server';
+import { hitUserLimit, tooManyRequests } from '@/lib/rateLimit';
 import { randomBytes } from 'node:crypto';
 import type { VerifiedMissionPayload } from '@/lib/reportVerify';
 
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError && authError.name === 'AuthRetryableFetchError') throw authError;
     if (!user) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 });
+    if (!(await hitUserLimit(req, user, 'sign', 30, 600))) return tooManyRequests(600);
 
     // RLS on flight_sessions only returns the caller's own flights.
     const { data: flight, error: flightError } = await supabase
