@@ -22,6 +22,9 @@ export function printCarnetPdf(opts: {
   profile: PilotProfile | null;
   avatarUrl: string | null;
   hoursLabel: string;
+  hoursValue?: string;
+  missionsCount?: number;
+  dronesCount?: number;
   complianceLabel: string;
   licenseDoc: PilotDocument | null;
   medicalDoc: PilotDocument | null;
@@ -29,7 +32,7 @@ export function printCarnetPdf(opts: {
   selectedDrone: Drone | null;
   locale?: Locale;
 }) {
-  const { profile, avatarUrl, hoursLabel, complianceLabel, licenseDoc, medicalDoc, insuranceDoc, selectedDrone } = opts;
+  const { profile, avatarUrl, hoursLabel, hoursValue, missionsCount = 0, dronesCount = 0, complianceLabel, licenseDoc, medicalDoc, insuranceDoc, selectedDrone } = opts;
   const locale: Locale = opts.locale ?? 'es';
   const L = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
   const intlLocale = locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es';
@@ -38,9 +41,10 @@ export function printCarnetPdf(opts: {
   const idLine = [profile?.doc_type, profile?.doc_number].filter(Boolean).join(' · ') || L('Documento no registrado', 'No ID registered', 'Documento não registrado');
   const locLine = [profile?.city, profile?.country].filter(Boolean).join(', ') || '—';
   const todayStr = new Date().toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' });
+  const expHours = hoursValue || hoursLabel;
 
   const photoHtml = avatarUrl
-    ? `<img src="${esc(avatarUrl)}" alt="${esc(pilotName)}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
+    ? `<img src="${esc(avatarUrl)}" alt="${esc(pilotName)}" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block;" />`
     : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#1e293b;color:#94a3b8;font-size:9px;text-align:center;padding:4px;">${L('SIN FOTO', 'NO PHOTO', 'SEM FOTO')}</div>`;
 
   const bodyHtml = `
@@ -68,7 +72,12 @@ export function printCarnetPdf(opts: {
               <div class="id-col">
                 <div class="pilot-name">${esc(pilotName)}</div>
                 <div class="pilot-sub">${esc(idLine)}</div>
-                <div class="pilot-loc">${esc(locLine)} · ${esc(hoursLabel)}</div>
+                <div class="pilot-loc">${esc(locLine)}</div>
+                <div class="exp-strip">
+                  <div class="exp-chip"><span class="ek">${L('HORAS', 'HOURS', 'HORAS')}</span><span class="ev mono">${esc(expHours)}</span></div>
+                  <div class="exp-chip"><span class="ek">${L('MISIONES', 'MISSIONS', 'MISSÕES')}</span><span class="ev mono">${missionsCount}</span></div>
+                  <div class="exp-chip"><span class="ek">${L('DRONES', 'DRONES', 'DRONES')}</span><span class="ev mono">${dronesCount}</span></div>
+                </div>
 
                 <div class="meta-grid">
                   <div>
@@ -250,10 +259,26 @@ export function printCarnetPdf(opts: {
       margin-top: 0.6mm;
     }
     #zefyrio-print-root .pilot-loc {
-      font-size: 6.5pt;
+      font-size: 6.2pt;
       color: #7dd3fc;
       margin-top: 0.4mm;
     }
+    #zefyrio-print-root .exp-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.2mm;
+      margin-top: 1.4mm;
+    }
+    #zefyrio-print-root .exp-chip {
+      background: rgba(255,255,255,0.09);
+      border: 0.2mm solid rgba(255,255,255,0.16);
+      border-radius: 1.2mm;
+      padding: 0.7mm 1.2mm;
+      display: flex;
+      flex-direction: column;
+    }
+    #zefyrio-print-root .ek { font-size: 4.4pt; font-weight: 700; color: #bae6fd; letter-spacing: 0.05em; }
+    #zefyrio-print-root .ev { font-size: 6.5pt; font-weight: 800; color: #ffffff; line-height: 1.15; }
     #zefyrio-print-root .meta-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;

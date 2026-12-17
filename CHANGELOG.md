@@ -9,6 +9,12 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 16 de diciembre de 2026 — Foto de perfil en el Carnet y barra rápida de experiencia del piloto
+
+- **Foto de perfil editable en el Carnet y Hoja de Vida (`src/components/profile/InspectionWallet.tsx`, `src/lib/carnetPrint.ts`, `src/components/profile/CoursesManager.tsx`):** el carnet de inspección y la hoja de vida PDF muestran automáticamente la foto de Google (`avatar_url` / `picture`) con `referrerPolicy="no-referrer"` cuando no hay foto personalizada; además se añadió el botón **Cambiar foto** (y toque directo sobre la foto del carnet) para subir y reemplazar la foto al instante desde el propio carnet.
+- **Mini experiencia en el Carnet y limpieza visual (`src/components/profile/InspectionWallet.tsx`, `src/lib/carnetPrint.ts`):** añadido resumen compacto de 3 indicadores en el anverso (pantalla y PDF CR80): **Horas**, **Misiones** y **Drones** operados, 100 % trilingüe (`ES/EN/PT-BR`), y eliminado el pie de texto «Generado automáticamente desde Mi perfil...» del reverso.
+- **Auditoría (`node scripts/validate-core.cjs`):** 2 rondas consecutivas aprobadas (`tsc --noEmit`, `eslint src --quiet`, `i18n-audit.mjs` con 0 fugas, `regression-core.cjs`, `regression-admin.cjs` y `next build --webpack`).
+
 ### 17 de diciembre de 2026 — Sprint de seguridad, fase 2: límites de uso
 
 - **Antes:** solo ADS-B tenía límite; cualquiera podía llenar la app de tickets, vuelos, suscripciones o firmas, o recorrer folios en `/api/verify`.

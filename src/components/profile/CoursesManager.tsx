@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GraduationCap, Plus, Trash2, Printer } from 'lucide-react';
 import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
+import { createClient } from '@/lib/supabase/client';
 import { saveProfile, signedUrls } from '@/lib/api/pilot';
 import { COURSE_CATEGORIES, localizeCourseCategory, printPilotCvPdf, type PilotCourse } from '@/lib/courses';
 import { loadCachedSessions } from '@/lib/api/sessions';
@@ -25,17 +26,33 @@ export default function CoursesManager() {
   const [completedOn, setCompletedOn] = useState('');
   const [certNum, setCertNum] = useState('');
   const [notes, setNotes] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [ownAvatarUrl, setOwnAvatarUrl] = useState<string | null>(null);
+  const [authAvatarUrl, setAuthAvatarUrl] = useState<string | null>(null);
 
   const photoPath = profile?.photo_path ?? null;
   useEffect(() => {
-    if (!photoPath || state !== 'live') return;
+    let alive = true;
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!alive) return;
+        const meta = data.user?.user_metadata as { avatar_url?: string; picture?: string } | undefined;
+        setAuthAvatarUrl(meta?.avatar_url || meta?.picture || null);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!photoPath) return;
     let alive = true;
     signedUrls([photoPath])
-      .then((u) => { if (alive && u[photoPath]) setAvatarUrl(u[photoPath]); })
+      .then((u) => { if (alive && u[photoPath]) setOwnAvatarUrl(u[photoPath]); })
       .catch(() => {});
     return () => { alive = false; };
   }, [photoPath, state]);
+
+  const avatarUrl = (photoPath ? ownAvatarUrl : null) || authAvatarUrl;
 
   const passport = useMemo(
     () => computePassport(loadCachedSessions(), profile?.prior_hours ?? 0),
