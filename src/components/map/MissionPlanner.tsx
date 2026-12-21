@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { X, Plus, Undo2, Redo2, Trash2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen, Search, Layers } from 'lucide-react';
+import { X, Plus, Undo2, Redo2, Trash2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen, Search, Layers, BatteryMedium } from 'lucide-react';
 import type { Drone } from '@/lib/api/pilot';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { countryCodeAt } from '@/lib/countryCode';
@@ -68,7 +68,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const limits = limitsFor(drone, pilotSettings);
   const [open, setOpen] = useState(openRequest > 0);
   const [handledRequest, setHandledRequest] = useState(openRequest);
-  const [view, setView] = useState<'route' | 'map' | 'summary' | 'operation'>('route');
+  const [view, setView] = useState<'route' | 'map' | 'drone' | 'summary' | 'operation'>('route');
   const [drawing, setDrawing] = useState(false);
   const [finished, setFinished] = useState(false);
   const [points, setPoints] = useState<MissionPoint[]>([]);
@@ -125,7 +125,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
           }
           if (typeof draft.routeName === 'string') setRouteName(draft.routeName.slice(0, 150));
           if (typeof draft.pinnedDroneId === 'string' || draft.pinnedDroneId === null) setPinnedDroneId(draft.pinnedDroneId ?? undefined);
-          if (['route', 'map', 'summary', 'operation'].includes(draft.view ?? '')) setView(draft.view as 'route' | 'map' | 'summary' | 'operation');
+          if (['route', 'map', 'drone', 'summary', 'operation'].includes(draft.view ?? '')) setView(draft.view as 'route' | 'map' | 'drone' | 'summary' | 'operation');
         }
       } catch { /* Ignore a corrupt local draft and keep the empty planner. */ }
       setRestoredDraftKey(draftKey);
@@ -429,7 +429,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     setRedoHistory([]); setPoints([]); setPendingKey(null); setAnalysis(null);
     setFinished(false); setDrawing(false); setError(null); setView('route');
   }
-  function switchView(next: 'route' | 'map' | 'summary' | 'operation') {
+  function switchView(next: 'route' | 'map' | 'drone' | 'summary' | 'operation') {
     if (next === 'summary' && points.length < 2) return;
     setDrawing(false); setView(next); setFinished(next === 'summary');
   }
@@ -444,7 +444,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const tabs = [
     { id: 'route' as const, label: tr('Ruta', 'Route', 'Rota'), icon: ListOrdered },
     { id: 'map' as const, label: tr('Mapa', 'Map', 'Mapa'), icon: MapIcon },
-    { id: 'operation' as const, label: tr('Misiones', 'Missions', 'Missões'), icon: FolderOpen },
+    { id: 'drone' as const, label: tr('Dron', 'Drone', 'Drone'), icon: BatteryMedium },
     { id: 'summary' as const, label: tr('Resumen', 'Summary', 'Resumo'), icon: ClipboardCheck },
   ];
   const errorText = error === 'radius'
@@ -452,6 +452,26 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     : error === 'points' ? tr(`Esta versión admite hasta ${MAX_MISSION_POINTS} puntos válidos.`, `This version supports up to ${MAX_MISSION_POINTS} valid points.`, `Esta versão aceita até ${MAX_MISSION_POINTS} pontos válidos.`)
     : error === 'network' ? tr('La consulta no se completó. Intenta calcular de nuevo.', 'The request did not complete. Try calculating again.', 'A consulta não foi concluída. Tente calcular novamente.')
     : tr('Revisa las coordenadas ingresadas.', 'Check the entered coordinates.', 'Confira as coordenadas informadas.');
+  const droneSettings = <section className="space-y-4 rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
+    <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--z-cyan)]">{tr('03 · Aeronave', '03 · Aircraft', '03 · Aeronave')}</p><h3 className="mt-2 text-2xl font-bold tracking-tight">{tr('Confirma tu dron y batería', 'Confirm your drone and battery', 'Confirme seu drone e bateria')}</h3><p className="mt-2 text-sm text-[var(--z-muted)]">{tr('Revisa el equipo y las condiciones que usará el cálculo de la misión.', 'Review the aircraft and settings used to calculate the mission.', 'Revise a aeronave e as condições usadas no cálculo da missão.')}</p></div>
+    <div className="rounded-2xl bg-[var(--z-surface)] p-4">
+      <h4 className="mb-2 font-bold">{drone ? `${drone.nickname || drone.model}` : tr('Selecciona tu dron en Mi perfil', 'Select your drone in My profile', 'Selecione seu drone em Meu perfil')}</h4>
+      {drone && <p className="mb-3 text-xs text-[var(--z-muted)]">{fmt(settings.enduranceMin, 0)} min · {fmt(settings.airspeedKmh, 0)} km/h · {tr('Reserva', 'Reserve', 'Reserva')} {settings.reservePct} %</p>}
+      <label className="block font-semibold">{tr('Carga actual de la batería (%)', 'Current battery charge (%)', 'Carga atual da bateria (%)')}<input className={inputClass} type="number" min="1" max="100" step="1" value={settings.batteryPct || ''} onChange={e => setSettings(s => ({ ...s, batteryPct: Number(e.target.value) }))} /></label>
+      <details className="mt-3">
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold">{tr('Ajustes opcionales', 'Optional adjustments', 'Ajustes opcionais')}</summary>
+        <div className="grid grid-cols-2 gap-3">
+          {fields.filter(f => f.name !== 'batteryPct' && f.name !== 'enduranceMin' && f.name !== 'airspeedKmh').map(f => <label key={f.name} className="text-xs font-medium">{f.label}<input className={inputClass} type="number" min={f.min} max={f.max} step="0.5" value={f.min > 0 && settings[f.name] === 0 ? '' : settings[f.name]} onChange={e => setSettings(s => ({ ...s, [f.name]: e.target.value === '' ? 0 : Number(e.target.value) }))} /></label>)}
+          <label className="col-span-2 text-xs font-medium">{tr('Altura de referencia sobre el terreno', 'Reference height above ground', 'Altura de referência acima do solo')}
+            <select className={inputClass} value={settings.heightM} onChange={e => { setPendingKey(null); setSettings(s => ({ ...s, heightM: Number(e.target.value) as MissionSettings['heightM'] })); }}>
+              <option value={10}>10 m</option><option value={80}>80 m</option><option value={120}>120 m</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      {!settingsValid(settings) && <p className="mt-2 text-xs" role="status">{settings.enduranceMin <= 0 || settings.airspeedKmh <= 0 ? tr('El dron seleccionado necesita autonomía y velocidad guardadas en Mis drones.', 'The selected drone needs saved endurance and airspeed in My drones.', 'O drone selecionado precisa ter autonomia e velocidade salvas em Meus drones.') : tr('La carga debe superar la reserva. Reserva mínima de 20 %; ascenso y aterrizaje, al menos 2 min.', 'Charge must exceed the reserve. Minimum reserve 20%; climb and landing at least 2 min.', 'A carga deve superar a reserva. Reserva mínima de 20%; subida e pouso de no mínimo 2 min.')}</p>}
+    </div>
+  </section>;
   const panel = open && (
     <section id="mission-planner" ref={panelRef} tabIndex={-1}
       role={view === 'map' ? 'region' : 'dialog'} aria-modal={view === 'map' ? undefined : true}
@@ -473,6 +493,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
         <div className="mx-auto flex max-w-3xl items-center gap-3 pb-2">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-[var(--z-cyan)]" style={{ background: 'color-mix(in srgb, var(--z-cyan) 12%, transparent)' }}><Route size={21} /></span>
           <div className="min-w-0 flex-1"><h2 className="text-[17px] font-semibold tracking-tight">{tr('Planificar vuelo', 'Plan flight', 'Planejar voo')}</h2><p className="truncate text-xs text-[var(--z-muted)]">{drone?.nickname || drone?.model || tr('Tu próxima misión', 'Your next mission', 'Sua próxima missão')}</p></div>
+          <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]" aria-label={tr('Abrir misiones guardadas', 'Open saved missions', 'Abrir missões salvas')} title={tr('Misiones', 'Missions', 'Missões')} aria-pressed={view === 'operation'} onClick={() => switchView('operation')}><FolderOpen size={19} /></button>
           {view === 'map' && <>
             {onOpenSearch && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Buscar lugar o aeropuerto', 'Search place or airport', 'Buscar local ou aeroporto')} onClick={() => { setDrawing(false); onOpenSearch(); }}><Search size={19} /></button>}
             {onLayerModeChange && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Abrir capas del mapa', 'Open map layers', 'Abrir camadas do mapa')} onClick={() => onLayerModeChange(true)}><Layers size={19} /></button>}
@@ -480,7 +501,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
           </>}
           <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Cerrar planificador', 'Close planner', 'Fechar planejador')} onClick={closePlanner}><X size={20} /></button>
         </div>
-        <nav className="mx-auto grid max-w-3xl grid-cols-4 gap-1 rounded-2xl bg-[var(--z-surface)] p-1" aria-label={tr('Vistas del planificador', 'Planner views', 'Vistas do planejador')}>
+        <nav className="mx-auto grid max-w-3xl grid-cols-4 gap-1 rounded-2xl bg-[var(--z-surface)] p-1" aria-label={tr('Pasos de planificación', 'Planning steps', 'Etapas do planejamento')}>
           {tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} disabled={id === 'summary' && points.length < 2} onClick={() => switchView(id)}
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]"
             style={{ background: view === id ? 'var(--z-card)' : 'transparent', boxShadow: view === id ? '0 1px 4px #00000012' : undefined, color: view === id ? 'var(--z-cyan)' : 'var(--z-muted)' }}><Icon size={16} className="hidden sm:block" />{label}</button>)}
@@ -537,8 +558,8 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
               <button type="button" className={`${control} w-full`} style={surface} onClick={() => applyImported(imports[importIndex])}>{tr('Usar este recorrido', 'Use this route', 'Usar este percurso')}</button>
             </div>}
             <p className="px-1 text-xs leading-relaxed text-[var(--z-muted)]">{tr('Recorridos de hasta 20 km del punto inicial. La ruta se conserva al cambiar entre vistas.', 'Routes within 20 km of the starting point. Your route is kept when switching views.', 'Percursos a até 20 km do ponto inicial. A rota é mantida ao alternar entre vistas.')}</p>
-          </> : <>
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--z-cyan)]">{tr('02 · Antes de despegar', '02 · Before takeoff', '02 · Antes de decolar')}</p><h3 className="mt-2 text-2xl font-bold tracking-tight">{tr('Tu plan, de un vistazo', 'Your plan at a glance', 'Seu plano em um olhar')}</h3><p className="mt-2 text-sm text-[var(--z-muted)]">{points.length} {tr('puntos', 'points', 'pontos')} · {fmt(estimate.distanceKm, 2)} km · {tr('regreso incluido', 'return included', 'retorno incluído')}</p></div>
+          </> : view === 'drone' ? droneSettings : <>
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--z-cyan)]">{tr('04 · Resumen', '04 · Summary', '04 · Resumo')}</p><h3 className="mt-2 text-2xl font-bold tracking-tight">{tr('Tu plan, de un vistazo', 'Your plan at a glance', 'Seu plano em um olhar')}</h3><p className="mt-2 text-sm text-[var(--z-muted)]">{points.length} {tr('puntos', 'points', 'pontos')} · {fmt(estimate.distanceKm, 2)} km · {tr('regreso incluido', 'return included', 'retorno incluído')}</p></div>
 
 
           {decision.level !== 'ready' && <section data-testid="mission-admission" role={decision.level === 'blocked' ? 'alert' : 'status'} className="space-y-3 rounded-3xl border-2 bg-[var(--z-card)] p-5" style={{ borderColor: decision.level === 'blocked' ? 'var(--color-system-red)' : 'var(--color-system-orange)' }}>
@@ -549,25 +570,6 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
           </section>}
           <MissionTerrainProfile coverage={terrain?.key === terrainKey ? terrain.coverage : view === 'summary' && points.length > 1 ? 'loading' : 'unavailable'} samples={terrain?.key === terrainKey ? terrain.samples : []} spacingKm={terrain?.key === terrainKey ? terrain.spacingKm : missionTerrainSamples(points).spacingKm} checkedAt={terrain?.key === terrainKey ? terrain.checkedAt : null} heightM={settings.heightM} />
           <MissionCoveragePanel key={operationId} value={operationMeta.camera} onChange={camera => setOperationMeta(meta => { const next = { ...meta }; if (camera) next.camera = camera; else delete next.camera; return next; })} heightM={settings.heightM} speedKmh={settings.airspeedKmh} routeDistanceKm={estimate.distanceKm} />
-          <div className="rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
-            <h3 className="mb-2 font-bold">{drone ? `${drone.nickname || drone.model}` : tr('Selecciona tu dron en Mi perfil', 'Select your drone in My profile', 'Selecione seu drone em Meu perfil')}</h3>
-            {drone && <p className="mb-3 text-xs text-[var(--z-muted)]">{fmt(settings.enduranceMin, 0)} min · {fmt(settings.airspeedKmh, 0)} km/h · {tr('Reserva', 'Reserve', 'Reserva')} {settings.reservePct} %</p>}
-            <label className="block font-semibold">{tr('Carga actual de la batería (%)', 'Current battery charge (%)', 'Carga atual da bateria (%)')}<input className={inputClass} type="number" min="1" max="100" step="1" value={settings.batteryPct || ''} onChange={e => setSettings(s => ({ ...s, batteryPct: Number(e.target.value) }))} /></label>
-            <details className="mt-3">
-              <summary className="min-h-11 cursor-pointer py-3 font-semibold">{tr('Ajustes opcionales', 'Optional adjustments', 'Ajustes opcionais')}</summary>
-            <div className="grid grid-cols-2 gap-3">
-              {fields.filter(f => f.name !== 'batteryPct' && f.name !== 'enduranceMin' && f.name !== 'airspeedKmh').map(f => <label key={f.name} className="text-xs font-medium">{f.label}<input className={inputClass} type="number" min={f.min} max={f.max} step="0.5" value={f.min > 0 && settings[f.name] === 0 ? '' : settings[f.name]} onChange={e => setSettings(s => ({ ...s, [f.name]: e.target.value === '' ? 0 : Number(e.target.value) }))} /></label>)}
-              <label className="col-span-2 text-xs font-medium">{tr('Altura de referencia sobre el terreno', 'Reference height above ground', 'Altura de referência acima do solo')}
-                <select className={inputClass} value={settings.heightM} onChange={e => { setPendingKey(null); setSettings(s => ({ ...s, heightM: Number(e.target.value) as MissionSettings['heightM'] })); }}>
-                  <option value={10}>10 m</option><option value={80}>80 m</option><option value={120}>120 m</option>
-                </select>
-              </label>
-            </div>
-            </details>
-            {!settingsValid(settings) && <p className="mt-2 text-xs" role="status">{settings.enduranceMin <= 0 || settings.airspeedKmh <= 0 ? tr('El dron seleccionado necesita autonomía y velocidad guardadas en Mis drones.', 'The selected drone needs saved endurance and airspeed in My drones.', 'O drone selecionado precisa ter autonomia e velocidade salvas em Meus drones.') : tr('La carga debe superar la reserva. Reserva mínima de 20 %; ascenso y aterrizaje, al menos 2 min.', 'Charge must exceed the reserve. Minimum reserve 20%; climb and landing at least 2 min.', 'A carga deve superar a reserva. Reserva mínima de 20%; subida e pouso de no mínimo 2 min.')}</p>}
-          </div>
-
-
           <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} beforeIssue={saveOperation} operationNumber={operationRecord?.number} />
           <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2 || !missionDecision(briefingInput, locale).canSave} onClick={download}><Download size={16} />{tr('Descargar misión (GeoJSON)', 'Download mission (GeoJSON)', 'Baixar missão (GeoJSON)')}</button>
           <p className="text-xs text-[var(--z-muted)]">{tr('Plan orientativo: no envía órdenes al dron ni concede autorización de vuelo. Guarda el expediente en Misiones antes de salir del mapa.', 'Planning aid: does not send commands to the drone or authorize flight. Save the file in Missions before leaving the map.', 'Plano orientativo: não envia comandos ao drone nem autoriza o voo. Salve o dossiê em Missões antes de sair do mapa.')}</p>
@@ -587,10 +589,21 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
             <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para añadir puntos; toca Cancelar para terminar.', 'Tap the map to add points; tap Cancel to finish.', 'Toque o mapa para adicionar pontos; toque em Cancelar para terminar.') : searchSelection ? tr(`Lugar centrado: ${searchSelection.name}. Toca el mapa para añadir un punto.`, `Centered on ${searchSelection.name}. Tap the map to add a point.`, `Local centralizado: ${searchSelection.name}. Toque o mapa para adicionar um ponto.`) : tr(`${points.length} ${points.length === 1 ? 'punto' : 'puntos'} · Arrastra un punto para moverlo.`, `${points.length} ${points.length === 1 ? 'point' : 'points'} · Drag a point to move it.`, `${points.length} ${points.length === 1 ? 'ponto' : 'pontos'} · Arraste um ponto para movê-lo.`)}</p>
           </>}
           <div className="flex gap-3">
-            {view === 'operation' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={surface} onClick={() => switchView('summary')} disabled={points.length < 2}>{tr('Revisar plan', 'Review plan', 'Revisar plano')}<ArrowRight size={17} /></button> : view !== 'summary' ? <>
-              <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={surface} disabled={points.length >= MAX_MISSION_POINTS && !drawing} onClick={() => drawing ? setDrawing(false) : startPlacement()}>{drawing ? <X size={18} /> : <Plus size={18} />}{drawing ? tr('Cancelar', 'Cancel', 'Cancelar') : addLabel}</button>
-              {points.length >= 2 && <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} onClick={() => switchView('summary')}>{tr('Terminar recorrido', 'Finish route', 'Concluir percurso')}<ArrowRight size={17} /></button>}
-            </> : <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} disabled={points.length < 2 || !settingsValid(settings) || busy} onClick={analyze}>{busy ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <ClipboardCheck size={18} />}{busy ? tr('Calculando ruta…', 'Calculating route…', 'Calculando rota…') : tr('Calcular ruta', 'Calculate route', 'Calcular rota')}</button>}
+            {view === 'operation' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} onClick={() => switchView('summary')} disabled={points.length < 2}>{tr('Volver al resumen', 'Return to summary', 'Voltar ao resumo')}<ArrowRight size={17} /></button>
+              : view === 'route' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} onClick={() => points.length < 2 ? startPlacement() : switchView('map')}>{points.length < 2 ? addLabel : tr('Continuar al mapa', 'Continue to map', 'Continuar para o mapa')}<ArrowRight size={17} /></button>
+              : view === 'map' ? <>
+                <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} disabled={points.length >= MAX_MISSION_POINTS && !drawing} onClick={() => {
+                  if (drawing && points.length < 2) { setDrawing(false); return; }
+                  if (points.length >= 2) { setDrawing(false); switchView('drone'); return; }
+                  startPlacement();
+                }}>
+                  {drawing && points.length < 2 ? <X size={18} /> : points.length >= 2 ? <ArrowRight size={18} /> : <Plus size={18} />}
+                  {drawing && points.length < 2 ? tr('Detener colocación', 'Stop placing points', 'Parar de adicionar pontos') : points.length >= 2 ? tr('Continuar al dron', 'Continue to drone', 'Continuar para o drone') : addLabel}
+                </button>
+                {points.length >= 2 && <button type="button" className={`${control} flex min-h-12 items-center justify-center gap-2`} style={surface} disabled={drawing || points.length >= MAX_MISSION_POINTS} onClick={startPlacement}><Plus size={17} />{tr('Añadir parada', 'Add stop', 'Adicionar parada')}</button>}
+              </>
+              : view === 'drone' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} onClick={() => points.length < 2 ? switchView('route') : switchView('summary')}>{points.length < 2 ? tr('Completar ruta', 'Complete route', 'Completar rota') : tr('Continuar al resumen', 'Continue to summary', 'Continuar para o resumo')}<ArrowRight size={17} /></button>
+              : <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} disabled={points.length < 2 || !settingsValid(settings) || busy} onClick={analyze}>{busy ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <ClipboardCheck size={18} />}{busy ? tr('Calculando ruta…', 'Calculating route…', 'Calculando rota…') : tr('Calcular ruta', 'Calculate route', 'Calcular rota')}</button>}
           </div>
         </div>
       </footer>
