@@ -9,13 +9,13 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 20 de diciembre de 2026 — Planificador, METAR militares y fichas de aeródromos
+### 20 de diciembre de 2026 — Publicado — Planificador, METAR militares y fichas de aeródromos
 
 - Plan en el menú, pantalla completa en móvil y vistas Ruta/Mapa/Resumen. Edición DD/DMS de puntos, reordenación, deshacer, importación KML/KMZ/GPX y exportación GeoJSON.
 - Estimación de viento por tramo, duración, batería de aterrizaje y reserva para regreso a partir del dron seleccionado y la carga inicial.
 - Ocho estaciones militares de Colombia con prioridad SIMFAC y respaldo NOAA/AviationWeather. Rechazo de reportes antiguos.
 - Clasificación militar, normalización de pistas y dibujo de su orientación en la rosa de vientos. Traducciones de restricciones ES/EN/PT. Tráfico ADS-B desactivado por defecto y ubicación como punto luminoso.
-- La entrega excluye cambios pendientes de otros módulos. Validación aislada en curso antes de publicar.
+- La entrega excluye cambios pendientes de otros módulos. Dos rondas de tipos, ESLint, auditoría i18n y regresiones de núcleo/misión/administración aprobadas sobre la entrega aislada. La compilación local aislada quedó bloqueada por DNS de Google Fonts; se comprueba la compilación con webpack en Vercel antes de verificar la publicación. No se realizaron vuelos reales ni cambios de base de datos.
 
 
 ### 16 de diciembre de 2026 — Corrección de botón Atrás en Android y caché de `/login`
