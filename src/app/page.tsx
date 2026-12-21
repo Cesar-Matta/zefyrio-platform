@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { MapPin, Search, X, Loader2, Wind, Copy, Check } from "lucide-react";
+import { MapPin, Route, Search, X, Loader2, Wind, Copy, Check } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { fetchLiveTelemetry } from "@/lib/api/telemetry";
 import { fetchWithTimeout } from "@/lib/api/fetchWithTimeout";
@@ -504,7 +504,7 @@ export default function Home() {
                 <span className="text-[19px] font-bold tracking-tight truncate" style={{ color: 'var(--z-text)' }}>Zefyrio</span>
               </button>
               {/* Desktop horizontal navigation bar */}
-              <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+              <nav aria-label={tr('Navegación principal', 'Main navigation', 'Navegação principal')} className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                 {([
                   ['inicio', tr('Inicio', 'Home', 'Início')],
                   ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
@@ -525,7 +525,17 @@ export default function Home() {
                     {label}
                   </button>
                 ))}
+                <button type="button" onClick={openFlightPlanner} aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')} aria-pressed={plannerRequest > 0}
+                  className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                  style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'transparent', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)' }}>
+                  {tr('Plan', 'Plan', 'Plano')}
+                </button>
               </nav>
+              <button type="button" onClick={openFlightPlanner} aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')} aria-pressed={plannerRequest > 0}
+                className="md:hidden pointer-events-auto flex h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'var(--z-card)', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+                <Route size={15} />{tr('Plan', 'Plan', 'Plano')}
+              </button>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -641,7 +651,7 @@ export default function Home() {
 
                     <div className="flex-1" />
 
-                    <nav className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
+                    <nav aria-label={tr('Navegación principal', 'Main navigation', 'Navegação principal')} className="hidden md:flex items-center gap-1 p-1 rounded-full shrink-0" style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}>
                       {([
                         ['vuelo', tr('Vuelo', 'Flight', 'Voo')],
                         ['clima', tr('Clima', 'Weather', 'Clima')],
@@ -661,7 +671,18 @@ export default function Home() {
                           {label}
                         </button>
                       ))}
+                      <button type="button" onClick={openFlightPlanner} aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')} aria-pressed={plannerRequest > 0}
+                        className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                        style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'transparent', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)' }}>
+                        {tr('Plan', 'Plan', 'Plano')}
+                      </button>
                     </nav>
+
+                    <button type="button" onClick={openFlightPlanner} aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')} aria-pressed={plannerRequest > 0}
+                      className="md:hidden pointer-events-auto flex h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                      style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'var(--z-card)', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+                      <Route size={15} />{tr('Plan', 'Plan', 'Plano')}
+                    </button>
 
                     <button
                       type="button"
@@ -710,11 +731,12 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={openFlightPlanner}
-                      className="pointer-events-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-md"
-                      style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
+                      className="pointer-events-auto md:hidden flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                      style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'var(--z-card)', border: '1px solid var(--z-border)', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)' }}
                       aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')}
+                      aria-pressed={plannerRequest > 0}
                     >
-                      <MapPin size={15} />{tr('Plan', 'Plan', 'Plano')}
+                      <Route size={15} />{tr('Plan', 'Plan', 'Plano')}
                     </button>
                     <button
                       type="button"
@@ -738,6 +760,7 @@ export default function Home() {
                     <div className="flex-1" />
 
                     <nav
+                      aria-label={tr('Navegación principal', 'Main navigation', 'Navegação principal')}
                       className="pointer-events-auto hidden md:flex items-center gap-1 p-1 rounded-full shadow-lg shrink-0"
                       style={{
                         background: 'var(--z-nav-bg)',
@@ -765,6 +788,11 @@ export default function Home() {
                           {label}
                         </button>
                       ))}
+                      <button type="button" onClick={openFlightPlanner} aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')} aria-pressed={plannerRequest > 0}
+                        className="px-3.5 h-8 rounded-full text-[12px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]"
+                        style={{ background: plannerRequest > 0 ? 'var(--z-cyan)' : 'transparent', color: plannerRequest > 0 ? '#ffffff' : 'var(--z-text)' }}>
+                        {tr('Plan', 'Plan', 'Plano')}
+                      </button>
                     </nav>
 
                     <button
