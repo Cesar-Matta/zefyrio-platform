@@ -18,7 +18,6 @@ export default function MissionBriefingPanel({ report: draftReport, input, revis
   const report = record?.snapshot ?? draftReport;
   const decision = missionDecision(input, locale);
   function preview(numbered = false) {
-    if (!numbered && !decision.canSave) return;
     try { printReportHtml(planningPrintDocument(report, numbered ? record : null, locale, pilotName, operationNumber)); }
     catch { setError(tr('No se pudo preparar el PDF. Inténtalo de nuevo.', 'Could not prepare the PDF. Try again.', 'Não foi possível preparar o PDF. Tente novamente.')); }
   }
@@ -59,7 +58,7 @@ export default function MissionBriefingPanel({ report: draftReport, input, revis
       <div className="grid grid-cols-2 gap-3">{report.metrics.map(m => <div key={m.label} className="rounded-2xl bg-[var(--z-surface)] p-3"><p className="text-xs leading-relaxed text-[var(--z-muted)]">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{m.value}</p></div>)}</div>
       {record && <p className="rounded-xl bg-[var(--z-surface)] p-3 text-sm font-semibold">{record.reportNumber}<br />{tr('Operación', 'Operation', 'Operação')} {record.operationNumber}<br /><span className="text-xs font-normal">{record.pilotName} · {tr('Firma pendiente de revisión', 'Signature pending review', 'Assinatura pendente de revisão')}</span></p>}
       <button type="button" disabled={busy || !input.drone?.id || !decision.canSave && !record} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold text-[var(--z-cyan)] disabled:opacity-40" style={{ borderColor: 'var(--z-border)' }} onClick={issue}>{busy ? <Loader2 size={18} className="animate-spin" /> : <FileDown size={18} />}{busy ? tr('Emitiendo informe…', 'Issuing report…', 'Emitindo relatório…') : record ? tr('Abrir informe con consecutivo', 'Open numbered report', 'Abrir relatório numerado') : tr('Emitir informe con consecutivo', 'Issue numbered report', 'Emitir relatório numerado')}</button>
-      <button type="button" disabled={!decision.canSave} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold text-[var(--z-cyan)] disabled:opacity-40" style={{ borderColor: 'var(--z-border)' }} onClick={() => preview(false)}>{tr('Vista previa / PDF borrador', 'Preview / draft PDF', 'Prévia / PDF rascunho')}</button>
+      <button type="button" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold text-[var(--z-cyan)]" style={{ borderColor: 'var(--z-border)' }} onClick={() => preview(false)}>{tr('Descargar evaluación / PDF borrador', 'Download assessment / draft PDF', 'Baixar avaliação / PDF rascunho')}</button>
       {error && <p role="alert" className="text-sm text-[var(--color-system-orange)]">{error}</p>}
     </section>
     <figure className="rounded-3xl border bg-[var(--z-card)] p-5" style={{ borderColor: 'var(--z-border)' }}>
