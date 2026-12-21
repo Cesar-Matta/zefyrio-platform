@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+.z-location-beacon { position: relative; display: grid; place-items: center; width: 24px; height: 24px; }
+.z-location-dot { position: absolute; width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; background: var(--color-system-blue); box-shadow: 0 0 9px var(--color-system-blue); }
+.z-location-halo { position: absolute; width: 30px; height: 30px; border-radius: 50%; background: var(--color-system-blue); opacity: .2; animation: z-location-pulse 2.4s ease-in-out infinite; }
+@keyframes z-location-pulse { 0%, 100% { transform: scale(.8); opacity: .2; } 50% { transform: scale(1.25); opacity: .08; } }
+@media (prefers-reduced-motion: reduce) { .z-location-halo { animation: none; } }
+
 /* ═══════════════════════════════════════════════════════════════════
    ZEFYRIO — DESIGN SYSTEM v5.0 (Apple HIG / iOS Premium)
    Fonts: Inter (System Sans) | Fira Code (Monospaced Data)

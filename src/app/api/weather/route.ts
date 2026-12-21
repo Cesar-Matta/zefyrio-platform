@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { openMeteoUrl, parseOpenMeteo, parseMetNo, type WeatherNow } from '@/lib/weather/sources';
 import { metarUrl, nearestMetar, fillFromMetar, weatherFromMetar, metarLabel } from '@/lib/weather/metar';
+import { fetchMilitaryReports, mergeSimfac, simfacInBox } from '@/lib/weather/simfac';
 
 // MET Norway asks every client to identify itself with a site or contact.
 const MET_NO_UA = 'Zefyrio/1.0 https://zefyrio.vercel.app';
@@ -58,7 +59,12 @@ export async function GET(req: NextRequest) {
     x.gustKmh === null || x.visM === null || x.dewC === null || x.cloudPct === null || x.precipMm === null;
   if (!weather || hasGaps(weather)) {
     try {
-      const obs = nearestMetar(await getJson(metarUrl(lat, lon), { next: { revalidate: 300 } }, 6000), lat, lon);
+      const bbox = `${lat - 1},${lon - 1},${lat + 1},${lon + 1}`;
+      const [awc, military] = await Promise.all([
+        getJson(metarUrl(lat, lon), { next: { revalidate: 300 } }, 6000).catch(() => []),
+        simfacInBox(bbox) ? fetchMilitaryReports(bbox) : Promise.resolve([]),
+      ]);
+      const obs = nearestMetar(mergeSimfac(Array.isArray(awc) ? awc : [], military, bbox), lat, lon);
       if (obs) {
         tried['METAR'] = metarLabel(obs);
         weather = weather ? fillFromMetar(weather, obs) : weatherFromMetar(obs);

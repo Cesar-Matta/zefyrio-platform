@@ -43,11 +43,14 @@ export default function Home() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
+  const [plannerRequest, setPlannerRequest] = useState(0);
+  const plannerSerial = useRef(0);
   const activeTabRef = useRef<TabId>('inicio');
 
   // Keep Android/browser Back button navigating inside Zefyrio tabs instead of
   // popping back to /login in history.
   const setActiveTab = useCallback((next: TabId) => {
+    setPlannerRequest(0);
     setActiveTabState(next);
     if (typeof window !== 'undefined' && activeTabRef.current !== next) {
       activeTabRef.current = next;
@@ -58,6 +61,12 @@ export default function Home() {
       }
     }
   }, []);
+
+  const openFlightPlanner = () => {
+    setShowWindy(false);
+    setActiveTab('mapa');
+    setPlannerRequest(++plannerSerial.current);
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -443,6 +452,8 @@ export default function Home() {
               <UserMenu
                 activeTab={activeTab}
                 onSelectTab={setActiveTab}
+                onPlanFlight={openFlightPlanner}
+                planActive={plannerRequest > 0}
                 onOpenSearch={() => setSearchOpen(true)}
                 showWindy={showWindy}
                 onToggleWindy={() => setShowWindy((v) => !v)}
@@ -579,6 +590,8 @@ export default function Home() {
                     <UserMenu
                       activeTab={activeTab}
                       onSelectTab={setActiveTab}
+                onPlanFlight={openFlightPlanner}
+                planActive={plannerRequest > 0}
                       onOpenSearch={() => setSearchOpen(true)}
                       showWindy={showWindy}
                       onToggleWindy={() => setShowWindy((v) => !v)}
@@ -596,6 +609,8 @@ export default function Home() {
                     initialLat={effectiveLat as number}
                     initialLon={effectiveLon as number}
                     drone={activeDrone}
+                    plannerRequest={plannerRequest}
+                    onPlannerClose={() => setPlannerRequest(0)}
                   />
                   {/* Permanent unified top header floating cleanly over the aeronautical map */}
                   <div
@@ -671,6 +686,8 @@ export default function Home() {
                       <UserMenu
                         activeTab={activeTab}
                         onSelectTab={setActiveTab}
+                onPlanFlight={openFlightPlanner}
+                planActive={plannerRequest > 0}
                         onOpenSearch={() => setSearchOpen(true)}
                         showWindy={showWindy}
                         onToggleWindy={() => setShowWindy((v) => !v)}

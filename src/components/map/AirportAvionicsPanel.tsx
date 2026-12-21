@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { Info, Sun, Cloud } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { normalizeRunways } from '@/lib/airportRunways';
 
 export interface AvionicsCloudLayer {
   cover?: string;
@@ -18,7 +19,10 @@ export interface AvionicsCloudLayer {
 
 export interface AvionicsMetarInput {
   icaoId: string;
+  source?: string;
   rawOb?: string;
+  /** Seconds since 1970. */
+  obsTime?: number;
   fltcat?: string;
   temp?: number | null;
   dewp?: number | null;
@@ -35,6 +39,7 @@ export interface AvionicsMetarInput {
 export interface AvionicsRunwayInput {
   designator: string;
   trueHeading?: number;
+  headingEstimated?: boolean;
 }
 
 function parseQnhHpa(rawOb?: string, altim?: number | null): number | null {
@@ -90,7 +95,7 @@ export default function AirportAvionicsPanel({
   const { tr } = useTranslation();
   const [rwyIdx, setRwyIdx] = useState(0);
 
-  const safeRunways = runways ?? [];
+  const safeRunways = normalizeRunways(runways ?? []);
   const activeRunway = safeRunways[rwyIdx % Math.max(1, safeRunways.length)];
   const { heading: rwyHeading, endA, endB, label: rwyLabel } = parseRunwayInfo(activeRunway);
 
@@ -249,7 +254,7 @@ export default function AirportAvionicsPanel({
       <div className="grid grid-cols-1 md:grid-cols-[216px_172px_1fr] gap-4 items-center pt-1">
         {/* Instrument 1: Large 360° Compass Rose + Real Runway Strip */}
         <div className="flex flex-col items-center gap-1.5">
-          <svg viewBox="0 0 220 220" className="w-[208px] h-[208px]">
+          <svg viewBox="0 0 220 220" className="w-[208px] h-[208px]" role="img" aria-label={tr('Rosa de vientos y orientación de pista', 'Compass rose and runway orientation', 'Rosa dos ventos e orientação da pista')}>
             <circle cx="110" cy="110" r="94" fill="rgba(2,18,44,0.22)" stroke="rgba(186,230,253,0.28)" strokeWidth="1" />
             {/* 72 crisp degree ticks */}
             {Array.from({ length: 72 }).map((_, i) => {
@@ -296,7 +301,7 @@ export default function AirportAvionicsPanel({
 
             {/* Real Black Asphalt Runway with Piano-Key Threshold Stripes & Runway Numbers */}
             {rwyHeading !== null ? (
-              <g transform={`rotate(${rwyHeading} 110 110)`}>
+              <g data-testid="runway-axis" data-runway={rwyLabel} transform={`rotate(${rwyHeading} 110 110)`}>
                 <rect x="99" y="48" width="22" height="124" rx="2.5" fill="#0A0F1A" stroke="rgba(255,255,255,0.65)" strokeWidth="1" />
                 {/* Top threshold piano keys */}
                 <line x1="103" y1="51" x2="103" y2="57" stroke="#FFFFFF" strokeWidth="1.4" />
@@ -347,7 +352,7 @@ export default function AirportAvionicsPanel({
                 <button
                   type="button"
                   onClick={() => setRwyIdx((i) => (i + 1) % safeRunways.length)}
-                  className="px-2.5 py-0.5 rounded-full font-bold transition hover:bg-white/20"
+                  className="min-h-11 px-2.5 py-0.5 rounded-full font-bold transition hover:bg-white/20"
                   style={{ background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.22)' }}
                 >
                   {tr('Pista', 'RWY', 'Pista')} {rwyLabel} ↻
@@ -363,6 +368,8 @@ export default function AirportAvionicsPanel({
                 {headwindKt >= 0 ? '↓' : '↑'} {Math.abs(headwindKt)} kt · ↔ {crosswindKt} kt
               </span>
             )}
+            {rwyHeading === null && <span>{tr('Sin datos de pista disponibles', 'No runway data available', 'Sem dados de pista disponíveis')}</span>}
+            {activeRunway?.headingEstimated && <span>{tr('Eje aproximado por designador', 'Axis estimated from designator', 'Eixo aproximado pelo designador')}</span>}
           </div>
         </div>
 

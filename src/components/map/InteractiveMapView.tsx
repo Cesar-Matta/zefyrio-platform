@@ -17,6 +17,7 @@ import { returnRadiusKm, BATTERY_RESERVE } from '@/lib/range';
 import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { pointTooltip, localizeMapText, localizeMapRemark } from '@/lib/i18n/mapText';
+import MissionPlanner from './MissionPlanner';
 
 interface AirspaceProps {
   type?: number | string;
@@ -141,7 +142,7 @@ const LAYER_INITIAL: Record<string, boolean> = {
   znvd: true, runwayCones: true, adNoFly: true, aerodromes: true, heliports: true, bioReserves: true, protectedAreas: true, adOuter: false, dep: false,
   openaipChart: false,
   classAD: false,
-  adsb: true, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
+  adsb: false, satellite: false, goes: false, airports: true, rain: false, cloudsIr: false, cloudsVis: false,
 };
 
 const GROUP_META: Record<string, { label: string; icon: LayerIcon; accent: string }> = {
@@ -187,6 +188,7 @@ function MapSizeFixer() {
 /** Visible Apple-style +/- zoom controls inside the Leaflet map. */
 function MapZoomControls() {
   const map = useMap();
+  const { tr } = useTranslation();
   return (
     <div
       className="leaflet-bottom leaflet-left"
@@ -199,7 +201,7 @@ function MapZoomControls() {
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); map.zoomIn(); }}
-          aria-label="Zoom in"
+          aria-label={tr('Acercar', 'Zoom in', 'Aproximar')}
           className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition border-b"
           style={{ color: 'var(--z-text)', borderColor: 'var(--z-border)' }}
         >
@@ -208,7 +210,7 @@ function MapZoomControls() {
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); map.zoomOut(); }}
-          aria-label="Zoom out"
+          aria-label={tr('Alejar', 'Zoom out', 'Afastar')}
           className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition"
           style={{ color: 'var(--z-text)' }}
         >
@@ -263,9 +265,11 @@ interface InteractiveMapViewProps {
   initialLon: number;
   /** The pilot's usual drone, for the range circles. */
   drone?: Drone | null;
+  plannerRequest?: number;
+  onPlannerClose?: () => void;
 }
 
-export default function InteractiveMapView({ initialLat, initialLon, drone = null }: InteractiveMapViewProps) {
+export default function InteractiveMapView({ initialLat, initialLon, drone = null, plannerRequest = 0, onPlannerClose }: InteractiveMapViewProps) {
   const { isDark } = useTheme();
   const { tr, locale } = useTranslation();
   const groupLabel: Record<string, string> = {
@@ -621,10 +625,10 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     ? returnRadiusKm({ flightTimeMin: drone!.flight_time_min!, speedKmh: drone!.cruise_speed_kmh!, windKmh: wind120 ?? 0 })
     : 0;
   const rangeNote = !layers.range ? null
-    : !drone ? 'Añade tu dron en Mis drones para ver su alcance.'
-    : !canReturn && !radioKm ? `Añade los minutos de vuelo, la velocidad y el alcance de radio de tu ${drone.nickname || drone.model} en Mis drones.`
-    : canReturn && returnKm === 0 ? `El viento a 400 ft (${kt(wind120 ?? 0)} kt) iguala o supera la velocidad de tu dron: no podría volver.`
-    : canReturn && wind120 === null ? 'Sin dato de viento a 400 ft: el círculo de vuelta no lo tiene en cuenta.'
+    : !drone ? tr('Añade tu dron en Mis drones para ver su alcance.', 'Add your drone in My drones to see its range.', 'Adicione seu drone em Meus drones para ver o alcance.')
+    : !canReturn && !radioKm ? tr(`Añade los minutos de vuelo, la velocidad y el alcance de radio de tu ${drone.nickname || drone.model} en Mis drones.`, `Add flight minutes, speed and radio range for your ${drone.nickname || drone.model} in My drones.`, `Adicione minutos de voo, velocidade e alcance de rádio do seu ${drone.nickname || drone.model} em Meus drones.`)
+    : canReturn && returnKm === 0 ? tr(`El viento a 400 ft (${kt(wind120 ?? 0)} kt) iguala o supera la velocidad de tu dron: no podría volver.`, `Wind at 400 ft (${kt(wind120 ?? 0)} kt) equals or exceeds your drone's speed: it could not return.`, `O vento a 400 ft (${kt(wind120 ?? 0)} kt) iguala ou supera a velocidade do seu drone: ele não conseguiria voltar.`)
+    : canReturn && wind120 === null ? tr('Sin dato de viento a 400 ft: el círculo de vuelta no lo tiene en cuenta.', 'No wind data at 400 ft: the return circle does not account for it.', 'Sem dado de vento a 400 ft: o círculo de retorno não o considera.')
     : null;
 
   return (
@@ -636,7 +640,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
       >
         <button
           onClick={() => setShowControls(!showControls)}
-          aria-label="Capas del mapa"
+          aria-label={tr('Capas del mapa', 'Map layers', 'Camadas do mapa')}
           className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg border theme-transition"
           style={{
             background: showControls ? 'var(--z-cyan)' : 'var(--z-nav-bg)',
@@ -657,7 +661,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
                   <span className="text-[10px] font-black tracking-tight flex items-center gap-1.5" style={{ color: GROUP_META[openGroup].accent }}>
                     {React.createElement(GROUP_META[openGroup].icon, { className: 'w-3.5 h-3.5' })} {groupLabel[openGroup] ?? GROUP_META[openGroup].label}
                   </span>
-                  <button onClick={() => setOpenGroup(null)} aria-label="Volver a grupos" className="p-1 -m-1 hover:opacity-100 transition-opacity">
+                  <button onClick={() => setOpenGroup(null)} aria-label={tr('Volver a grupos', 'Back to groups', 'Voltar aos grupos')} className="p-1 -m-1 hover:opacity-100 transition-opacity">
                     <X className="w-3.5 h-3.5" style={{ color: 'var(--z-text)' }} />
                   </button>
                 </div>
@@ -697,6 +701,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
         <MapZoomControls />
+        <MissionPlanner drone={drone} openRequest={plannerRequest} onClose={onPlannerClose} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}
@@ -782,7 +787,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           const dashArray = isRwyCone ? '5 4' : undefined;
           return (
             <GeoJSON
-              key={`airspace-${k}-${idx}`}
+              key={`airspace-${k}-${idx}-${locale}`}
               data={f}
               style={{
                 color: strokeColor,
@@ -895,27 +900,28 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <Marker
           key={`pos-${initialLat.toFixed(4)}-${initialLon.toFixed(4)}`}
           position={[initialLat, initialLon]}
+          title={tr('Ubicación del mapa', 'Map location', 'Localização do mapa')}
           icon={L.divIcon({
             className: 'home-icon',
-            html: `<div style="width:16px; height:16px; background:white; border:3px solid ${HUD_COLORS.cyan}; border-radius:50%; box-shadow: 0 0 15px ${HUD_COLORS.cyan};"></div>`,
-            iconSize: [16, 16]
+            html: '<span class="z-location-beacon"><span class="z-location-halo"></span><span class="z-location-dot"></span></span>',
+            iconSize: [24, 24], iconAnchor: [12, 12],
           })}
         >
-          <Tooltip permanent direction="bottom">{tr('PUNTO SELECCIONADO', 'SELECTED POINT', 'PONTO SELECIONADO')}</Tooltip>
+          <Tooltip direction="bottom">{tr('Ubicación del mapa', 'Map location', 'Localização do mapa')}</Tooltip>
         </Marker>
 
         {layers.range && radioKm && (
           <Circle center={[initialLat, initialLon]} radius={radioKm * 1000}
             pathOptions={{ color: '#0EA5E9', weight: 2, dashArray: '6 6', fill: false }}>
-            <Tooltip sticky>Alcance de la radio: {radioKm.toLocaleString('es')} km en campo abierto, sin interferencias</Tooltip>
+            <Tooltip sticky>{tr('Alcance de la radio', 'Radio range', 'Alcance do rádio')}: {radioKm} km {tr('en campo abierto, sin interferencias', 'in open terrain, no interference', 'em campo aberto, sem interferências')}</Tooltip>
           </Circle>
         )}
         {layers.range && returnKm > 0 && (
           <Circle center={[initialLat, initialLon]} radius={returnKm * 1000}
             pathOptions={{ color: '#22C55E', weight: 2, fillOpacity: 0.08 }}>
             <Tooltip sticky>
-              Ida y vuelta: {returnKm.toLocaleString('es', { maximumFractionDigits: 1 })} km
-              {wind120 !== null ? ` con viento de ${kt(wind120)} kt a 400 ft` : ''} y {Math.round(BATTERY_RESERVE * 100)} % de batería de reserva
+              {tr('Ida y vuelta', 'Out and back', 'Ida e volta')}: {returnKm.toFixed(1)} km
+              {wind120 !== null ? ` · ${tr('viento', 'wind', 'vento')} ${kt(wind120)} kt (400 ft)` : ''} · {tr('reserva de batería', 'battery reserve', 'reserva de bateria')} {Math.round(BATTERY_RESERVE * 100)} %
             </Tooltip>
           </Circle>
         )}
@@ -929,7 +935,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
             className="w-16 h-2 rounded-full inline-block"
             style={{ background: 'linear-gradient(90deg, #3b82f6 0%, #22c55e 33%, #facc15 58%, #f97316 78%, #ef4444 100%)' }}
           />
-          <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>Tormenta</span>
+          <span className="text-[9px]" style={{ color: 'var(--z-muted)' }}>{tr('Tormenta', 'Storm', 'Tempestade')}</span>
         </div>
       )}
 
@@ -948,9 +954,9 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <AlertTriangle className="w-3 h-3" style={{ color: 'var(--color-system-orange)' }} />
           <span className="text-[9px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            Sin datos aquí: {pointsUnavailable.map(l => LAYER_DEFS.find(d => d.id === l.id)?.label.toLowerCase()).join(', ')}
+            {tr('Sin datos aquí', 'No data here', 'Sem dados aqui')}: {pointsUnavailable.map(l => (layerLabel[l.id] ?? l.id).toLowerCase()).join(', ')}
           </span>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setClosed(c => ({ ...c, points: pointsKey }))} className="p-1 -m-1">
+          <button type="button" aria-label={tr('Cerrar aviso', 'Close notice', 'Fechar aviso')} onClick={() => setClosed(c => ({ ...c, points: pointsKey }))} className="p-1 -m-1">
             <X className="w-3 h-3" style={{ color: 'var(--z-muted)' }} />
           </button>
         </div>

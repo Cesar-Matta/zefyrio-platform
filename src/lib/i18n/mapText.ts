@@ -1,7 +1,13 @@
 import type { Locale } from '@/store/useStore';
 import type { PointKind, PointProps } from '@/lib/openaipPoints';
+import { localizePublishedRemark } from './airspaceRemarks';
 
 const LABELS: Record<string, [string, string]> = {
+  'Área restringida': ['Restricted area', 'Área restrita'],
+  'Área de peligro': ['Danger area', 'Área de perigo'],
+  'Área prohibida': ['Prohibited area', 'Área proibida'],
+  'Zona de no vuelo dron': ['Drone no-fly zone', 'Zona de proibição de voo de drones'],
+  'Área militar': ['Military area', 'Área militar'],
   'Obstáculo': ['Obstacle', 'Obstáculo'], 'Torre': ['Tower', 'Torre'],
   'Torre de comunicaciones': ['Communications tower', 'Torre de comunicações'],
   'Mástil / Antena': ['Mast / Antenna', 'Mastro / Antena'],
@@ -31,6 +37,8 @@ export function localizeMapText(text: string, locale: Locale): string {
   if (locale === 'es') return text;
   const index = locale === 'en' ? 0 : 1;
   if (LABELS[text]) return LABELS[text][index];
+  const descriptor = Object.keys(LABELS).find(label => label.toLocaleLowerCase() === text.toLocaleLowerCase());
+  if (descriptor) return LABELS[descriptor][index];
   const radius = /^(Aeropuerto|Helipuerto) · radio de ([\d.]+) km$/.exec(text);
   if (radius) return `${LABELS[radius[1]][index]} · ${locale === 'en' ? 'radius' : 'raio de'} ${radius[2]} km`;
   if (text === 'Aeropuerto · entre 6 y 9 km (máx. 200 ft)') return locale === 'en' ? 'Airport · between 6 and 9 km (max. 200 ft)' : 'Aeroporto · entre 6 e 9 km (máx. 200 ft)';
@@ -47,8 +55,8 @@ export function localizeMapRemark(text: string, locale: Locale): string {
   const distance = /^No se permite volar drones a menos de ([\d.]+ km(?: \([^)]*\))?) de un (aeropuerto|aeródromo|helipuerto)([\s\S]*)$/.exec(text);
   if (distance) {
     const sites: Record<string, [string, string]> = { aeropuerto: ['airport', 'aeroporto'], aeródromo: ['aerodrome', 'aeródromo'], helipuerto: ['heliport', 'heliponto'] };
-    return en ? `Drone flights are not permitted within ${distance[1]} of an ${sites[distance[2]][0]}${distance[3]}`
-      : `Não é permitido voar drones a menos de ${distance[1]} de um ${sites[distance[2]][1]}${distance[3]}`;
+    return en ? `Drone flights are not permitted within ${distance[1]} of an ${sites[distance[2]][0]}${localizePublishedRemark(distance[3], locale)}`
+      : `Não é permitido voar drones a menos de ${distance[1]} de um ${sites[distance[2]][1]}${localizePublishedRemark(distance[3], locale)}`;
   }
   const protectedArea = 'Área protegida declarada: verifica permisos y evita perturbar la fauna';
   if (text.startsWith(protectedArea)) return (en ? 'Declared protected area: check permits and avoid disturbing wildlife' : 'Área protegida declarada: verifique as autorizações e evite perturbar a fauna') + text.slice(protectedArea.length);
@@ -89,7 +97,7 @@ export function localizeMapRemark(text: string, locale: Locale): string {
       ? `Approach/departure corridor aligned with runway ${m[1]} (heading ${m[2]}° · ${m[3]}). Avoid operating drones along aircraft flight paths.`
       : `Corredor de aproximação/decolagem alinhado à pista ${m[1]} (proa ${m[2]}° · ${m[3]}). Evite operar drones na trajetória de aeronaves.`;
   }
-  return text;
+  return localizePublishedRemark(text, locale);
 }
 
 export function pointTooltip(kind: PointKind, p: PointProps, color: string, locale: Locale): string {

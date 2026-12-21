@@ -3,10 +3,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { normalizeRunways, type SourceRunway } from '@/lib/airportRunways';
+import militaryDirectory from '../../../../public/data/co-military-airports.json';
 
 /** Fields read from public/data/co_airports.geojson. */
 interface LocalAirport {
-  properties?: { icaoCode?: string; name?: string; elevation?: { value?: number }; country?: string };
+  properties?: { icaoCode?: string; name?: string; elevation?: { value?: number }; country?: string; runways?: SourceRunway[]; military?: boolean };
   geometry?: { coordinates?: number[] };
 }
 
@@ -22,6 +24,14 @@ export async function GET(req: NextRequest) {
   if (!icao || !/^[A-Z0-9]{3,4}$/.test(icao)) {
     return NextResponse.json({ error: 'Invalid ICAO code' }, { status: 400 });
   }
+  const military = (militaryDirectory.airports as Record<string, { name: string; lat: number; lon: number; elevationM: number; military: boolean; runways: SourceRunway[] }>)[icao];
+  if (military) {
+    return NextResponse.json({
+      icao, name: military.name, lat: military.lat, lon: military.lon, elevation: military.elevationM,
+      country: 'CO', military: true, runways: normalizeRunways(military.runways),
+      runwaySource: 'OurAirports', runwaySourceDate: militaryDirectory.metadata.retrievedAt,
+    });
+  }
 
   let airport: {
     icaoId?: string;
@@ -36,7 +46,7 @@ export async function GET(req: NextRequest) {
   try {
     const res = await fetch(
       `https://aviationweather.gov/api/data/airport?ids=${icao}&format=json`,
-      { next: { revalidate: 86400 } } // cache 24h
+      { next: { revalidate: 86400 }, signal: AbortSignal.timeout(7000) }
     );
     if (res.ok) {
       const text = await res.text();
@@ -49,14 +59,16 @@ export async function GET(req: NextRequest) {
     console.error("AWC Airport API failed:", err);
   }
 
-  // Fallback to local GeoJSON database (Colombia) if not found in AWC
-  if (!airport?.lat || !airport?.lon) {
+  let local: LocalAirport | undefined;
+  // The local directory also fills missing runways, even when AWC knows the airport.
+  {
     try {
       const geojsonPath = path.join(process.cwd(), 'public', 'data', 'co_airports.geojson');
       const fileData = fs.readFileSync(geojsonPath, 'utf8');
       const parsed = JSON.parse(fileData);
       const feature = (parsed.features as LocalAirport[]).find((f) => f.properties?.icaoCode?.toUpperCase() === icao);
-      if (feature?.properties && feature.geometry?.coordinates) {
+      local = feature;
+      if ((!Number.isFinite(airport?.lat) || !Number.isFinite(airport?.lon)) && feature?.properties && feature.geometry?.coordinates) {
         airport = {
           icaoId: feature.properties.icaoCode,
           name: feature.properties.name,
@@ -71,12 +83,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  if (!airport?.lat || !airport?.lon) {
+  if (!Number.isFinite(airport?.lat) || !Number.isFinite(airport?.lon)) {
     return NextResponse.json({ error: 'not_found' }, { status: 404 });
   }
 
-  const runways = Array.isArray(airport.runways)
-    ? airport.runways
+  const awcRunways = Array.isArray(airport!.runways)
+    ? airport!.runways
         .filter((r) => typeof r?.id === 'string' && r.id.trim().length > 0)
         .map((r) => ({
           designator: String(r.id).trim(),
@@ -84,13 +96,16 @@ export async function GET(req: NextRequest) {
         }))
     : [];
 
+  const runways = normalizeRunways(awcRunways.length ? awcRunways : local?.properties?.runways ?? []);
   return NextResponse.json({
-    icao: airport.icaoId || icao,
-    name: airport.name || icao,
-    lat: airport.lat,
-    lon: airport.lon,
-    elevation: airport.elev,
-    country: airport.country,
+    icao: airport!.icaoId || icao,
+    name: airport!.name || icao,
+    lat: airport!.lat,
+    lon: airport!.lon,
+    elevation: airport!.elev,
+    country: airport!.country,
+    military: local?.properties?.military ?? null,
     runways,
+    runwaySource: awcRunways.length ? 'AviationWeather' : 'OpenAIP (local)',
   });
 }

@@ -1,0 +1,274 @@
+{
+  "metadata": {
+    "source": "OurAirports",
+    "urls": [
+      "https://ourairports.com/data/",
+      "https://davidmegginson.github.io/ourairports-data/airports.csv",
+      "https://davidmegginson.github.io/ourairports-data/runways.csv"
+    ],
+    "retrievedAt": "2026-12-20T21:49:48.096742+00:00",
+    "note": "Reference data; not a verified current AIP edition. Military classification of the eight FAC bases confirmed in project scope."
+  },
+  "airports": {
+    "SKAP": {
+      "icao": "SKAP",
+      "name": "Gomez Nino Apiay Air Base",
+      "lat": 4.07607,
+      "lon": -73.5627,
+      "elevationM": 367.9,
+      "military": true,
+      "runways": [
+        {
+          "designator": "09/27",
+          "trueHeading": null,
+          "lengthM": null,
+          "widthM": null,
+          "surface": "UNK",
+          "endA": {
+            "lat": null,
+            "lon": null
+          },
+          "endB": {
+            "lat": null,
+            "lon": null
+          }
+        },
+        {
+          "designator": "10/28",
+          "trueHeading": 95.0,
+          "lengthM": 2500.6,
+          "widthM": 50.0,
+          "surface": "ASP",
+          "endA": {
+            "lat": 4.077089786529541,
+            "lon": -73.57389831542969
+          },
+          "endB": {
+            "lat": 4.07505989074707,
+            "lon": -73.55149841308594
+          }
+        }
+      ]
+    },
+    "SKGB": {
+      "icao": "SKGB",
+      "name": "Marco Fidel Suarez Air Base",
+      "lat": 3.45899,
+      "lon": -76.4966,
+      "elevationM": 964.7,
+      "military": true,
+      "runways": [
+        {
+          "designator": "06/24",
+          "trueHeading": 62.0,
+          "lengthM": 1899.8,
+          "widthM": 29.9,
+          "surface": "ASP",
+          "endA": {
+            "lat": 3.454890012741089,
+            "lon": -76.50420379638672
+          },
+          "endB": {
+            "lat": 3.4630799293518066,
+            "lon": -76.48909759521484
+          }
+        }
+      ]
+    },
+    "SKMA": {
+      "icao": "SKMA",
+      "name": "Major Justino Mariño Cuesto Air Base",
+      "lat": 4.727953,
+      "lon": -74.2756,
+      "elevationM": 2537.5,
+      "military": true,
+      "runways": [
+        {
+          "designator": "06/24",
+          "trueHeading": 58.8,
+          "lengthM": 1850.1,
+          "widthM": 24.4,
+          "surface": "ASP",
+          "endA": {
+            "lat": 4.723480224609375,
+            "lon": -74.28250122070312
+          },
+          "endB": {
+            "lat": 4.732120037078857,
+            "lon": -74.26830291748047
+          }
+        }
+      ]
+    },
+    "SKME": {
+      "icao": "SKME",
+      "name": "Lieutenant Colonel Luis F. Pinto Parra Air Base",
+      "lat": 4.21644,
+      "lon": -74.635,
+      "elevationM": 313.3,
+      "military": true,
+      "runways": [
+        {
+          "designator": "05L/23R",
+          "trueHeading": 40.0,
+          "lengthM": 402.3,
+          "widthM": 19.8,
+          "surface": "CON",
+          "endA": {
+            "lat": 4.21588,
+            "lon": -74.637001
+          },
+          "endB": {
+            "lat": 4.21866,
+            "lon": -74.634697
+          }
+        },
+        {
+          "designator": "05R/23L",
+          "trueHeading": 41.0,
+          "lengthM": 1153.7,
+          "widthM": 28.0,
+          "surface": "ASP",
+          "endA": {
+            "lat": 4.2125,
+            "lon": -74.638496
+          },
+          "endB": {
+            "lat": 4.22038,
+            "lon": -74.631599
+          }
+        }
+      ]
+    },
+    "SKPQ": {
+      "icao": "SKPQ",
+      "name": "German Olano Air Base",
+      "lat": 5.48361,
+      "lon": -74.6574,
+      "elevationM": 172.5,
+      "military": true,
+      "runways": [
+        {
+          "designator": "01/19",
+          "trueHeading": 3.0,
+          "lengthM": 3044.0,
+          "widthM": 50.0,
+          "surface": "ASP",
+          "endA": {
+            "lat": 5.46986,
+            "lon": -74.657997
+          },
+          "endB": {
+            "lat": 5.49736,
+            "lon": -74.6567
+          }
+        }
+      ]
+    },
+    "SKTI": {
+      "icao": "SKTI",
+      "name": "Tolemaida Air Base",
+      "lat": 4.2448,
+      "lon": -74.649901,
+      "elevationM": 492.9,
+      "military": true,
+      "runways": [
+        {
+          "designator": "04/22",
+          "trueHeading": 34.3,
+          "lengthM": 2828.5,
+          "widthM": 29.3,
+          "surface": "ASP",
+          "endA": {
+            "lat": 4.234340190887451,
+            "lon": -74.65699768066406
+          },
+          "endB": {
+            "lat": 4.255259990692139,
+            "lon": -74.6427993774414
+          }
+        },
+        {
+          "designator": "04L/22R",
+          "trueHeading": 34.5,
+          "lengthM": 436.2,
+          "widthM": 19.8,
+          "surface": "CON",
+          "endA": {
+            "lat": 4.25432014465332,
+            "lon": -74.64610290527344
+          },
+          "endB": {
+            "lat": 4.257569789886475,
+            "lon": -74.643798828125
+          }
+        }
+      ]
+    },
+    "SKTQ": {
+      "icao": "SKTQ",
+      "name": "Captain Ernesto Esguerra Cubides Air Base",
+      "lat": 0.7459,
+      "lon": -75.234,
+      "elevationM": 178.3,
+      "military": true,
+      "runways": [
+        {
+          "designator": "07/25",
+          "trueHeading": 64.0,
+          "lengthM": 1895.9,
+          "widthM": 24.1,
+          "surface": "CON",
+          "endA": {
+            "lat": 0.742106020450592,
+            "lon": -75.24169921875
+          },
+          "endB": {
+            "lat": 0.7496939897537231,
+            "lon": -75.22640228271484
+          }
+        }
+      ]
+    },
+    "SKUA": {
+      "icao": "SKUA",
+      "name": "Marandúa Air Base",
+      "lat": 5.52448,
+      "lon": -68.6856,
+      "elevationM": 86.9,
+      "military": true,
+      "runways": [
+        {
+          "designator": "03/21",
+          "trueHeading": 24.0,
+          "lengthM": 2471.9,
+          "widthM": 30.5,
+          "surface": "GRE",
+          "endA": {
+            "lat": 5.51791,
+            "lon": -68.681503
+          },
+          "endB": {
+            "lat": 5.53828,
+            "lon": -68.672501
+          }
+        },
+        {
+          "designator": "07/25",
+          "trueHeading": 63.4,
+          "lengthM": 2066.5,
+          "widthM": 44.2,
+          "surface": "ASP",
+          "endA": {
+            "lat": 5.520309925079346,
+            "lon": -68.69390106201172
+          },
+          "endB": {
+            "lat": 5.528659820556641,
+            "lon": -68.67729949951172
+          }
+        }
+      ]
+    }
+  }
+}

@@ -6,6 +6,7 @@
 // English ('en') or Brazilian Portuguese ('pt') without refetching APIs.
 // ═══════════════════════════════════════════════════════════════════
 import type { Locale } from '@/store/useStore';
+import { localizePublishedRemark } from './airspaceRemarks';
 
 type Pair = { en: string; pt: string };
 
@@ -303,5 +304,5 @@ export function localizeNotamText(text: string | null | undefined, locale: Local
   for (const [re, rep] of rules) {
     out = out.replace(re, rep);
   }
-  return out;
+  return localizePublishedRemark(out, locale);
 }

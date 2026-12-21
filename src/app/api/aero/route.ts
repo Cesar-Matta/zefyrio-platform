@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cloudsFromRaw, flightCategory } from '@/lib/weather/metar';
+import { fetchSimfac, fetchMilitaryReports, mergeSimfac, SIMFAC_STATIONS, simfacInBox } from '@/lib/weather/simfac';
+import { decodeNoaaFile, recentReportTime } from '@/lib/weather/rawMetar';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -46,28 +48,30 @@ export async function GET(request: Request) {
     if (!/^[A-Z0-9]{3,5}$/.test(icaoParam)) {
       return NextResponse.json({ error: 'Código ICAO inválido' }, { status: 400 });
     }
-    const [awcMetar, awcTaf] = await Promise.all([
+    const station = SIMFAC_STATIONS.find(s => s.icaoId === icaoParam);
+    const [awcMetar, awcTaf, simfac] = await Promise.all([
       fetchJsonSafe(`https://aviationweather.gov/api/data/metar?ids=${encodeURIComponent(icaoParam)}&format=json&hours=3`),
       fetchJsonSafe(`https://aviationweather.gov/api/data/taf?ids=${encodeURIComponent(icaoParam)}&format=json`),
+      station ? fetchSimfac() : Promise.resolve([]),
     ]);
 
-    let metarList: Array<Record<string, unknown>> = (awcMetar as Array<Record<string, unknown>>)
+    const primary = simfac.find(s => s.icaoId === icaoParam);
+    let metarList: Array<Record<string, unknown>> = (primary ? [primary] : awcMetar as Array<Record<string, unknown>>)
+      .filter(m => m.icaoId === icaoParam && recentReportTime(Number(m.obsTime) * 1000))
       .sort((a, b) => Number(b.obsTime ?? 0) - Number(a.obsTime ?? 0))
       .slice(0, 1)
       .map((m) => {
         const raw = typeof m.rawOb === 'string' ? m.rawOb : '';
         const clouds = Array.isArray(m.clouds) && m.clouds.length ? m.clouds : (cloudsFromRaw(raw) ?? m.clouds);
-        return { ...m, clouds, fltcat: flightCategory({ ...m, clouds }) ?? undefined };
+        return { ...m, source: m.source ?? 'AviationWeather', clouds, fltcat: flightCategory({ ...m, clouds }) ?? undefined };
       });
 
     // Backup #1: NOAA TGFTP raw station METAR if AviationWeather JSON returned empty
     if (metarList.length === 0) {
       const rawTxt = await fetchTextSafe(`https://tgftp.nws.noaa.gov/data/observations/metar/stations/${encodeURIComponent(icaoParam)}.TXT`);
       if (rawTxt) {
-        const lines = rawTxt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        const rawOb = lines[lines.length - 1] || rawTxt;
-        const clouds = cloudsFromRaw(rawOb) ?? undefined;
-        metarList = [{ icaoId: icaoParam, rawOb, clouds, fltcat: flightCategory({ rawOb, clouds }) ?? undefined }];
+        const decoded = decodeNoaaFile(rawTxt, station ?? { icaoId: icaoParam });
+        if (decoded) metarList = [decoded];
       }
     }
 
@@ -98,7 +102,9 @@ export async function GET(request: Request) {
       let nearby: Array<Record<string, unknown>> = [];
       for (const radiusDeg of [1.5, 2.8]) {
         const nb = `${(latNum - radiusDeg).toFixed(2)},${(lonNum - radiusDeg).toFixed(2)},${(latNum + radiusDeg).toFixed(2)},${(lonNum + radiusDeg).toFixed(2)}`;
-        nearby = (await fetchJsonSafe(`https://aviationweather.gov/api/data/metar?bbox=${nb}&format=json&hours=3`)) as Array<Record<string, unknown>>;
+        const awcNearby = (await fetchJsonSafe(`https://aviationweather.gov/api/data/metar?bbox=${nb}&format=json&hours=3`)) as Array<Record<string, unknown>>;
+        nearby = mergeSimfac(awcNearby, simfac, nb) as Array<Record<string, unknown>>;
+        nearby = nearby.filter(m => recentReportTime(Number(m.obsTime) * 1000));
         if (nearby.length > 0) break;
       }
 
@@ -172,9 +178,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    let metarAll = (await fetchJsonSafe(
-      `https://aviationweather.gov/api/data/metar?bbox=${finalBbox}&format=json&hours=3`,
-    )) as Array<{ icaoId?: string; obsTime?: number }>;
+    const [awcReports, simfac] = await Promise.all([
+      fetchJsonSafe(`https://aviationweather.gov/api/data/metar?bbox=${finalBbox}&format=json&hours=3`),
+      simfacInBox(finalBbox) ? fetchMilitaryReports(finalBbox) : Promise.resolve([]),
+    ]);
+    let metarAll = mergeSimfac(awcReports as Array<{ icaoId?: string; obsTime?: number }>, simfac, finalBbox);
 
     // ZEF-03: If a point query returned 0 stations within ±1.5°, widen once to ±2.5° so
     // airports like SKBO are always found consistently between the Flight card and the Map.
@@ -189,6 +197,7 @@ export async function GET(request: Request) {
 
     // hours=3 can return multiple reports per station: keep only the newest one.
     const metarData = [...metarAll]
+      .filter(m => recentReportTime(Number(m.obsTime) * 1000))
       .sort((a, b) => (b.obsTime ?? 0) - (a.obsTime ?? 0))
       .filter((m, i, arr) => arr.findIndex(x => x.icaoId === m.icaoId) === i)
       // Same names for every screen: flight category and cloud layers are
@@ -196,7 +205,7 @@ export async function GET(request: Request) {
       .map((m: Record<string, unknown>) => {
         const raw = typeof m.rawOb === 'string' ? m.rawOb : '';
         const clouds = Array.isArray(m.clouds) && m.clouds.length ? m.clouds : (cloudsFromRaw(raw) ?? m.clouds);
-        return { ...m, clouds, fltcat: flightCategory({ ...m, clouds }) ?? undefined };
+        return { ...m, source: m.source ?? 'AviationWeather', clouds, fltcat: flightCategory({ ...m, clouds }) ?? undefined };
       });
 
     // Fetch TAF independently so a TAF hiccup never wipes out METAR data.

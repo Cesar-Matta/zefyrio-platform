@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   User, Settings, LogOut, Moon, Sun, CloudSun, Map as MapIcon, BookOpen,
   Wind, Menu, Mail, Copy, Check, Building2, ShieldCheck, BatteryCharging,
-  Calculator, Shield, Languages, Home,
+  Calculator, Shield, Languages, Home, Route,
 } from 'lucide-react';
 import DroneIcon from '@/components/ui/DroneIcon';
 import Sheet from '@/components/ui/Sheet';
@@ -38,6 +38,8 @@ interface SupabaseUser {
 interface UserMenuProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
+  onPlanFlight?: () => void;
+  planActive?: boolean;
   onOpenSearch?: () => void;
   showWindy?: boolean;
   onToggleWindy?: () => void;
@@ -66,7 +68,7 @@ const LANG_OPTIONS: Array<{ id: 'es' | 'en' | 'pt'; cc: string; label: string; a
   { id: 'pt', cc: 'br', label: 'PT', aria: 'Português (Brasil)' },
 ];
 
-export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
+export default function UserMenu({ activeTab, onSelectTab, onPlanFlight, planActive = false, showWindy, onToggleWindy, currentLocation, onSelectSpot }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(
     isDevBypass ? { email: 'dev@zefyrio.local', user_metadata: { full_name: 'Dev Mode' } } : null
@@ -234,7 +236,7 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
             <div className="grid grid-cols-2 gap-2">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = activeTab === item.id;
+                const active = activeTab === item.id && !(item.id === 'mapa' && planActive);
                 const showBadge = item.id === 'mapa' && nearbyZones !== null && nearbyZones > 0;
                 return (
                   <button
@@ -269,6 +271,12 @@ export default function UserMenu({ activeTab, onSelectTab, showWindy, onToggleWi
                   </button>
                 );
               })}
+              {onPlanFlight && <button type="button" onClick={() => { setOpen(false); onPlanFlight(); }}
+                className="relative min-h-16 rounded-2xl p-2.5 flex items-center gap-2.5 text-left transition active:scale-[0.97]"
+                style={{ background: planActive ? 'var(--z-cyan)' : 'var(--z-card)', color: planActive ? '#ffffff' : 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: planActive ? 'rgba(255,255,255,0.2)' : 'var(--z-surface)' }}><Route className="w-4 h-4" /></div>
+                <div className="min-w-0"><p className="text-[13px] font-semibold leading-tight truncate">{tr('Plan', 'Plan', 'Plano')}</p><p className="text-[10px] leading-tight" style={{ opacity: planActive ? 0.85 : 0.65 }}>{tr('Ruta y autonomía', 'Route & endurance', 'Rota e autonomia')}</p></div>
+              </button>}
             </div>
           </div>
 

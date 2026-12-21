@@ -10,6 +10,7 @@ import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
 import { localizeNotamText } from '@/lib/i18n/localizeDynamic';
 import AirportAvionicsPanel, { type AvionicsCloudLayer } from './AirportAvionicsPanel';
 import { kt } from '@/lib/units';
+import { normalizeRunways, type RunwayAxis, type SourceRunway } from '@/lib/airportRunways';
 
 interface MetarData {
   icaoId: string;
@@ -39,7 +40,8 @@ interface AirportInfo {
   aipAuthority?: string;
   aipAirac?: string;
   elevation?: { value?: number; unit?: number };
-  runways?: Array<{ designator?: string; dimension?: { length?: { value?: number }; width?: { value?: number } }; surface?: { mainComposite?: number } }>;
+  runways?: SourceRunway[];
+  military?: boolean;
   frequencies?: Array<{ value?: number; name?: string; type?: number }>;
   private?: boolean;
   ppr?: boolean;
@@ -102,7 +104,8 @@ export default function SmartAirportMarker({
   const [liveAirport, setLiveAirport] = useState<{
     name?: string;
     elevation?: number;
-    runways?: Array<{ designator: string; trueHeading?: number }>;
+    runways?: RunwayAxis[];
+    military?: boolean | null;
   } | null>(null);
   const [liveMetar, setLiveMetar] = useState<MetarData | null>(null);
   const [liveTaf, setLiveTaf] = useState<TafShape | null>(null);
@@ -169,12 +172,12 @@ export default function SmartAirportMarker({
         .catch(() => setLiveNotams([]))
     );
 
-    if ((!airportInfo?.elevation || !airportInfo?.runways?.length) && !liveAirport) {
+    if (!liveAirport) {
       reqs.push(
         fetch(`/api/airport?icao=${encodeURIComponent(metar.icaoId)}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((d: { name?: string; elevation?: number; runways?: Array<{ designator: string; trueHeading?: number }> } | null) => {
-            if (d) setLiveAirport({ name: d.name, elevation: d.elevation, runways: d.runways });
+          .then((d: { name?: string; elevation?: number; runways?: RunwayAxis[]; military?: boolean | null } | null) => {
+            if (d) setLiveAirport(d);
           })
           .catch(() => {})
       );
@@ -213,13 +216,17 @@ export default function SmartAirportMarker({
   }, [liveNotams, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, airportInfo?.runways?.length, liveAirport, hasMetar, localWx]);
 
   const displayName = airportInfo?.name || liveAirport?.name || activeMetar.name || activeMetar.icaoId;
-  const elevationM = airportInfo?.elevation?.value ?? liveAirport?.elevation ?? localWx?.elevation ?? null;
+  const military = airportInfo?.military ?? liveAirport?.military;
+  const militaryLabel = military === true ? tr('Aeródromo militar', 'Military aerodrome', 'Aeródromo militar') : military === false ? tr('Aeródromo civil', 'Civil aerodrome', 'Aeródromo civil') : tr('Uso militar sin confirmar', 'Military use unconfirmed', 'Uso militar não confirmado');
+  const runways = liveAirport?.runways?.length ? liveAirport.runways : normalizeRunways(airportInfo?.runways ?? []);
+  const elevationM = liveAirport?.elevation ?? airportInfo?.elevation?.value ?? localWx?.elevation ?? null;
   const activeNotams = (notams && notams.length > 0) ? notams : (liveNotams ?? []);
   const arpDms = `${toDms(metar.lat, 'N', 'S')} ${toDms(metar.lon, 'E', 'W')}`;
   const arpDec = `${metar.lat.toFixed(5)}, ${metar.lon.toFixed(5)}`;
 
   const subtitleParts = [
     displayName !== metar.icaoId ? displayName : null,
+    militaryLabel,
     airportInfo?.iataCode ? `IATA ${airportInfo.iataCode}` : null,
     hasMetar && activeMetar.fltcat ? activeMetar.fltcat : (!hasMetar ? tr('Aeródromo AIP (sin METAR)', 'AIP Aerodrome (no METAR)', 'Aeródromo AIP (sem METAR)') : null),
   ].filter(Boolean);
@@ -299,11 +306,7 @@ export default function SmartAirportMarker({
         {hasMetar ? (
           <AirportAvionicsPanel
             metar={activeMetar}
-            runways={
-              liveAirport?.runways?.length
-                ? liveAirport.runways
-                : airportInfo?.runways?.flatMap((r) => (r.designator ? [{ designator: r.designator }] : []))
-            }
+            runways={runways}
           />
         ) : (
           <>
@@ -395,6 +398,10 @@ export default function SmartAirportMarker({
             </div>
 
             {/* Elevation */}
+            <div className="flex justify-between gap-3 text-[13px]">
+              <span style={{ color: 'var(--z-muted)' }}>{tr('Uso militar', 'Military use', 'Uso militar')}</span>
+              <span className="font-semibold" style={{ color: 'var(--z-text)' }}>{military === true ? tr('Sí · base militar', 'Yes · military base', 'Sim · base militar') : military === false ? tr('No · civil', 'No · civil', 'Não · civil') : tr('Sin confirmar', 'Unconfirmed', 'Não confirmado')}</span>
+            </div>
             {elevationM != null && (
               <div className="flex justify-between text-[13px]">
                 <span style={{ color: 'var(--z-muted)' }}>{tr('Elevación', 'Elevation', 'Elevação')}</span>
@@ -419,15 +426,15 @@ export default function SmartAirportMarker({
               </div>
             )}
 
-            {airportInfo?.runways && airportInfo.runways.length > 0 && (
+            {runways.length > 0 && (
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--z-muted)' }}>{tr('Pistas', 'Runways', 'Pistas')}</div>
                 <div className="flex flex-col gap-1.5">
-                  {airportInfo.runways.map((rwy, i) => (
+                  {runways.map((rwy, i) => (
                     <div key={i} className="flex justify-between text-[13px] py-1 border-b last:border-b-0" style={{ borderColor: 'var(--z-border)' }}>
                       <span className="font-bold font-data" style={{ color: 'var(--z-text)' }}>{rwy.designator ?? '—'}</span>
                       <span style={{ color: 'var(--z-muted)' }}>
-                        {rwy.dimension?.length?.value ?? '?'}×{rwy.dimension?.width?.value ?? '?'} m · {surfaceLabel(rwy.surface?.mainComposite)}
+                        {rwy.lengthM != null ? Math.round(rwy.lengthM) : '?'}×{rwy.widthM != null ? Math.round(rwy.widthM) : '?'} m · {rwy.surface ?? '—'}
                       </span>
                     </div>
                   ))}
