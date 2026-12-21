@@ -103,6 +103,9 @@ async function main() {
   const briefResult = m.evaluateMission(briefInput.points, briefInput.settings, briefInput.winds, now);
   const brief = briefing.buildMissionBriefing(briefInput, 'es');
   const briefHtml = briefing.missionBriefingHtml(brief);
+  assert.equal(brief.batteries.at(-1).label, 'Aterrizaje');
+  assert.equal(briefing.buildMissionBriefing(briefInput, 'en').batteries.at(-1).label, 'Landing');
+  assert.equal(briefing.buildMissionBriefing(briefInput, 'pt').batteries.at(-1).label, 'Pouso');
   assert.ok(brief.metrics.some(m => m.value === briefResult.consumedPct.toFixed(1) + ' %'));
   assert.ok(briefHtml.includes('&lt;img'));
   assert.ok(!briefHtml.includes('<script>'));

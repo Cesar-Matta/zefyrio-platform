@@ -9,14 +9,21 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 21 de diciembre de 2026 — Entrega preparada — Expedientes y bloqueo de misiones inviables
+### 21 de diciembre de 2026 — Corrección adicional preparada — Controles del mapa
+
+- Tras recibir la prueba real del dueño, se aisló el clic nativo de zoom de Leaflet y se excluyen controles/marcadores de la captura de puntos. Verificado en navegador: zoom+/− no crea puntos; tocar mapa crea exactamente uno.
+- Ruta vacía centrada en la ubicación a zoom14 y controles44px por encima del pie del planificador en móvil. Singular/plural, ejemplos de coordenadas del lugar y último punto de batería como aterrizaje.
+- El rediseño integral Ruta/Mapa/Dron/Resumen, colocación continua, mapa limpio y mejoras3D siguen pendientes; matriz completa en docs/revision-planificador-prueba-real.md. No se declara resuelta toda la prueba real.
+
+
+### 21 de diciembre de 2026 — Publicado — Expedientes y bloqueo de misiones inviables
 
 - Plan → Misiones: guardar, reabrir y reutilizar rutas con dron, permisos privados, checklist pre/postvuelo, vuelos vinculados e informes bajo un mismo OP. Cada guardado añade revisión; reutilizar reinicia controles y asigna otro OP.
 - Validación común del plan en pantalla y servidor. Autonomía, viento, ráfagas y alcance fuera de límites bloquean guardar/emitir; datos sin comprobar no se presentan como plan viable. Advertencias cuantificadas al inicio del resumen y sin porcentajes negativos de batería.
 - En el caso Spark recibido: 215,7 min frente a 12,0 disponibles, déficit 203,7; emisión, PDF, GeoJSON y guardado bloqueados. Reproducido con los mismos puntos/vectores en entorno aislado.
 - Actualizaciones documentales de un expediente histórico no generan autorización ni permiten cambiar ruta/equipo/ventana sin recalcular. API con pertenencia, reintentos estables, control de revisión e historial privado.
 - Aeródromos: clasificación militar visible únicamente cuando está confirmada. Se evita etiquetar como local-colombia una fuente que no se usa fuera de Colombia.
-- Migraciones 0017/0018 aplicadas; regresión transaccional de números, historial, copias, RLS y sesiones aprobada con ROLLBACK. Navegador y PDF revisados con datos de prueba; publicación en preparación.
+- Migraciones 0017/0018 aplicadas; regresión transaccional de números, historial, copias, RLS y sesiones aprobada con ROLLBACK. Navegador y PDF revisados con datos de prueba; producción READY `dpl_7stJAW7EgBDYL7UeU7QyJW99kfNR`, commit `d7bd80c`. Dominio, salud y endpoint de operaciones sin sesión comprobados.
 
 
 ### 21 de diciembre de 2026 — Publicado — Correcciones de Claude e informe numerado

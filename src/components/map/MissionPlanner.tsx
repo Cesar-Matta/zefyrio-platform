@@ -41,7 +41,7 @@ const control = 'min-h-11 rounded-xl border px-3 text-sm font-semibold disabled:
 const inputClass = 'w-full min-h-11 rounded-lg border px-2 text-base bg-[var(--z-surface)] border-[var(--z-border)] text-[var(--z-text)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]';
 const surface = { background: 'var(--z-card)', color: 'var(--z-text)', borderColor: 'var(--z-border)' };
 
-export default function MissionPlanner({ drone: activeDrone, openRequest = 0, onClose }: { drone: Drone | null; openRequest?: number; onClose?: () => void }) {
+export default function MissionPlanner({ drone: activeDrone, initialLat, initialLon, openRequest = 0, onClose }: { drone: Drone | null; initialLat: number; initialLon: number; openRequest?: number; onClose?: () => void }) {
   const map = useMap();
   const { tr, locale } = useTranslation();
   const pilotSettings = usePilotSettings();
@@ -104,6 +104,9 @@ export default function MissionPlanner({ drone: activeDrone, openRequest = 0, on
     if (openRequest > 0) { setOpen(true); setView(finished ? 'summary' : 'route'); }
   }
 
+  useEffect(() => {
+    if (open && points.length === 0 && validPoint({ lat: initialLat, lon: initialLon })) map.setView([initialLat, initialLon], 14);
+  }, [open, points.length, initialLat, initialLon, map]);
   useEffect(() => {
     if (!open) return;
     const timer = setInterval(() => setClock(Date.now()), 30_000);
@@ -176,6 +179,8 @@ export default function MissionPlanner({ drone: activeDrone, openRequest = 0, on
   }
   useMapEvents({ click(e) {
     if (!open || !drawing) return;
+    const target = e.originalEvent.target;
+    if (target instanceof Element && target.closest('button,a,input,select,textarea,[role="button"],[data-map-control],.leaflet-control,.leaflet-popup,.leaflet-marker-icon,#mission-planner')) return;
     addPoint({ lat: e.latlng.lat, lon: e.latlng.lng });
     setDrawing(false);
   } });
@@ -418,8 +423,8 @@ export default function MissionPlanner({ drone: activeDrone, openRequest = 0, on
               <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{tr('Añadir por coordenadas', 'Add by coordinates', 'Adicionar por coordenadas')}</summary>
                 <form className="mt-2 space-y-3" onSubmit={e => { e.preventDefault(); const lat = parseCoordinate(latText, 'lat', coordFormat), lon = parseCoordinate(lonText, 'lon', coordFormat); if (lat === null || lon === null || !validPoint({ lat, lon })) { setError('coordinates'); return; } addPoint({ lat, lon }); }}>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="text-xs text-[var(--z-muted)]">{tr('Latitud', 'Latitude', 'Latitude')}<input className={`${inputClass} mt-1`} type="text" inputMode={coordFormat === 'decimal' ? 'decimal' : 'text'} placeholder={coordFormat === 'decimal' ? '5.483611' : '5° 29\' 01" N'} value={latText} onChange={e => setLatText(e.target.value)} required /></label>
-                    <label className="text-xs text-[var(--z-muted)]">{tr('Longitud', 'Longitude', 'Longitude')}<input className={`${inputClass} mt-1`} type="text" inputMode={coordFormat === 'decimal' ? 'decimal' : 'text'} placeholder={coordFormat === 'decimal' ? '-74.657500' : '74° 39\' 27" W'} value={lonText} onChange={e => setLonText(e.target.value)} required /></label>
+                    <label className="text-xs text-[var(--z-muted)]">{tr('Latitud', 'Latitude', 'Latitude')}<input className={`${inputClass} mt-1`} type="text" inputMode={coordFormat === 'decimal' ? 'decimal' : 'text'} placeholder={coordFormat === 'decimal' ? initialLat.toFixed(6) : formatCoordinate(initialLat, 'lat', 'dms')} value={latText} onChange={e => setLatText(e.target.value)} required /></label>
+                    <label className="text-xs text-[var(--z-muted)]">{tr('Longitud', 'Longitude', 'Longitude')}<input className={`${inputClass} mt-1`} type="text" inputMode={coordFormat === 'decimal' ? 'decimal' : 'text'} placeholder={coordFormat === 'decimal' ? initialLon.toFixed(6) : formatCoordinate(initialLon, 'lon', 'dms')} value={lonText} onChange={e => setLonText(e.target.value)} required /></label>
                   </div><button type="submit" className={`${control} w-full text-[var(--z-cyan)]`} style={surface} disabled={points.length >= MAX_MISSION_POINTS}>{points.length === 0 ? tr('Añadir punto inicial', 'Add starting point', 'Adicionar ponto inicial') : points.length === 1 ? tr('Añadir punto final', 'Add destination', 'Adicionar ponto final') : tr('Añadir punto intermedio', 'Add intermediate point', 'Adicionar ponto intermediário')}</button>
                 </form>
               </details>
@@ -473,7 +478,7 @@ export default function MissionPlanner({ drone: activeDrone, openRequest = 0, on
       </div>}
       <footer className="pointer-events-auto shrink-0 border-t bg-[var(--z-card)] px-4 pt-3" style={{ borderColor: 'var(--z-border)', paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-3xl">
-          {view === 'map' && <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para colocar el punto.', 'Tap the map to place the point.', 'Toque no mapa para colocar o ponto.') : tr(`${points.length} puntos · Arrastra un punto para moverlo.`, `${points.length} points · Drag a point to move it.`, `${points.length} pontos · Arraste um ponto para movê-lo.`)}</p>}
+          {view === 'map' && <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para colocar el punto.', 'Tap the map to place the point.', 'Toque no mapa para colocar o ponto.') : tr(`${points.length} ${points.length === 1 ? 'punto' : 'puntos'} · Arrastra un punto para moverlo.`, `${points.length} ${points.length === 1 ? 'point' : 'points'} · Drag a point to move it.`, `${points.length} ${points.length === 1 ? 'ponto' : 'pontos'} · Arraste um ponto para movê-lo.`)}</p>}
           <div className="flex gap-3">
             {view === 'operation' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={surface} onClick={() => switchView('summary')} disabled={points.length < 2}>{tr('Revisar plan', 'Review plan', 'Revisar plano')}<ArrowRight size={17} /></button> : view !== 'summary' ? <>
               <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={surface} disabled={points.length >= MAX_MISSION_POINTS && !drawing} onClick={() => drawing ? setDrawing(false) : startPlacement()}>{drawing ? <X size={18} /> : <Plus size={18} />}{drawing ? tr('Cancelar', 'Cancel', 'Cancelar') : addLabel}</button>

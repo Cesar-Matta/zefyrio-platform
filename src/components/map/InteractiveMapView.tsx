@@ -187,13 +187,22 @@ function MapSizeFixer() {
 }
 
 /** Visible Apple-style +/- zoom controls inside the Leaflet map. */
-function MapZoomControls() {
+function MapZoomControls({ planning }: { planning: boolean }) {
   const map = useMap();
   const { tr } = useTranslation();
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!controls.current) return;
+    // Leaflet's native listener runs before React's delegated onClick.
+    L.DomEvent.disableClickPropagation(controls.current);
+    L.DomEvent.disableScrollPropagation(controls.current);
+  }, []);
   return (
     <div
+      ref={controls}
+      data-map-control
       className="leaflet-bottom leaflet-left"
-      style={{ bottom: '4.5rem', left: '0.75rem', pointerEvents: 'auto', zIndex: 900 }}
+      style={{ bottom: planning ? 'calc(9rem + env(safe-area-inset-bottom, 0px))' : '4.5rem', left: '0.75rem', pointerEvents: 'auto', zIndex: 900 }}
     >
       <div
         className="flex flex-col rounded-2xl overflow-hidden shadow-lg"
@@ -203,7 +212,7 @@ function MapZoomControls() {
           type="button"
           onClick={(e) => { e.stopPropagation(); map.zoomIn(); }}
           aria-label={tr('Acercar', 'Zoom in', 'Aproximar')}
-          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition border-b"
+          className="w-11 h-11 flex items-center justify-center text-[18px] font-bold active:scale-90 transition border-b"
           style={{ color: 'var(--z-text)', borderColor: 'var(--z-border)' }}
         >
           +
@@ -212,7 +221,7 @@ function MapZoomControls() {
           type="button"
           onClick={(e) => { e.stopPropagation(); map.zoomOut(); }}
           aria-label={tr('Alejar', 'Zoom out', 'Afastar')}
-          className="w-9 h-9 flex items-center justify-center text-[18px] font-bold active:scale-90 transition"
+          className="w-11 h-11 flex items-center justify-center text-[18px] font-bold active:scale-90 transition"
           style={{ color: 'var(--z-text)' }}
         >
           −
@@ -727,8 +736,8 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapEventsHandler onMoveEnd={handleMapMove} />
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
-        <MapZoomControls />
-        <MissionPlanner key={accountId ?? 'signed-out'} drone={drone} openRequest={plannerRequest} onClose={onPlannerClose} />
+        <MapZoomControls planning={plannerRequest > 0} />
+        <MissionPlanner key={accountId ?? 'signed-out'} drone={drone} initialLat={initialLat} initialLon={initialLon} openRequest={plannerRequest} onClose={onPlannerClose} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}
