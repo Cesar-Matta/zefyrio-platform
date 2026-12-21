@@ -50,3 +50,19 @@ Publicar fases 1–4 y 8 como una mejora integral del flujo, con ambiente de pru
 
 Fases 0–4 y 8: ui-ux-pro-max para estructura, interacción, accesibilidad y respuesta móvil; reglas locales del proyecto/Next.js para implementación. Fases 5–7: investigación de fuentes y diseño de cálculo junto con ui-ux-pro-max para presentar resultados. Consultar documentación oficial del proveedor elegido antes de integrarlo.
 
+## Registro de ejecución
+
+| Fase | Estado | Evidencia / siguiente comprobación |
+|---|---|---|
+| 0 | Contratos mapeados | [Matriz de 16 hallazgos](./planificador-fase-0-matriz.md). Se conserva la reevaluación en servidor antes de emitir. |
+| 1 | Implementación en curso | Acceso Plan visible en el mapa, retorno a pestaña previa y borrador de ruta/operación en sessionStorage por cuenta. Falta comprobar foco, vuelta y borrador en móvil/escritorio. |
+| 2 | Implementación en curso | Colocación continua, arrastre existente, distancia derivada, deshacer/rehacer y limpiar. Falta confirmar interacciones con pruebas de campo. |
+| 3 | Implementación en curso | Búsqueda/capas desde el planificador, sentidos de ida/regreso, norte y escala. Falta revisar solapamiento y contraste en 390×844. |
+| 4 | Base existente; cobertura documental | Decisión, causas, viento, batería, regreso y restricciones existen en Resumen/PDF/API. Falta auditar la coincidencia end-to-end después de cambios. |
+| 5 | Parcial | Perfil 2D vía USGS 3DEP EPQS limitado al territorio continental de EE. UU. No hay perfil global ni altura variable por waypoint. |
+| 6 | Parcial | Configuración manual de cámara y captura, huella/GSD, franja, cantidad aproximada de capturas y solape frontal calculado; queda pendiente validación de campo y patrón fotogramétrico completo (incluido solape lateral real). |
+| 7 | Pendiente por proveedor y datos | Sin DEM global con licencia comercial validada; no hay relieve 3D ni formato ejecutable de controlador verificado. |
+| 8 | Pendiente de regresión funcional | Reproducir los 16 casos ES/EN/PT en 390×844 y escritorio, incluido Spark 215,7 min frente a 12,0 disponibles. |
+
+Los cambios en curso no se consideran fases completas hasta pasar sus criterios de aceptación. La evaluación de fuentes y licencias está en [planificador-fuentes-evaluacion.md](./planificador-fuentes-evaluacion.md).
+

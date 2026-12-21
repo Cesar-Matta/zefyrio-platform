@@ -277,9 +277,13 @@ interface InteractiveMapViewProps {
   drone?: Drone | null;
   plannerRequest?: number;
   onPlannerClose?: () => void;
+  onOpenPlannerSearch?: () => void;
+  plannerSearchSelection?: { lat: number; lon: number; name: string; token: number } | null;
+  onPlannerLayerModeChange?: (open: boolean) => void;
+  plannerLayerMode?: boolean;
 }
 
-export default function InteractiveMapView({ initialLat, initialLon, drone = null, plannerRequest = 0, onPlannerClose }: InteractiveMapViewProps) {
+export default function InteractiveMapView({ initialLat, initialLon, drone = null, plannerRequest = 0, onPlannerClose, onOpenPlannerSearch, plannerSearchSelection, onPlannerLayerModeChange, plannerLayerMode = false }: InteractiveMapViewProps) {
   const accountId = usePilotData().userId;
   const { isDark } = useTheme();
   const { tr, locale } = useTranslation();
@@ -329,18 +333,23 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
+  const setPlannerLayers = useCallback((open: boolean) => {
+    setShowControls(open);
+    onPlannerLayerModeChange?.(open);
+  }, [onPlannerLayerModeChange]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setShowControls(false);
+        onPlannerLayerModeChange?.(false);
       }
     }
     if (showControls) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showControls]);
+  }, [showControls, plannerLayerMode, onPlannerLayerModeChange]);
   const [aircrafts, setAircrafts] = useState<AircraftPosition[]>([]);
   const [metars, setMetars] = useState<MetarData[]>([]);
   const [tafs, setTafs] = useState<Array<{ icaoId: string; rawTAF?: string }>>([]);
@@ -364,7 +373,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   // Local airport directory (Colombia + Honduras + Mexico) for markers & popup info
   const [localAirports, setLocalAirports] = useState<Record<string, AirportProps>>({});
   const lastAeroFetch = React.useRef<{ lat: number; lon: number; zoom: number }>({ lat: -999, lon: -999, zoom: -1 });
-  
+
   const [mapState, setMapState] = useState({
     lat: initialLat, lon: initialLon, zoom: 9,
     bbox: `${initialLat-1},${initialLon-1},${initialLat+1},${initialLon+1}`
@@ -669,13 +678,14 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
 
   return (
     <div className="w-full h-full relative z-0">
+      {plannerLayerMode && showControls && <button type="button" aria-label={tr('Cerrar capas del mapa', 'Close map layers', 'Fechar camadas do mapa')} className="absolute inset-0 z-[1340] cursor-default" onClick={() => setPlannerLayers(false)} />}
       <div
-        className="absolute right-3 z-[1050] flex flex-col items-end"
-        style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))' }}
+        className={`absolute right-3 ${plannerLayerMode ? 'z-[1350]' : 'z-[1050]'} flex flex-col items-end`}
+        style={{ top: plannerLayerMode ? 'calc(env(safe-area-inset-top) + 7.5rem)' : 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))' }}
         ref={menuRef}
       >
         <button
-          onClick={() => setShowControls(!showControls)}
+          onClick={() => { setShowControls(v => !v); if (plannerLayerMode) onPlannerLayerModeChange?.(false); }}
           aria-label={tr('Capas del mapa', 'Map layers', 'Camadas do mapa')}
           className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg border theme-transition"
           style={{
@@ -737,7 +747,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
         <MapZoomControls planning={plannerRequest > 0} />
-        <MissionPlanner key={accountId ?? 'signed-out'} drone={drone} initialLat={initialLat} initialLon={initialLon} openRequest={plannerRequest} onClose={onPlannerClose} />
+        <MissionPlanner key={accountId ?? 'signed-out'} drone={drone} initialLat={initialLat} initialLon={initialLon} openRequest={plannerRequest} onClose={onPlannerClose} onOpenSearch={onOpenPlannerSearch} onLayerModeChange={setPlannerLayers} searchSelection={plannerSearchSelection} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}

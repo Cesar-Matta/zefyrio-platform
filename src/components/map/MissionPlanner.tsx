@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { X, Plus, Undo2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen } from 'lucide-react';
+import { X, Plus, Undo2, Redo2, Trash2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen, Search, Layers } from 'lucide-react';
 import type { Drone } from '@/lib/api/pilot';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { countryCodeAt } from '@/lib/countryCode';
@@ -17,11 +17,14 @@ import { buildMissionBriefing, type BriefingInput } from '@/lib/missionBriefing'
 import { missionDecision } from '@/lib/missionDecision';
 import MissionBriefingPanel from './MissionBriefingPanel';
 import OperationWorkspace from './OperationWorkspace';
-import { emptyOperationMeta, operationFingerprint, operationMeta as metaFromDraft, reuseOperation, sameOperationPlan, validOperationDraft, type OperationDraft, type OperationRecord } from '@/lib/operationFile';
+import MissionTerrainProfile, { type TerrainSample } from './MissionTerrainProfile';
+import MissionCoveragePanel from './MissionCoveragePanel';
+import { emptyOperationMeta, operationFingerprint, operationMeta as metaFromDraft, reuseOperation, sameOperationPlan, validOperationDraft, type OperationDraft, type OperationMeta, type OperationRecord } from '@/lib/operationFile';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 import { usePilotSettings, usePilotData } from '@/components/profile/usePilotData';
 import { limitsFor } from '@/lib/limits';
 import MissionPointEditor from './MissionPointEditor';
+import { missionTerrainSamples } from '@/lib/missionTerrain';
 import {
   closedMission, evaluateMission, MAX_MISSION_POINTS,
   missionDistance, missionWeatherSamples, missionZoneCrossings, routeProblem,
@@ -37,11 +40,12 @@ interface Analysis {
   sources: string[];
   checkedAt: number;
 }
+interface TerrainAnalysis { key: string; coverage: 'available' | 'partial' | 'unavailable' | 'loading'; samples: TerrainSample[]; spacingKm: number; checkedAt: number | null }
 const control = 'min-h-11 rounded-xl border px-3 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--z-cyan)]';
 const inputClass = 'w-full min-h-11 rounded-lg border px-2 text-base bg-[var(--z-surface)] border-[var(--z-border)] text-[var(--z-text)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]';
 const surface = { background: 'var(--z-card)', color: 'var(--z-text)', borderColor: 'var(--z-border)' };
 
-export default function MissionPlanner({ drone: activeDrone, initialLat, initialLon, openRequest = 0, onClose }: { drone: Drone | null; initialLat: number; initialLon: number; openRequest?: number; onClose?: () => void }) {
+export default function MissionPlanner({ drone: activeDrone, initialLat, initialLon, openRequest = 0, onClose, onOpenSearch, onLayerModeChange, searchSelection }: { drone: Drone | null; initialLat: number; initialLon: number; openRequest?: number; onClose?: () => void; onOpenSearch?: () => void; onLayerModeChange?: (open: boolean) => void; searchSelection?: { lat: number; lon: number; name: string; token: number } | null }) {
   const map = useMap();
   const { tr, locale } = useTranslation();
   const pilotSettings = usePilotSettings();
@@ -69,11 +73,13 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const [finished, setFinished] = useState(false);
   const [points, setPoints] = useState<MissionPoint[]>([]);
   const [pointHistory, setPointHistory] = useState<MissionPoint[][]>([]);
+  const [redoHistory, setRedoHistory] = useState<MissionPoint[][]>([]);
   const defaults = missionDroneSettings(drone);
   const droneKey = `${drone?.id ?? ''}|${defaults.enduranceMin}|${defaults.airspeedKmh}`;
   const [settings, setSettings] = useState<MissionSettings>(() => defaults);
   const [profileId, setProfileId] = useState(droneKey);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [terrain, setTerrain] = useState<TerrainAnalysis | null>(null);
   const [pendingKey, setPendingKey] = useState<{ key: string; id: number } | null>(null);
   const [error, setError] = useState<'points' | 'radius' | 'coordinates' | 'network' | null>(null);
   const [latText, setLatText] = useState('');
@@ -84,16 +90,53 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const [importError, setImportError] = useState('');
   const [importing, setImporting] = useState(false);
   const [routeName, setRouteName] = useState('');
+  const [restoredDraftKey, setRestoredDraftKey] = useState('');
   const [clock, setClock] = useState(() => Date.now());
   const panelRef = useRef<HTMLDivElement>(null);
+  const restoredRouteFit = useRef(false);
+  const draftKey = `zefyrio:mission-draft:v1:${pilotData.userId ?? 'guest'}`;
+  const draftRestored = restoredDraftKey === draftKey;
   const abortRef = useRef<AbortController | null>(null);
   const requestId = useRef(0);
   const key = JSON.stringify([points, settings.heightM]);
+  const terrainKey = JSON.stringify(points);
   const busy = pendingKey?.key === key;
   const current = analysis?.key === key && !busy && clock - analysis.checkedAt <= 15 * 60_000 ? analysis : null;
   const estimate = useMemo(() => evaluateMission(points, settings, current?.winds ?? [], clock), [points, settings, current, clock]);
   const crossings = useMemo(() => missionZoneCrossings(points, current?.zones ?? []), [points, current]);
   const path = closedMission(points);
+  const scale = mapScale(map);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const raw = pilotData.userId ? sessionStorage.getItem(draftKey) : null;
+        if (raw) {
+          const draft = JSON.parse(raw) as { points?: MissionPoint[]; settings?: MissionSettings; operationId?: string; operationMeta?: OperationMeta; operationRecord?: OperationRecord | null; routeName?: string; pinnedDroneId?: string | null; view?: string };
+          if (Array.isArray(draft.points) && draft.points.length <= MAX_MISSION_POINTS && draft.points.every(validPoint) && (!draft.points.length || !routeProblem(draft.points))) setPoints(draft.points);
+          if (draft.settings && settingsValid(draft.settings)) setSettings(draft.settings);
+          if (typeof draft.operationId === 'string' && /^[0-9a-f-]{36}$/i.test(draft.operationId)) setOperationId(draft.operationId);
+          if (draft.operationMeta && typeof draft.operationMeta.name === 'string' && typeof draft.operationMeta.notes === 'string' && Array.isArray(draft.operationMeta.permits)) setOperationMeta(draft.operationMeta);
+          if (draft.operationRecord && draft.operationRecord.id === draft.operationId && Number.isInteger(draft.operationRecord.revision) && validOperationDraft(draft.operationRecord.draft, pilotData.userId ?? undefined)) {
+            setOperationRecord(draft.operationRecord);
+            setSavedToken(operationFingerprint(draft.operationRecord.draft));
+          }
+          if (typeof draft.routeName === 'string') setRouteName(draft.routeName.slice(0, 150));
+          if (typeof draft.pinnedDroneId === 'string' || draft.pinnedDroneId === null) setPinnedDroneId(draft.pinnedDroneId ?? undefined);
+          if (['route', 'map', 'summary', 'operation'].includes(draft.view ?? '')) setView(draft.view as 'route' | 'map' | 'summary' | 'operation');
+        }
+      } catch { /* Ignore a corrupt local draft and keep the empty planner. */ }
+      setRestoredDraftKey(draftKey);
+    });
+    return () => { active = false; };
+  }, [draftKey, pilotData.userId]);
+  useEffect(() => {
+    if (!draftRestored || !pilotData.userId) return;
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ points, settings, operationId, operationMeta, operationRecord, routeName, pinnedDroneId: pinnedDroneId ?? null, view })); }
+    catch { /* Storage can be unavailable in private or embedded browsers. */ }
+  }, [draftKey, draftRestored, pilotData.userId, points, settings, operationId, operationMeta, operationRecord, routeName, pinnedDroneId, view]);
 
   if (profileId !== droneKey) {
     setProfileId(droneKey);
@@ -112,6 +155,31 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     const timer = setInterval(() => setClock(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, [open]);
+  useEffect(() => {
+    if (draftRestored && open && points.length > 1 && !restoredRouteFit.current) {
+      restoredRouteFit.current = true;
+      map.fitBounds(points.map(p => [p.lat, p.lon] as [number, number]), { padding: [48, 160], maxZoom: 15 });
+    }
+  }, [draftRestored, open, map, points]);
+  useEffect(() => {
+    if (!searchSelection) return;
+    map.setView([searchSelection.lat, searchSelection.lon], Math.max(map.getZoom(), 13));
+  }, [searchSelection, map]);
+  useEffect(() => {
+    if (view !== 'summary' || points.length < 2) return;
+    const sampled = missionTerrainSamples(points);
+    const controller = new AbortController();
+    void fetch('/api/mission-terrain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: sampled.points }), signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Terrain unavailable');
+        const data = await response.json() as { coverage?: TerrainAnalysis['coverage']; samples?: TerrainSample[]; checkedAt?: number };
+        if (!Array.isArray(data.samples) || !['available', 'partial', 'unavailable'].includes(data.coverage ?? '')) throw new Error('Invalid terrain response');
+        setTerrain({ key: terrainKey, coverage: data.coverage as TerrainAnalysis['coverage'], samples: data.samples, spacingKm: sampled.spacingKm, checkedAt: typeof data.checkedAt === 'number' ? data.checkedAt : null });
+      })
+      .catch(() => { if (!controller.signal.aborted) setTerrain({ key: terrainKey, coverage: 'unavailable', samples: [], spacingKm: sampled.spacingKm, checkedAt: null }); });
+    return () => controller.abort();
+  }, [terrainKey, view, points]);
+  useEffect(() => { onLayerModeChange?.(false); }, [open, view, onLayerModeChange]);
   useEffect(() => {
     // A moved waypoint or height change immediately invalidates in-flight results.
     return () => { requestId.current++; abortRef.current?.abort(); };
@@ -145,6 +213,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     setError(null);
     setFinished(false);
     setPointHistory(history => [...history, points].slice(-30));
+    setRedoHistory([]);
     setPoints(next);
 
     return true;
@@ -181,8 +250,8 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     if (!open || !drawing) return;
     const target = e.originalEvent.target;
     if (target instanceof Element && target.closest('button,a,input,select,textarea,[role="button"],[data-map-control],.leaflet-control,.leaflet-popup,.leaflet-marker-icon,#mission-planner')) return;
+    if (points.length >= MAX_MISSION_POINTS) { setDrawing(false); setError('points'); return; }
     addPoint({ lat: e.latlng.lat, lon: e.latlng.lng });
-    setDrawing(false);
   } });
 
   async function analyze() {
@@ -340,6 +409,26 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   function closePlanner() {
     setOpen(false); setDrawing(false); onClose?.(); map.getContainer().focus();
   }
+  function undoPoints() {
+    if (!pointHistory.length) return;
+    setRedoHistory(history => [...history, points].slice(-30));
+    setPoints(pointHistory[pointHistory.length - 1]);
+    setPointHistory(history => history.slice(0, -1));
+    setPendingKey(null); setFinished(false); setError(null);
+  }
+  function redoPoints() {
+    if (!redoHistory.length) return;
+    setPointHistory(history => [...history, points].slice(-30));
+    setPoints(redoHistory[redoHistory.length - 1]);
+    setRedoHistory(history => history.slice(0, -1));
+    setPendingKey(null); setFinished(false); setError(null);
+  }
+  function clearRoute() {
+    if (!points.length) return;
+    setPointHistory(history => [...history, points].slice(-30));
+    setRedoHistory([]); setPoints([]); setPendingKey(null); setAnalysis(null);
+    setFinished(false); setDrawing(false); setError(null); setView('route');
+  }
   function switchView(next: 'route' | 'map' | 'summary' | 'operation') {
     if (next === 'summary' && points.length < 2) return;
     setDrawing(false); setView(next); setFinished(next === 'summary');
@@ -384,7 +473,11 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
         <div className="mx-auto flex max-w-3xl items-center gap-3 pb-2">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-[var(--z-cyan)]" style={{ background: 'color-mix(in srgb, var(--z-cyan) 12%, transparent)' }}><Route size={21} /></span>
           <div className="min-w-0 flex-1"><h2 className="text-[17px] font-semibold tracking-tight">{tr('Planificar vuelo', 'Plan flight', 'Planejar voo')}</h2><p className="truncate text-xs text-[var(--z-muted)]">{drone?.nickname || drone?.model || tr('Tu próxima misión', 'Your next mission', 'Sua próxima missão')}</p></div>
-          {view === 'map' && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Ver todo el recorrido', 'Fit entire route', 'Ver todo o percurso')} disabled={points.length < 2} onClick={fitRoute}><LocateFixed size={20} /></button>}
+          {view === 'map' && <>
+            {onOpenSearch && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Buscar lugar o aeropuerto', 'Search place or airport', 'Buscar local ou aeroporto')} onClick={() => { setDrawing(false); onOpenSearch(); }}><Search size={19} /></button>}
+            {onLayerModeChange && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Abrir capas del mapa', 'Open map layers', 'Abrir camadas do mapa')} onClick={() => onLayerModeChange(true)}><Layers size={19} /></button>}
+            <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Ver todo el recorrido', 'Fit entire route', 'Ver todo o percurso')} disabled={points.length < 2} onClick={fitRoute}><LocateFixed size={20} /></button>
+          </>}
           <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Cerrar planificador', 'Close planner', 'Fechar planejador')} onClick={closePlanner}><X size={20} /></button>
         </div>
         <nav className="mx-auto grid max-w-3xl grid-cols-4 gap-1 rounded-2xl bg-[var(--z-surface)] p-1" aria-label={tr('Vistas del planificador', 'Planner views', 'Vistas do planejador')}>
@@ -408,7 +501,11 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
             </div>
             {routeName && <p className="break-words px-1 text-sm font-semibold">{routeName}</p>}
             <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-semibold tracking-tight">{tr('Puntos del recorrido', 'Route points', 'Pontos do percurso')}</h3>
-              <button type="button" className={`${control} flex items-center gap-1.5 border-transparent text-[var(--z-cyan)]`} disabled={!pointHistory.length} onClick={() => { const previous = pointHistory[pointHistory.length - 1]; setPendingKey(null); setFinished(false); setError(null); setPoints(previous); setPointHistory(pointHistory.slice(0, -1)); }}><Undo2 size={16} />{tr('Deshacer', 'Undo', 'Desfazer')}</button>
+              <div className="flex flex-wrap gap-1">
+                <button type="button" className={`${control} flex items-center gap-1.5 border-transparent text-[var(--z-cyan)]`} disabled={!pointHistory.length} onClick={undoPoints}><Undo2 size={16} />{tr('Deshacer', 'Undo', 'Desfazer')}</button>
+                <button type="button" className={`${control} flex items-center gap-1.5 border-transparent text-[var(--z-cyan)]`} disabled={!redoHistory.length} onClick={redoPoints}><Redo2 size={16} />{tr('Rehacer', 'Redo', 'Refazer')}</button>
+                <button type="button" className={`${control} flex items-center gap-1.5 border-transparent text-[var(--color-system-red)]`} disabled={!points.length} onClick={clearRoute}><Trash2 size={16} />{tr('Limpiar', 'Clear', 'Limpar')}</button>
+              </div>
             </div>
             {points.length === 0 && <div className="rounded-3xl border border-dashed p-6 text-center" style={{ borderColor: 'var(--z-border)' }}><MapIcon className="mx-auto mb-3 h-9 w-9 text-[var(--z-cyan)]" /><p className="font-semibold">{tr('Todo empieza con un punto', 'Every route starts with a point', 'Tudo começa com um ponto')}</p><p className="mt-2 text-sm text-[var(--z-muted)]">{tr('Márcalo en el mapa o carga una ruta que ya tengas.', 'Mark it on the map or load an existing route.', 'Marque no mapa ou carregue uma rota existente.')}</p></div>}
             <MissionPointEditor points={points} format={coordFormat} onChange={updatePoints} onMap={index => { switchView('map'); map.setView([points[index].lat, points[index].lon], Math.max(map.getZoom(), 15)); }} />
@@ -450,6 +547,8 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
             <p className="text-sm text-[var(--z-muted)]">{decision.reasons[0]?.action}</p>
             <p className="text-sm font-bold">{tr('Guardar y emitir están bloqueados hasta corregir y recalcular.', 'Saving and issuing are blocked until corrected and recalculated.', 'Salvar e emitir estão bloqueados até corrigir e recalcular.')}</p>
           </section>}
+          <MissionTerrainProfile coverage={terrain?.key === terrainKey ? terrain.coverage : view === 'summary' && points.length > 1 ? 'loading' : 'unavailable'} samples={terrain?.key === terrainKey ? terrain.samples : []} spacingKm={terrain?.key === terrainKey ? terrain.spacingKm : missionTerrainSamples(points).spacingKm} checkedAt={terrain?.key === terrainKey ? terrain.checkedAt : null} heightM={settings.heightM} />
+          <MissionCoveragePanel key={operationId} value={operationMeta.camera} onChange={camera => setOperationMeta(meta => { const next = { ...meta }; if (camera) next.camera = camera; else delete next.camera; return next; })} heightM={settings.heightM} speedKmh={settings.airspeedKmh} routeDistanceKm={estimate.distanceKm} />
           <div className="rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
             <h3 className="mb-2 font-bold">{drone ? `${drone.nickname || drone.model}` : tr('Selecciona tu dron en Mi perfil', 'Select your drone in My profile', 'Selecione seu drone em Meu perfil')}</h3>
             {drone && <p className="mb-3 text-xs text-[var(--z-muted)]">{fmt(settings.enduranceMin, 0)} min · {fmt(settings.airspeedKmh, 0)} km/h · {tr('Reserva', 'Reserve', 'Reserva')} {settings.reservePct} %</p>}
@@ -478,7 +577,15 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
       </div>}
       <footer className="pointer-events-auto shrink-0 border-t bg-[var(--z-card)] px-4 pt-3" style={{ borderColor: 'var(--z-border)', paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-3xl">
-          {view === 'map' && <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para colocar el punto.', 'Tap the map to place the point.', 'Toque no mapa para colocar o ponto.') : tr(`${points.length} ${points.length === 1 ? 'punto' : 'puntos'} · Arrastra un punto para moverlo.`, `${points.length} ${points.length === 1 ? 'point' : 'points'} · Drag a point to move it.`, `${points.length} ${points.length === 1 ? 'ponto' : 'pontos'} · Arraste um ponto para movê-lo.`)}</p>}
+          {view === 'map' && <>
+            <div className="mb-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] font-semibold" aria-label={tr('Leyenda de dirección de ruta', 'Route direction legend', 'Legenda de direção do percurso')}>
+              <span className="flex items-center gap-1.5"><i className="w-5 border-t-[3px] border-[var(--z-cyan)]" />{tr('Ida', 'Outbound', 'Ida')}</span>
+              <span className="flex items-center gap-1.5"><i className="w-5 border-t-[3px] border-dashed border-[var(--color-system-orange)]" />{tr('Regreso al despegue', 'Return to takeoff', 'Retorno à decolagem')}</span>
+              <span className="flex items-center gap-1" aria-label={tr('El norte está arriba', 'North is up', 'O norte está acima')}>N ↑</span>
+              <span className="flex items-end gap-1" aria-label={tr(`Escala aproximada: ${scale.label}`, `Approximate scale: ${scale.label}`, `Escala aproximada: ${scale.label}`)}><i className="mb-0.5 block border-b-2 border-x border-current" style={{ width: `${scale.width}px` }} />{scale.label}</span>
+            </div>
+            <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para añadir puntos; toca Cancelar para terminar.', 'Tap the map to add points; tap Cancel to finish.', 'Toque o mapa para adicionar pontos; toque em Cancelar para terminar.') : searchSelection ? tr(`Lugar centrado: ${searchSelection.name}. Toca el mapa para añadir un punto.`, `Centered on ${searchSelection.name}. Tap the map to add a point.`, `Local centralizado: ${searchSelection.name}. Toque o mapa para adicionar um ponto.`) : tr(`${points.length} ${points.length === 1 ? 'punto' : 'puntos'} · Arrastra un punto para moverlo.`, `${points.length} ${points.length === 1 ? 'point' : 'points'} · Drag a point to move it.`, `${points.length} ${points.length === 1 ? 'ponto' : 'pontos'} · Arraste um ponto para movê-lo.`)}</p>
+          </>}
           <div className="flex gap-3">
             {view === 'operation' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={surface} onClick={() => switchView('summary')} disabled={points.length < 2}>{tr('Revisar plan', 'Review plan', 'Revisar plano')}<ArrowRight size={17} /></button> : view !== 'summary' ? <>
               <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={surface} disabled={points.length >= MAX_MISSION_POINTS && !drawing} onClick={() => drawing ? setDrawing(false) : startPlacement()}>{drawing ? <X size={18} /> : <Plus size={18} />}{drawing ? tr('Cancelar', 'Cancel', 'Cancelar') : addLabel}</button>
@@ -499,10 +606,28 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     {open && path.length > 1 && <>
       <Polyline positions={points.map(p => [p.lat, p.lon])} pathOptions={{ color: 'var(--z-cyan)', weight: 4 }} />
       <Polyline positions={[[points[points.length - 1].lat, points[points.length - 1].lon], [points[0].lat, points[0].lon]]} pathOptions={{ color: 'var(--color-system-orange)', weight: 4, dashArray: '8 8' }} />
+      {points.slice(0, -1).map((from, i) => <Marker key={`outbound-direction-${i}`} interactive={false} position={[(from.lat + points[i + 1].lat) / 2, (from.lon + points[i + 1].lon) / 2]} icon={directionIcon(bearing(from, points[i + 1]), 'var(--z-cyan)')} />)}
+      <Marker interactive={false} position={[(points[points.length - 1].lat + points[0].lat) / 2, (points[points.length - 1].lon + points[0].lon) / 2]} icon={directionIcon(bearing(points[points.length - 1], points[0]), 'var(--color-system-orange)')} />
       {estimate.legs.map((leg, i) => <CircleMarker key={i} center={[(leg.from.lat + leg.to.lat) / 2, (leg.from.lon + leg.to.lon) / 2]} radius={5} pathOptions={{ color: 'var(--z-cyan)' }}><Tooltip>{i + 1} · {fmt(leg.minutes)} min</Tooltip></CircleMarker>)}
     </>}
     {createPortal(panel, document.getElementById('phone-modal-root') ?? map.getContainer().parentElement ?? map.getContainer())}
   </>;
+}
+
+function bearing(from: MissionPoint, to: MissionPoint): number {
+  const a = from.lat * Math.PI / 180, b = to.lat * Math.PI / 180, d = (to.lon - from.lon) * Math.PI / 180;
+  return (Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) * 180 / Math.PI + 360) % 360;
+}
+function directionIcon(degrees: number, color: string) {
+  return L.divIcon({ className: 'mission-direction', html: `<span aria-hidden="true" style="display:block;width:22px;height:22px;transform:rotate(${degrees}deg);color:${color};filter:drop-shadow(0 1px 2px #fff)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+}
+function mapScale(map: L.Map): { label: string; width: number } {
+  const size = map.getSize(), y = Math.max(0, size.y - 120);
+  const span = map.distance(map.containerPointToLatLng([24, y]), map.containerPointToLatLng([104, y]));
+  if (!Number.isFinite(span) || span <= 0) return { label: '—', width: 64 };
+  const magnitude = 10 ** Math.floor(Math.log10(span));
+  const step = [5, 2, 1].map(n => n * magnitude).find(n => n <= span) ?? magnitude / 2;
+  return { label: step >= 1000 ? `${Number((step / 1000).toPrecision(2))} km` : `${Math.round(step)} m`, width: Math.max(16, Math.round(80 * step / span)) };
 }
 
 function formatLimit(limit: MissionZone['properties']['lowerLimit']): string {

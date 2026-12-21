@@ -6,6 +6,7 @@ import type { OperationMeta } from './operationFile';
 import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS } from './mission';
 import { evaluateMission, validPoint, type MissionPoint, type MissionSettings, type MissionWind } from './missionPlanner';
 import { formatWind } from './units';
+import { estimateCameraCoverage } from './cameraCoverage';
 
 export interface BriefingSection { title: string; paragraphs?: string[]; columns?: string[]; rows?: string[][] }
 export interface MissionBriefing {
@@ -43,6 +44,7 @@ export function buildMissionBriefing(input: BriefingInput, locale: Locale): Miss
   const recent = checkedAt !== null && checkedAt <= now && now - checkedAt <= 15 * 60_000;
   const estimate = evaluateMission(points, s, recent ? input.winds : [], now);
   const profile = missionDroneProfile(drone);
+  const cameraCoverage = input.operation?.camera ? estimateCameraCoverage(input.operation.camera, s.heightM, s.airspeedKmh, estimate.distanceKm) : null;
   const pct = (n: number | null | undefined) => n != null && n < 0 ? L('No alcanzable', 'Unreachable', 'Não alcançável') : n != null && n > 100 ? L('Supera una batería', 'Exceeds one battery', 'Supera uma bateria') : `${number(n)} %`;
   const mins = (n: number | null | undefined) => `${number(n)} min`;
   const speed = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? '—' : formatWind(n, input.pilotSettings?.windUnit === 'bft' ? 'kmh' : input.pilotSettings?.windUnit ?? 'kmh');
@@ -80,6 +82,14 @@ export function buildMissionBriefing(input: BriefingInput, locale: Locale): Miss
       `${l.headwindKmh == null ? '—' : `${l.headwindKmh < 0 ? '−' : '+'}${speed(Math.abs(l.headwindKmh))}`} / ${speed(l.crosswindKmh == null ? null : Math.abs(l.crosswindKmh))}`, `${speed(l.groundKmh)} / ${mins(l.minutes)}`, utc(l.wind?.time ?? null),
     ]) },
     { title: L('Regreso directo desde cada punto', 'Direct return from each point', 'Retorno direto de cada ponto'), columns: [L('Desde', 'From', 'De'), L('Distancia / tiempo regreso', 'Return distance / time', 'Distância / tempo retorno'), L('Consumo del regreso', 'Return consumption', 'Consumo do retorno'), L('Batería al aterrizar', 'Battery at landing', 'Bateria ao pousar'), L('Margen sobre reserva', 'Margin above reserve', 'Margem acima da reserva')], rows: estimate.returns.map(r => [point(r.waypoint), `${distance(r.distanceKm)} / ${mins(r.minutes)}`, pct(r.consumedPct), pct(r.remainingPct), pct(r.marginPct)]) },
+    ...(input.operation?.camera && cameraCoverage ? [{ title: L('Estimación de cámara y franja', 'Camera and line-area estimate', 'Estimativa de câmera e faixa'), paragraphs: [L('Estimación geométrica de una franja recta sobre suelo plano. No es una verificación de nitidez, relieve, cobertura real de cuadrícula ni calidad de imagen.', 'Geometric estimate for a straight line over flat ground. It does not verify sharpness, terrain, actual grid coverage or image quality.', 'Estimativa geométrica de uma faixa reta sobre solo plano. Não verifica nitidez, relevo, cobertura real de grade nem qualidade da imagem.')], columns: [L('Parámetro', 'Parameter', 'Parâmetro'), L('Valor', 'Value', 'Valor')], rows: [
+      [L('Captura', 'Capture', 'Captura'), input.operation.camera.capture], [L('Sensor / focal', 'Sensor / focal length', 'Sensor / distância focal'), `${input.operation.camera.sensorWidthMm} × ${input.operation.camera.sensorHeightMm} mm / ${input.operation.camera.focalLengthMm} mm`],
+      [L('Resolución de imagen', 'Image resolution', 'Resolução da imagem'), `${input.operation.camera.imageWidthPx} × ${input.operation.camera.imageHeightPx} px`], [L('Altura / velocidad', 'Height / speed', 'Altura / velocidade'), `${s.heightM} m AGL / ${speed(s.airspeedKmh)}`],
+      [L('Intervalo / solapes frontal y lateral', 'Interval / frontal and side overlap', 'Intervalo / sobreposição frontal e lateral'), `${number(input.operation.camera.intervalSec)} s / ${input.operation.camera.frontalOverlapPct} % / ${input.operation.camera.sideOverlapPct} %`],
+      [L('Huella / GSD nominal', 'Footprint / nominal GSD', 'Pegada / GSD nominal'), `${number(cameraCoverage.footprintWidthM)} × ${number(cameraCoverage.footprintLengthM)} m / ${number(cameraCoverage.gsdCmPerPixel, 2)} cm/px`],
+      [L('Franja / capturas aproximadas', 'Line area / approximate captures', 'Faixa / capturas aproximadas'), `${number(cameraCoverage.lineAreaKm2, 3)} km² / ${cameraCoverage.estimatedCaptures}`],
+      [L('Solape frontal calculado / objetivo', 'Calculated / target frontal overlap', 'Sobreposição frontal calculada / desejada'), `${number(cameraCoverage.achievedFrontalOverlapPct)} % / ${input.operation.camera.frontalOverlapPct} %`],
+    ] }] : []),
     { title: L('Coordenadas del recorrido', 'Route coordinates', 'Coordenadas do percurso'), columns: [L('Punto', 'Point', 'Ponto'), L('Latitud', 'Latitude', 'Latitude'), L('Longitud', 'Longitude', 'Longitude')], rows: points.map((p, i) => [point(i), number(p.lat, 6), number(p.lon, 6)]) },
     { title: L('Restricciones y comprobaciones pendientes', 'Restrictions and pending checks', 'Restrições e verificações pendentes'), paragraphs: [
       coverage === 'available' && recent ? L('Cruces horizontales consultados para la ruta prevista, incluido su regreso.', 'Horizontal crossings queried for the planned route, including its return.', 'Cruzamentos horizontais consultados para a rota prevista, incluindo seu retorno.') : L('Consulta de restricciones pendiente, incompleta o vencida.', 'Restrictions lookup pending, incomplete or expired.', 'Consulta de restrições pendente, incompleta ou vencida.'),

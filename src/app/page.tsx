@@ -45,11 +45,15 @@ export default function Home() {
   const [logView, setLogView] = useState<'vuelos' | 'mapa' | 'stats'>('vuelos');
   const [focusFlightId, setFocusFlightId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [plannerSearchActive, setPlannerSearchActive] = useState(false);
+  const [plannerSearchSelection, setPlannerSearchSelection] = useState<{ lat: number; lon: number; name: string; token: number } | null>(null);
+  const [plannerLayerMode, setPlannerLayerMode] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [showWindy, setShowWindy] = useState(false);
   const [plannerRequest, setPlannerRequest] = useState(0);
   const plannerSerial = useRef(0);
   const activeTabRef = useRef<TabId>('inicio');
+  const plannerReturnTab = useRef<TabId>('inicio');
 
   // Keep Android/browser Back button navigating inside Zefyrio tabs instead of
   // popping back to /login in history.
@@ -67,9 +71,17 @@ export default function Home() {
   }, []);
 
   const openFlightPlanner = () => {
+    plannerReturnTab.current = activeTabRef.current;
     setShowWindy(false);
     setActiveTab('mapa');
     setPlannerRequest(++plannerSerial.current);
+  };
+  const closeFlightPlanner = () => {
+    setPlannerRequest(0);
+    setPlannerSearchActive(false);
+    setPlannerLayerMode(false);
+    setSearchOpen(false);
+    if (plannerReturnTab.current !== 'mapa') setActiveTab(plannerReturnTab.current);
   };
 
   useEffect(() => {
@@ -82,6 +94,7 @@ export default function Home() {
     const onPopState = (e: PopStateEvent) => {
       const state = e.state as { zefyrioTab?: TabId } | null;
       const targetTab: TabId = state?.zefyrioTab ?? 'inicio';
+      setPlannerRequest(0);
       activeTabRef.current = targetTab;
       setShowWindy(false);
       setSearchOpen(false);
@@ -379,6 +392,13 @@ export default function Home() {
   };
 
   const handleSelectSearchPlace = async (pick: { icao: string; name: string; lat: number; lon: number }) => {
+    if (plannerSearchActive) {
+      setPlannerSearchSelection({ lat: pick.lat, lon: pick.lon, name: pick.name, token: Date.now() });
+      setPlannerSearchActive(false);
+      setPlannerLayerMode(false);
+      setSearchOpen(false);
+      return;
+    }
     setViewingAirport(pick);
     saveChosenPlace(pick);
     await handleSyncLocation(pick.lat, pick.lon);
@@ -676,13 +696,26 @@ export default function Home() {
                     initialLon={effectiveLon as number}
                     drone={activeDrone}
                     plannerRequest={plannerRequest}
-                    onPlannerClose={() => setPlannerRequest(0)}
+                    onPlannerClose={closeFlightPlanner}
+                    onOpenPlannerSearch={() => { setPlannerSearchActive(true); setSearchOpen(true); }}
+                    plannerSearchSelection={plannerSearchSelection}
+                    plannerLayerMode={plannerLayerMode}
+                    onPlannerLayerModeChange={setPlannerLayerMode}
                   />
                   {/* Permanent unified top header floating cleanly over the aeronautical map */}
                   <div
                     className="absolute inset-x-3 z-[1150] flex items-center gap-2 pointer-events-none"
                     style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
                   >
+                    <button
+                      type="button"
+                      onClick={openFlightPlanner}
+                      className="pointer-events-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-md"
+                      style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
+                      aria-label={tr('Abrir planificador de vuelo', 'Open flight planner', 'Abrir planejador de voo')}
+                    >
+                      <MapPin size={15} />{tr('Plan', 'Plan', 'Plano')}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab('inicio')}
@@ -926,12 +959,12 @@ export default function Home() {
         )}
 
         {/* Portal target for sheets — above Leaflet controls and top bar */}
-        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[1200]" />
+        <div id="phone-modal-root" className="absolute inset-0 pointer-events-none z-[1400]" />
 
         {/* Search a place: Meteoblue-style live list with flag, region, elevation & coords */}
         <LocationSearchSheet
           open={searchOpen}
-          onClose={() => setSearchOpen(false)}
+          onClose={() => { setSearchOpen(false); setPlannerSearchActive(false); }}
           hasCustomLocation={!!viewingAirport}
           onSelect={handleSelectSearchPlace}
           onReturnToMyLocation={exitAirportView}
