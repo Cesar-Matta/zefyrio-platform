@@ -251,7 +251,7 @@ export async function GET(
 
     const detail: AdminUserDetail = {
       id: u.id,
-      email: u.email ?? '(sin correo)',
+      email: u.email || '(sin correo)',
       createdAt: u.created_at,
       lastSignInAt: u.last_sign_in_at ?? null,
       lastSeenAt: meta?.last_seen_at ?? null,

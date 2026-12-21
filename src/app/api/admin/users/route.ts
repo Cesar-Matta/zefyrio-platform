@@ -141,7 +141,7 @@ export async function GET(req: Request) {
 
         return {
           id: u.id,
-          email: u.email ?? '(sin correo)',
+          email: u.email || '(sin correo)',
           createdAt: u.created_at,
           lastSignInAt: u.last_sign_in_at ?? null,
           lastSeenAt: meta?.lastSeenAt ?? null,

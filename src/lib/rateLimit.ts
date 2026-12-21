@@ -38,6 +38,11 @@ export function ipBucket(req: Request, name: string): string | null {
   return `${name}:ip:${createHmac('sha256', key).update(ip).digest('hex').slice(0, 32)}`;
 }
 
+/** Bucket used by hitUserLimit/refundUserLimit. */
+function userLimitBucket(req: Request, user: { id: string; is_anonymous?: boolean }, name: string): string | null {
+  return user.is_anonymous ? ipBucket(req, name) : `${name}:user:${user.id}`;
+}
+
 /**
  * Durable per-user limit. Anonymous demo accounts are free to create, so they count
  * per network instead, with room for a whole classroom or event on one Wi-Fi.
@@ -45,9 +50,14 @@ export function ipBucket(req: Request, name: string): string | null {
 export function hitUserLimit(
   req: Request, user: { id: string; is_anonymous?: boolean }, name: string, limit: number, windowSeconds: number,
 ): Promise<boolean> {
-  return user.is_anonymous
-    ? hitDurable(ipBucket(req, name), limit * 20, windowSeconds)
-    : hitDurable(`${name}:user:${user.id}`, limit, windowSeconds);
+  return hitDurable(userLimitBucket(req, user, name), user.is_anonymous ? limit * 20 : limit, windowSeconds);
+}
+
+/** Gives back a hitUserLimit hit for an action that then failed. */
+export function refundUserLimit(
+  req: Request, user: { id: string; is_anonymous?: boolean }, name: string, windowSeconds: number,
+): Promise<boolean> {
+  return refundDurable(userLimitBucket(req, user, name), windowSeconds);
 }
 
 let lastErrorLog = 0;

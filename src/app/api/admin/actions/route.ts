@@ -1,7 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { requireSuperadmin, createServiceRoleClient, isSuperadminEmail } from '@/lib/admin/auth';
 import { isMissingTableError, writeAuditLog } from '@/lib/admin/audit';
 import type { PlanId } from '@/lib/admin/types';
+import { cleanupAccountData, deleteAccountData } from '@/lib/accountDeletion';
+
+// Room for the background cleanup after deleting a user.
+export const maxDuration = 60;
 
 export const dynamic = 'force-dynamic';
 
@@ -223,18 +227,25 @@ export async function POST(req: Request) {
     if (!userId || !targetEmail) {
       return NextResponse.json({ error: 'Faltan datos del usuario.' }, { status: 400 });
     }
-    if (confirmEmail !== targetEmail) {
+    // Act on the account's real email, never on what the request claims.
+    const { data: target, error: targetError } = await admin.auth.admin.getUserById(userId);
+    const realEmail = target?.user?.email?.toLowerCase() ?? '';
+    if (targetError || !target?.user) return NextResponse.json({ error: 'Usuario no encontrado.' }, { status: 404 });
+    // Accounts without email (demo, phone) are confirmed with the panel's placeholder text.
+    if (confirmEmail !== targetEmail || (realEmail && targetEmail !== realEmail)) {
       return NextResponse.json({ error: 'El correo de confirmación no coincide.' }, { status: 400 });
     }
-    if (userId === auth.userId || isSuperadminEmail(targetEmail)) {
+    if (userId === auth.userId || isSuperadminEmail(realEmail)) {
       return NextResponse.json({ error: 'No puedes eliminar una cuenta de Superadministrador.' }, { status: 400 });
     }
 
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Same full erasure as the pilot's own "delete account" (files and unlinked rows too).
+    const result = await deleteAccountData(admin, userId);
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 });
+    after(() => cleanupAccountData(admin, userId, realEmail || null));
 
-    await writeAuditLog(admin, auth.email, 'delete_user', userId, targetEmail);
-    return NextResponse.json({ ok: true, message: `Cuenta ${targetEmail} eliminada permanentemente.` });
+    await writeAuditLog(admin, auth.email, 'delete_user', userId, realEmail || null);
+    return NextResponse.json({ ok: true, message: `Cuenta ${realEmail || userId} eliminada permanentemente.` });
   }
 
   // 11. Revoke every session, including the initiating administrator.

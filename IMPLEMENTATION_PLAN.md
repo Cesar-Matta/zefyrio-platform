@@ -105,3 +105,69 @@
   - **Flightradar24 Explorer (\$9/mes):** solo si decides ampliar tráfico ADS-B en Latinoamérica.
   - **Tiendas móviles (solo cuando decidas publicar app nativa):** Google Play \$25 pago único + Apple App Store \$99/año.
   - **OpenAIP comercial:** consultar licencia comercial con OpenAIP antes de cobrar dinero por la app (o apoyarse solo en capas oficiales de gobiernos).
+
+
+---
+
+## Plan de Monetización · Periodo de Gracia Dinámico y Publicidad 1-Clic
+
+> **Documentos asociados:** [PRD.md](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/PRD.md), [ARCHITECTURE.md](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/ARCHITECTURE.md), [MANUAL_DE_INSTRUCCIONES.md](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/MANUAL_DE_INSTRUCCIONES.md).  
+> **Principio:** Dejar la infraestructura montada con interruptor `ads_enabled = false` por defecto, lista para activar en 1 clic desde Superadmin.
+
+### Fase M1 · Base de datos, periodo de gracia en servidor y endpoint comercial
+- **Qué se construye:**
+  - Migración SQL en `src/lib/supabase/migrations/` agregando `ads_enabled`, `default_grace_days` (default `30`, presets `30`, `20`, `14`), `ad_interstitial_cooldown_sec` e IDs de AdSense/AdMob en configuración de plataforma, más `trial_started_at` y `trial_ends_at` inmutables al crear perfil (con backfill para usuarios ya existentes).
+  - Endpoint `GET /api/commercial/status` que calcula en servidor si el usuario está en gracia, en plan de pago o en `free` elegible para anuncios.
+  - **Avisos periódicos en UI** (bienvenida, mitad del periodo, 3 días antes y último día) informando que después de ese tiempo se mostrará publicidad para mantener la aplicación gratuita, con enlace directo a Premium sin anuncios.
+- **Criterio de aceptación:** un usuario nuevo recibe `default_grace_days` (`30`, `20` o `14` días) en servidor; los usuarios existentes reciben backfill limpio; cambiar `default_grace_days` a `20` o `14` en Superadmin aplica solo a registros posteriores sin recortar cuentas existentes; borrar `localStorage` no reinicia los días gratis.
+
+### Fase M2 · Controles en Superadmin (Interruptor 1-Clic + Días de gracia)
+- **Qué se construye:**
+  - Pestaña/sección de Monetización en `/admin` para encender/apagar `ads_enabled` en 1 clic, ajustar `default_grace_days` (`30`, `20`, `14`), ajustar cooldown y guardar IDs de AdSense/AdMob con auditoría en bitácora administrativa.
+- **Criterio de aceptación:** al apagar `ads_enabled`, ninguna respuesta de `/api/commercial/status` expone IDs ni activa scripts en clientes; al encenderlo, se refleja sin redeploy.
+
+### Fase M3 · Motor de publicidad (`AdProvider`, `ConsentBanner`, `AdBanner`, `AdGateModal`)
+- **Qué se construye:**
+  - `AdProvider` y `ConsentBanner` (CMP) que solo cargan scripts de AdSense en web cuando `showAds === true` y respetan preferencia personalizada vs. no personalizada (`npa=1`).
+  - `AdBanner` discreto estilo SkyVector en márgenes seguros (Clima, Mapa fuera del canvas, Bitácora, Perfil), más rutas públicas `/ads.txt` y `/app-ads.txt` en `src/proxy.ts`.
+  - `AdGateModal` («Ver anuncio para continuar» / «Quitar anuncios con Premium») en herramientas de alto valor/productividad usando **AdMob Rewarded/Interstitial en iOS/Android** (y en Web únicamente aviso propio de Premium + formatos nativos AdSense sin incentivar clics, cumpliendo las políticas de AdSense), **nunca** bloqueando el semáforo operacional, METAR, NOTAM ni alertas de seguridad, y con fallback limpio offline.
+  - Interfaz adaptadora para **Google AdMob** (`@capacitor-community/admob` + ATT en iOS) cuando la app se empaquete para App Store / Google Play.
+- **Criterio de aceptación:** con `ads_enabled = false`, cero scripts de Google cargados; con `ads_enabled = true`, usuario `pro`/`trial` ve 0 anuncios, usuario `free` vencido ve banner + puerta con cooldown y fallback offline, y rechazo de cookies sirve anuncios no personalizados.
+
+### Fase M4 · Favicon, identidad en navegador y cumplimiento legal previo al encendido
+- **Qué se construye:**
+  - Favicon multi-resolución (`16×16`, `32×32`, `48×48`) en `public/favicon.ico` y `landing/public/favicon.ico` enlazado en `landing/src/layouts/Layout.astro` (ya creado; validar en navegador y metadatos PWA/tiendas).
+  - Actualización de [privacidad/page.tsx](file:///c:/Users/csarm/Documents/Proyectos/ANTIGRAVITY/proyectos/zefyrio/src/app/privacidad/page.tsx) listando Google AdSense/AdMob y habilitando enlace de preferencias de privacidad (*California Privacy Choices* / CMP) al activar publicidad.
+  - Verificación de formularios *Data Safety* (Google Play) y *App Privacy Labels* (App Store).
+- **Criterio de aceptación:** `/favicon.ico` carga sin 404 en app y landing; `/privacidad` refleja exactamente los socios publicitarios activos y permite reabrir las preferencias de consentimiento.
+
+
+### Fase M5 · Tips Inteligentes de Descubrimiento (basados en `feature_events`)
+- **Qué se construye:**
+  - Endpoint `GET /api/tips/next` que cruza el catálogo de funciones (`TrackableFeature` en `src/lib/telemetry/trackFeature.ts`) con el historial real en `feature_events` del usuario y global, priorizando herramientas útiles con menor adopción (`tool_carnet`, `tool_batteries`, `tool_spots`, `tool_quotes`, `tool_passport`, `tool_courses`, `action_mission_pdf`, `tab_windy`).
+  - Componente `FeatureTipToast.tsx`: pop-up/pill muy discreto con botón **«Probar ahora»** (abre directo la herramienta) y cierre **«×»** que guarda `dismissed_tips`.
+  - Reglas anti-fatiga: máximo 1 tip cada 24–48 h, nunca al abrir un formulario o alerta crítica, y exclusión automática si el piloto ya usó la función.
+- **Criterio de aceptación:** un piloto que usa mucho `tab_mapa` pero nunca abrió `tool_carnet` o `tool_batteries` recibe un tip discreto de esa función; al probarla o cerrarla con «×», no vuelve a mostrarse.
+
+
+---
+
+## Plan de Rediseño de Landing (`nodyt.com/zefyrio` · Producto de NODYT LLC)
+
+> **Estado actual detectado:** `landing/src/pages/index.astro` solo tiene `Hero`, `Problem` y `Solution` en inglés, con secciones pendientes (`Capabilities`, `Weather Intelligence`, `Flight Profiles`, `Safety`, `Proof`, `FAQ`, `Final CTA`).
+
+### Fase L1 · Arquitectura comercial, copy multi-idioma (`ES / EN / PT`) y showcase completo de funciones
+- **Qué se construye:**
+  - Posicionamiento claro bajo **NODYT LLC** (cabecera, prueba de marca y pie de página) y actualización de `APP_URL` en `landing/src/consts.ts` al dominio de producción (`https://zefyrio.nodyt.com`).
+  - Secciones completas mostrando todas las funciones reales de Zefyrio:
+    1. **Decisión de vuelo (`GO / CAUTION / NO-GO`)** + viento en altura (`80m/120m`), punto de rocío y altitud de densidad.
+    2. **Espacio aéreo y tráfico:** capas aeronáuticas (`CO`, `BR`, `MX`, `HN`, `US`), `NOTAMs`, `SIGMET` y tráfico `ADS-B`.
+    3. **Clima espacial y GNSS:** índice `Kp` y visibilidad de satélites.
+    4. **Oficina del piloto:** **Carnet de Inspección offline**, gestión de **Drones y Baterías LiPo**, **Mis Spots** + alertas, **Bitácora**, **Cotizador PDF**, **Pasaporte** y **Reportes de misión con código QR verificable (`/verify`)**.
+  - Comparativa transparente **Gratis (con periodo de gracia inicial sin anuncios) vs. Premium**, **FAQ** por país/tiendas y **CTA final**.
+- **Criterio de aceptación:** la landing comunica todas las funciones reales sin prometer capacidades inexistentes, funciona en móvil y escritorio y enlaza correctamente a la app y a `/terminos`, `/privacidad`, `/seguridad` y `/cuenta/eliminar`.
+
+### Fase L2 · Diseño visual premium, SEO técnico y optimización de conversión
+- **Qué se construye:**
+  - Capturas reales actualizadas del HUD/módulos (reemplazando placeholders), micro-animaciones limpias con `prefers-reduced-motion`, Open Graph (`og.png`), JSON-LD multi-idioma y verificación de rendimiento/accesibilidad (`lighthouse` / SEO).
+- **Criterio de aceptación:** `npm --prefix landing run build` sin errores, `robots.txt` y `sitemap-index.xml` válidos, favicon e imágenes cargando sin 404 y enlaces verificados en navegador.

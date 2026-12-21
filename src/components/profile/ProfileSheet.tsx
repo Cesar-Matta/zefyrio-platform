@@ -30,6 +30,7 @@ import { useStore } from '@/store/useStore';
 import { OPERATION_TYPES, AUTHORITIES, optionsOf } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
+import DeleteAccountSection from '@/components/profile/DeleteAccountSection';
 
 export type ProfileView = 'home' | 'wallet' | 'datos' | 'docs' | 'courses' | 'drones' | 'batteries' | 'spots' | 'passport' | 'quotes' | 'config';
 
@@ -122,7 +123,7 @@ export default function ProfileSheet({
       )}
       {view === 'passport' && <PilotPassport />}
       {view === 'quotes' && <QuoteCalculator />}
-      {view === 'config' && <ConfigForm />}
+      {view === 'config' && <><ConfigForm /><DeleteAccountSection /></>}
     </Sheet>
   );
 }
