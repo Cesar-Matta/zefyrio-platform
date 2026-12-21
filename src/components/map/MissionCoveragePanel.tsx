@@ -42,8 +42,13 @@ export default function MissionCoveragePanel({ value, onChange, heightM, speedKm
   const estimate = value ? estimateCameraCoverage(value, heightM, speedKmh, routeDistanceKm) : null;
   const output = (n: number, digits = 1) => Number.isFinite(n) ? n.toFixed(digits) : '—';
 
-  return <section className="space-y-4 rounded-3xl border bg-[var(--z-card)] p-4" style={{ borderColor: 'var(--z-border)' }} aria-labelledby="mission-coverage-title">
-    <div><h3 id="mission-coverage-title" className="font-bold">{tr('Cobertura y cámara', 'Coverage and camera', 'Cobertura e câmera')}</h3><p className="mt-1 text-xs leading-relaxed text-[var(--z-muted)]">{tr('Usa los datos de la cámara real. Si no los conoces, deja el cálculo sin configurar; no usamos especificaciones de catálogo.', 'Enter the real camera data. If unknown, leave this unconfigured; catalog specifications are not assumed.', 'Informe os dados reais da câmera. Se não souber, deixe sem configurar; não presumimos especificações de catálogo.')}</p></div>
+  return <details className="rounded-3xl border bg-[var(--z-card)] p-4" style={{ borderColor: 'var(--z-border)' }}>
+    <summary className="min-h-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]" aria-controls="mission-coverage-fields">
+      <span id="mission-coverage-title" className="font-bold">{tr('Cobertura y cámara', 'Coverage and camera', 'Cobertura e câmera')}</span>
+      <span className="mt-1 block text-xs leading-relaxed text-[var(--z-muted)]">{value && estimate ? `${output(estimate.lineAreaKm2, 3)} km² · ${estimate.estimatedCaptures.toLocaleString()} ${tr('capturas aprox.', 'approx. captures', 'capturas aprox.')}` : tr('Opcional · abre para configurar la cámara', 'Optional · open to configure the camera', 'Opcional · abra para configurar a câmera')}</span>
+    </summary>
+    <div id="mission-coverage-fields" className="mt-4 space-y-4">
+    <p className="text-xs leading-relaxed text-[var(--z-muted)]">{tr('Usa los datos de la cámara real. Si no los conoces, deja el cálculo sin configurar; no usamos especificaciones de catálogo.', 'Enter the real camera data. If unknown, leave this unconfigured; catalog specifications are not assumed.', 'Informe os dados reais da câmera. Se não souber, deixe sem configurar; não presumimos especificações de catálogo.')}</p>
     <label className="block text-sm font-medium">{tr('Captura', 'Capture', 'Captura')}<select className="mt-1 min-h-11 w-full rounded-xl border border-[var(--z-border)] bg-[var(--z-surface)] px-3 text-base" value={capture} onChange={e => changeCapture(e.target.value as MissionCameraPlan['capture'])}><option value="photo">{tr('Foto', 'Photo', 'Foto')}</option><option value="video">{tr('Video · intervalo entre fotogramas', 'Video · frame interval', 'Vídeo · intervalo entre quadros')}</option></select></label>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {fields.map(field => <label key={field.key} className="block text-xs font-medium text-[var(--z-muted)]">{labels[field.key][0]}<input type="number" min={field.min} max={field.max} step={field.step} inputMode="decimal" value={form[field.key]} onChange={e => update(field.key, e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--z-border)] bg-[var(--z-surface)] px-3 text-base text-[var(--z-text)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]" /></label>)}
@@ -59,5 +64,6 @@ export default function MissionCoveragePanel({ value, onChange, heightM, speedKm
       {estimate.achievedFrontalOverlapPct < value.frontalOverlapPct && <p role="status" className="text-sm font-semibold text-[var(--color-system-orange)]">{tr('El intervalo y la velocidad no alcanzan el solape longitudinal objetivo.', 'The interval and speed do not reach the target frontal overlap.', 'O intervalo e a velocidade não atingem a sobreposição frontal desejada.')}</p>}
     </> : <p role="status" className="text-sm text-[var(--z-muted)]">{tr('Completa los parámetros de la cámara para calcular una estimación.', 'Complete the camera parameters to calculate an estimate.', 'Preencha os parâmetros da câmera para calcular uma estimativa.')}</p>}
     <p className="text-[11px] leading-relaxed text-[var(--z-muted)]">{tr('Estimación geométrica de una franja recta con suelo plano. No verifica nitidez, obturador, relieve, giros, obstáculos ni cobertura real de una cuadrícula.', 'Geometric estimate for a straight line over flat ground. It does not verify sharpness, shutter, terrain, turns, obstacles or actual grid coverage.', 'Estimativa geométrica de uma faixa reta sobre solo plano. Não verifica nitidez, obturador, relevo, curvas, obstáculos nem cobertura real de uma grade.')}</p>
-  </section>;
+    </div>
+  </details>;
 }

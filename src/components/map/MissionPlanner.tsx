@@ -508,7 +508,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
         </nav>
       </header>
       {view === 'map' ? <div className="pointer-events-none min-h-0 flex-1" /> : <div key={view} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="planner-scroll">
-        <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6">
+        <div className="mx-auto max-w-3xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-6 sm:py-5">
           {error && <p role="alert" className="rounded-2xl border p-4 text-sm" style={{ borderColor: 'var(--color-system-orange)' }}>{errorText}</p>}
           {view === 'operation' ? <OperationWorkspace key={operationId} operationId={operationId} record={operationRecord} draft={operationDraft} drones={pilotData.drones} dirty={operationDirty} saving={operationSaving} canSave={decision.canSave || documentationOnly} documentationOnly={documentationOnly} error={operationError} notice={operationNotice} reportKey={issuance?.receipt?.id} onMeta={setOperationMeta} onDrone={setPinnedDroneId} onSave={saveOperation} onOpen={loadOperation} onNew={newOperation} /> : view === 'route' ? <>
             <div className="overflow-hidden rounded-3xl border p-5 shadow-sm" style={{ borderColor: 'var(--z-border)', background: 'linear-gradient(135deg, color-mix(in srgb, var(--z-cyan) 10%, var(--z-card)), var(--z-card))' }}>

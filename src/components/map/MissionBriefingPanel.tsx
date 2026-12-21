@@ -47,7 +47,7 @@ export default function MissionBriefingPanel({ report: draftReport, input, revis
     } catch { setError(tr('La emisión no se confirmó. Reintenta para recuperar el mismo informe sin duplicarlo.', 'Issuance was not confirmed. Retry to retrieve the same report without duplicating it.', 'A emissão não foi confirmada. Tente novamente para recuperar o mesmo relatório sem duplicá-lo.')); }
     finally { setBusy(false); }
   }
-  return <div className="space-y-5" aria-live="polite" data-testid="mission-briefing">
+  return <div className="space-y-3 sm:space-y-5" aria-live="polite" data-testid="mission-briefing">
     <section className="space-y-4 rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
       <div className="flex items-center gap-2"><BatteryMedium size={21} className="text-[var(--z-cyan)]" /><h3 className="text-lg font-semibold">{report.title}</h3></div>
       <p className="break-words text-xs leading-relaxed text-[var(--z-muted)]">{report.subtitle}</p>
@@ -66,9 +66,9 @@ export default function MissionBriefingPanel({ report: draftReport, input, revis
       <div className="mx-auto max-w-[260px]" role="img" aria-label={report.routeLabel} dangerouslySetInnerHTML={{ __html: missionRouteSvg(report.routePoints) }} />
       <figcaption className="text-center text-xs text-[var(--z-muted)]">{report.routeLabel}</figcaption>
     </figure>
-    {report.sections.map((section, index) => <details key={section.title} open={index === 1} className="rounded-3xl border bg-[var(--z-card)] px-4" style={{ borderColor: 'var(--z-border)' }}>
-      <summary className="cursor-pointer py-5 text-sm font-semibold">{section.title}</summary>
-      <div className="space-y-3 pb-5">
+    {report.sections.map((section, index) => <details key={section.title} className="rounded-3xl border bg-[var(--z-card)] px-4" style={{ borderColor: 'var(--z-border)' }}>
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]">{section.title}</summary>
+      <div className="space-y-3 pb-4">
         {section.paragraphs?.map((p, i) => <p key={i} className="text-sm leading-relaxed text-[var(--z-muted)]">{p}</p>)}
         {index === 2 && <div className="max-h-80 space-y-3 overflow-y-auto" aria-label={tr('Evolución de batería', 'Battery progression', 'Evolução da bateria')}>{report.batteries.map((p, i) => <div key={i} className="text-xs">
           <div className="mb-1 flex justify-between gap-3"><span>{p.label}</span><span>{p.pct === null ? '—' : `${p.pct.toFixed(1)} %`}</span></div>
