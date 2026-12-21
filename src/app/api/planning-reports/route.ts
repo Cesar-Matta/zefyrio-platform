@@ -6,6 +6,8 @@ import { missionDroneSettings } from '@/lib/missionDrone';
 import { routeProblem, settingsValid, type MissionSettings, type MissionWind } from '@/lib/missionPlanner';
 import { limitsFor } from '@/lib/limits';
 import { PLANNING_UUID } from '@/lib/planningReport';
+import { missionDecision } from '@/lib/missionDecision';
+import { validOperationDraft, operationMeta, operationFingerprint } from '@/lib/operationFile';
 import type { Drone, PilotSettings } from '@/lib/api/pilot';
 
 export async function POST(request: Request) {
@@ -53,10 +55,17 @@ export async function POST(request: Request) {
     });
     const pilotSettings = (profileResult.data.settings ?? {}) as PilotSettings;
     const limits = limitsFor(drone, pilotSettings);
-    const report = buildMissionBriefing({ points: input.points, settings, drone, winds, now: Date.now(), checkedAt: typeof input.checkedAt === 'number' && Number.isFinite(input.checkedAt) ? input.checkedAt : null,
-      coverage: input.coverage!, restrictions: input.restrictions, routeName: String(input.routeName ?? '').slice(0, 250), pilotSettings,
-      windLimitKmh: settings.heightM === 10 ? limits.windSfcKmh : limits.wind120mKmh, gustLimitKmh: limits.gustsKmh }, body.locale as 'es' | 'en' | 'pt');
-    const result = await db.rpc('issue_planning_report', { p_operation_id: body.operationId, p_request_id: body.requestId, p_snapshot: { version: 1, request: raw, report } });
+    const operation = await db.from('planning_operations').select('revision,draft').eq('id', body.operationId).eq('user_id', user.id).maybeSingle();
+    if (operation.error) throw operation.error;
+    const savedDraft = validOperationDraft(operation.data?.draft, user.id) ? operation.data!.draft : null;
+    if (savedDraft && (savedDraft.droneId !== input.droneId || operationFingerprint(savedDraft.points) !== operationFingerprint(input.points) || operationFingerprint(savedDraft.settings) !== operationFingerprint(settings))) return NextResponse.json({ error: 'operation_changed' }, { status: 409 });
+    const briefingInput: BriefingInput = { points: input.points, settings, drone, winds, now: Date.now(), checkedAt: typeof input.checkedAt === 'number' && Number.isFinite(input.checkedAt) ? input.checkedAt : null,
+      coverage: input.coverage!, restrictions: input.restrictions, operation: savedDraft ? operationMeta(savedDraft) : undefined, routeName: String(input.routeName ?? '').slice(0, 250), pilotSettings,
+      windLimitKmh: settings.heightM === 10 ? limits.windSfcKmh : limits.wind120mKmh, gustLimitKmh: limits.gustsKmh };
+    const decision = missionDecision(briefingInput, body.locale as 'es' | 'en' | 'pt');
+    if (!decision.canSave) return NextResponse.json({ error: 'mission_not_ready', decision }, { status: 422 });
+    const report = buildMissionBriefing(briefingInput, body.locale as 'es' | 'en' | 'pt');
+    const result = await db.rpc('issue_planning_report', { p_operation_id: body.operationId, p_request_id: body.requestId, p_snapshot: { version: 1, request: raw, operationRevision: operation.data?.revision ?? null, report } });
     if (result.error) throw result.error;
     return NextResponse.json(result.data, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

@@ -8,25 +8,29 @@ import { missionRouteSvg, type BriefingInput, type MissionBriefing } from '@/lib
 import { planningPrintDocument } from '@/lib/missionBriefingPrint';
 import { planningReceipt, type PlanningIssueDraft } from '@/lib/planningReport';
 import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
+import { missionDecision } from '@/lib/missionDecision';
 
-export default function MissionBriefingPanel({ report: draftReport, input, revision, operationId, pilotName, issuance, setIssuance }: { report: MissionBriefing; input: BriefingInput; revision: string; operationId: string; pilotName: string; issuance: PlanningIssueDraft | null; setIssuance: Dispatch<SetStateAction<PlanningIssueDraft | null>> }) {
+export default function MissionBriefingPanel({ report: draftReport, input, revision, operationId, pilotName, issuance, setIssuance, beforeIssue, operationNumber }: { report: MissionBriefing; input: BriefingInput; revision: string; operationId: string; pilotName: string; issuance: PlanningIssueDraft | null; setIssuance: Dispatch<SetStateAction<PlanningIssueDraft | null>>; beforeIssue: () => Promise<boolean>; operationNumber?: string }) {
   const { tr, locale } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const record = issuance?.revision === revision ? issuance.receipt ?? null : null;
   const report = record?.snapshot ?? draftReport;
+  const decision = missionDecision(input, locale);
   function preview(numbered = false) {
-    try { printReportHtml(planningPrintDocument(report, numbered ? record : null, locale, pilotName)); }
+    if (!numbered && !decision.canSave) return;
+    try { printReportHtml(planningPrintDocument(report, numbered ? record : null, locale, pilotName, operationNumber)); }
     catch { setError(tr('No se pudo preparar el PDF. Inténtalo de nuevo.', 'Could not prepare the PDF. Try again.', 'Não foi possível preparar o PDF. Tente novamente.')); }
   }
   async function issue() {
     if (record) { preview(true); return; }
-    if (busy) return;
+    if (busy || !decision.canSave) return;
     const { drone, ...data } = input;
     const pending = issuance?.revision === revision ? issuance : { revision, body: JSON.stringify({ requestId: crypto.randomUUID(), operationId, locale, input: { ...data, droneId: drone?.id } }) };
     if (pending !== issuance) setIssuance(pending);
     setBusy(true); setError('');
     try {
+      if (!(await beforeIssue())) return;
       const response = await fetchWithTimeout('/api/planning-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: pending.body }, 18_000);
       const data = await response.json();
       if (!response.ok) {
@@ -47,12 +51,15 @@ export default function MissionBriefingPanel({ report: draftReport, input, revis
     <section className="space-y-4 rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
       <div className="flex items-center gap-2"><BatteryMedium size={21} className="text-[var(--z-cyan)]" /><h3 className="text-lg font-semibold">{report.title}</h3></div>
       <p className="break-words text-xs leading-relaxed text-[var(--z-muted)]">{report.subtitle}</p>
-      <p className="rounded-2xl bg-[var(--z-surface)] p-4 text-sm font-semibold">{report.status}</p>
-      {report.alerts.length > 0 && <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed" style={{ color: 'var(--color-system-orange)' }}>{report.alerts.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+      <div role={decision.level === 'blocked' ? 'alert' : 'status'} className="rounded-2xl border-2 p-4" style={{ borderColor: decision.level === 'blocked' ? 'var(--color-system-red)' : 'var(--color-system-orange)', background: 'var(--z-surface)' }}>
+        <p className="text-xl font-bold" style={{ color: decision.level === 'blocked' ? 'var(--color-system-red)' : 'var(--z-text)' }}>{decision.title}</p>
+        {decision.reasons.length > 0 && <ol className="mt-4 space-y-4">{decision.reasons.map(r => <li key={r.code}><p className="text-sm font-semibold">{r.text}</p><p className="mt-1 text-sm leading-relaxed text-[var(--z-muted)]">{r.action}</p></li>)}</ol>}
+        {!decision.canSave && <p className="mt-4 text-sm font-semibold">{tr('Corrige las causas y vuelve a calcular. Guardar y emitir el plan están bloqueados.', 'Correct the causes and recalculate. Saving and issuing the plan are blocked.', 'Corrija as causas e recalcule. Salvar e emitir o plano estão bloqueados.')}</p>}
+      </div>
       <div className="grid grid-cols-2 gap-3">{report.metrics.map(m => <div key={m.label} className="rounded-2xl bg-[var(--z-surface)] p-3"><p className="text-xs leading-relaxed text-[var(--z-muted)]">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{m.value}</p></div>)}</div>
       {record && <p className="rounded-xl bg-[var(--z-surface)] p-3 text-sm font-semibold">{record.reportNumber}<br />{tr('Operación', 'Operation', 'Operação')} {record.operationNumber}<br /><span className="text-xs font-normal">{record.pilotName} · {tr('Firma pendiente de revisión', 'Signature pending review', 'Assinatura pendente de revisão')}</span></p>}
-      <button type="button" disabled={busy || !input.drone?.id} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--z-cyan)] px-3 text-sm font-semibold text-white disabled:opacity-40" onClick={issue}>{busy ? <Loader2 size={18} className="animate-spin" /> : <FileDown size={18} />}{busy ? tr('Emitiendo informe…', 'Issuing report…', 'Emitindo relatório…') : record ? tr('Abrir informe con consecutivo', 'Open numbered report', 'Abrir relatório numerado') : tr('Emitir informe con consecutivo', 'Issue numbered report', 'Emitir relatório numerado')}</button>
-      <button type="button" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold text-[var(--z-cyan)]" style={{ borderColor: 'var(--z-border)' }} onClick={() => preview(false)}>{tr('Vista previa / PDF borrador', 'Preview / draft PDF', 'Prévia / PDF rascunho')}</button>
+      <button type="button" disabled={busy || !input.drone?.id || !decision.canSave && !record} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--z-cyan)] px-3 text-sm font-semibold text-white disabled:opacity-40" onClick={issue}>{busy ? <Loader2 size={18} className="animate-spin" /> : <FileDown size={18} />}{busy ? tr('Emitiendo informe…', 'Issuing report…', 'Emitindo relatório…') : record ? tr('Abrir informe con consecutivo', 'Open numbered report', 'Abrir relatório numerado') : tr('Emitir informe con consecutivo', 'Issue numbered report', 'Emitir relatório numerado')}</button>
+      <button type="button" disabled={!decision.canSave} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold text-[var(--z-cyan)] disabled:opacity-40" style={{ borderColor: 'var(--z-border)' }} onClick={() => preview(false)}>{tr('Vista previa / PDF borrador', 'Preview / draft PDF', 'Prévia / PDF rascunho')}</button>
       {error && <p role="alert" className="text-sm text-[var(--color-system-orange)]">{error}</p>}
     </section>
     <figure className="rounded-3xl border bg-[var(--z-card)] p-5" style={{ borderColor: 'var(--z-border)' }}>

@@ -18,6 +18,7 @@ import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { pointTooltip, localizeMapText, localizeMapRemark } from '@/lib/i18n/mapText';
 import MissionPlanner from './MissionPlanner';
+import { usePilotData } from '@/components/profile/usePilotData';
 
 interface AirspaceProps {
   type?: number | string;
@@ -270,6 +271,7 @@ interface InteractiveMapViewProps {
 }
 
 export default function InteractiveMapView({ initialLat, initialLon, drone = null, plannerRequest = 0, onPlannerClose }: InteractiveMapViewProps) {
+  const accountId = usePilotData().userId;
   const { isDark } = useTheme();
   const { tr, locale } = useTranslation();
   const groupLabel: Record<string, string> = {
@@ -726,7 +728,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         <MapSizeFixer />
         <RecenterOnLocation lat={initialLat} lon={initialLon} />
         <MapZoomControls />
-        <MissionPlanner drone={drone} openRequest={plannerRequest} onClose={onPlannerClose} />
+        <MissionPlanner key={accountId ?? 'signed-out'} drone={drone} openRequest={plannerRequest} onClose={onPlannerClose} />
         <TileLayer url={activeBaseUrl} subdomains={['0','1','2','3']} maxZoom={18} maxNativeZoom={17} />
 
         {/* GOES-19 GeoColor cloud layer (full-disk: covers N & S hemisphere) */}

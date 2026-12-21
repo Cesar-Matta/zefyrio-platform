@@ -8,6 +8,7 @@ const commands = [
   ['scripts/regression-core.cjs'],
   ['scripts/regression-mission.cjs'],
   ['scripts/regression-qa.cjs'],
+  ['scripts/regression-operations.cjs'],
   ['scripts/regression-admin.cjs'],
   [require.resolve('next/dist/bin/next'), 'build', '--webpack'],
 ];

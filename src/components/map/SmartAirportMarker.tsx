@@ -227,7 +227,7 @@ export default function SmartAirportMarker({
 
   const displayName = airportInfo?.name || liveAirport?.name || activeMetar.name || activeMetar.icaoId;
   const military = airportInfo?.military ?? liveAirport?.military;
-  const militaryLabel = military === true ? tr('Aeródromo militar', 'Military aerodrome', 'Aeródromo militar') : military === false ? tr('Aeródromo civil', 'Civil aerodrome', 'Aeródromo civil') : tr('Uso militar sin confirmar', 'Military use unconfirmed', 'Uso militar não confirmado');
+  const militaryLabel = military === true ? tr('Aeródromo militar', 'Military aerodrome', 'Aeródromo militar') : null;
   // The live list has the right headings but often no sizes; the directory has them.
   const runways = (() => {
     const known = normalizeRunways(airportInfo?.runways ?? []);
@@ -418,10 +418,7 @@ export default function SmartAirportMarker({
             </div>
 
             {/* Elevation */}
-            <div className="flex justify-between gap-3 text-[13px]">
-              <span style={{ color: 'var(--z-muted)' }}>{tr('Uso militar', 'Military use', 'Uso militar')}</span>
-              <span className="font-semibold" style={{ color: 'var(--z-text)' }}>{military === true ? tr('Sí · base militar', 'Yes · military base', 'Sim · base militar') : military === false ? tr('No · civil', 'No · civil', 'Não · civil') : tr('Sin confirmar', 'Unconfirmed', 'Não confirmado')}</span>
-            </div>
+            {military === true && <div className="text-[13px] font-semibold" style={{ color: 'var(--z-text)' }}>{tr('Aeródromo militar', 'Military aerodrome', 'Aeródromo militar')}</div>}
             {elevationM != null && (
               <div className="flex justify-between text-[13px]">
                 <span style={{ color: 'var(--z-muted)' }}>{tr('Elevación', 'Elevation', 'Elevação')}</span>

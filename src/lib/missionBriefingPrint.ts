@@ -21,10 +21,10 @@ export const planningPrintCss = missionBriefingCss + `
 `;
 
 /** Explicit physical pages keep numbering and row boundaries consistent across browsers. */
-export function planningPrintDocument(report: MissionBriefing, issued: IssuedPlanningReport | null, locale: Locale, draftPilotName = '') {
+export function planningPrintDocument(report: MissionBriefing, issued: IssuedPlanningReport | null, locale: Locale, draftPilotName = '', draftOperationNumber = '') {
   const L = (es: string, en: string, pt: string) => locale === 'en' ? en : locale === 'pt' ? pt : es;
   const reportNumber = issued?.reportNumber ?? L('BORRADOR SIN CONSECUTIVO', 'DRAFT WITHOUT NUMBER', 'RASCUNHO SEM NÚMERO');
-  const operation = issued?.operationNumber ?? L('Por asignar al emitir', 'Assigned when issued', 'Atribuída ao emitir');
+  const operation = issued?.operationNumber ?? (/^OP-\d{4}-\d{6,}$/.test(draftOperationNumber) ? draftOperationNumber : L('Por asignar al guardar', 'Assigned when saved', 'Atribuída ao salvar'));
   const pilot = issued?.pilotName ?? (draftPilotName.trim() || L('Nombre pendiente en Mi perfil', 'Name missing in My profile', 'Nome pendente em Meu perfil'));
   const content = { ...report, sections: [...report.sections, {
     title: L('Descargo de responsabilidad y alcance', 'Disclaimer and scope', 'Isenção de responsabilidade e escopo'),

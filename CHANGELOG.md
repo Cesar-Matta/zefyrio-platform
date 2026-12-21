@@ -9,12 +9,22 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 21 de diciembre de 2026 — Entrega preparada — Correcciones de Claude e informe numerado
+### 21 de diciembre de 2026 — Entrega preparada — Expedientes y bloqueo de misiones inviables
+
+- Plan → Misiones: guardar, reabrir y reutilizar rutas con dron, permisos privados, checklist pre/postvuelo, vuelos vinculados e informes bajo un mismo OP. Cada guardado añade revisión; reutilizar reinicia controles y asigna otro OP.
+- Validación común del plan en pantalla y servidor. Autonomía, viento, ráfagas y alcance fuera de límites bloquean guardar/emitir; datos sin comprobar no se presentan como plan viable. Advertencias cuantificadas al inicio del resumen y sin porcentajes negativos de batería.
+- En el caso Spark recibido: 215,7 min frente a 12,0 disponibles, déficit 203,7; emisión, PDF, GeoJSON y guardado bloqueados. Reproducido con los mismos puntos/vectores en entorno aislado.
+- Actualizaciones documentales de un expediente histórico no generan autorización ni permiten cambiar ruta/equipo/ventana sin recalcular. API con pertenencia, reintentos estables, control de revisión e historial privado.
+- Aeródromos: clasificación militar visible únicamente cuando está confirmada. Se evita etiquetar como local-colombia una fuente que no se usa fuera de Colombia.
+- Migraciones 0017/0018 aplicadas; regresión transaccional de números, historial, copias, RLS y sesiones aprobada con ROLLBACK. Navegador y PDF revisados con datos de prueba; publicación en preparación.
+
+
+### 21 de diciembre de 2026 — Publicado — Correcciones de Claude e informe numerado
 
 - Revisión de los 21 tickets con escenarios funcionales aislados y regresiones. Se completaron referencias modelo/METAR, traducciones y límites de espera, incluido el cuerpo de las respuestas. Corregida reaparición de tareas al borrar la última.
 - Informe con identidad del piloto, consecutivos anuales OP/IPV, snapshots e idempotencia; validación del dron y aislamiento por cuenta. Migración 0016 aplicada y probada con ROLLBACK.
 - PDF con logo, páginas, tablas continuadas, descargo y declaración/espacio de firma para la operación. Revisados casos de 3 y70 puntos; sin vuelo real ni calibración energética.
-- Dos rondas completas sobre el workspace aprobadas. Copia aislada: tipos/lint/i18n/regresiones aprobados; compilación local de esa copia bloqueada exclusivamente por DNS de Google Fonts. Pendiente confirmar compilación Vercel y promoción.
+- Dos rondas completas sobre el workspace aprobadas. Copia aislada: tipos/lint/i18n/regresiones aprobados; compilación local de esa copia bloqueada exclusivamente por DNS de Google Fonts. Preview y producción compilaron y desplegaron correctamente en Vercel. Commit `e0c7699`, producción READY `dpl_ECJhXU6vEJHG3GzdV1RT3qV7Tb7d`; dominio, salud, páginas públicas y rechazo sin sesión comprobados.
 - Matriz y límites de verificación en docs/estado-correcciones-claude-20dic.md. Priorización de expediente, terreno/3D, cámara y offline en docs/estrategia-operaciones-y-terreno.md.
 - La entrega no incorpora cambios administrativos ni eliminación automática de cuentas ajenos a estos tickets; las páginas públicas indican la solicitud de eliminación por soporte.
 

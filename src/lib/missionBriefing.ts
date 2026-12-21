@@ -1,7 +1,10 @@
 import type { Drone, PilotSettings } from './api/pilot';
 import type { Locale } from '@/store/useStore';
 import { missionDroneProfile } from './missionDrone';
-import { evaluateMission, missionDistance, validPoint, type MissionPoint, type MissionSettings, type MissionWind } from './missionPlanner';
+import { missionDecision } from './missionDecision';
+import type { OperationMeta } from './operationFile';
+import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS } from './mission';
+import { evaluateMission, validPoint, type MissionPoint, type MissionSettings, type MissionWind } from './missionPlanner';
 import { formatWind } from './units';
 
 export interface BriefingSection { title: string; paragraphs?: string[]; columns?: string[]; rows?: string[][] }
@@ -17,6 +20,7 @@ export interface BriefingInput {
   coverage: 'pending' | 'available' | 'partial' | 'unavailable';
   restrictions: string[]; routeName?: string; pilotSettings?: PilotSettings;
   windLimitKmh?: number; gustLimitKmh?: number;
+  operation?: OperationMeta;
 }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const number = (n: number | null | undefined, digits = 1) => n == null || !Number.isFinite(n) ? '—' : n.toFixed(digits);
@@ -39,24 +43,15 @@ export function buildMissionBriefing(input: BriefingInput, locale: Locale): Miss
   const recent = checkedAt !== null && checkedAt <= now && now - checkedAt <= 15 * 60_000;
   const estimate = evaluateMission(points, s, recent ? input.winds : [], now);
   const profile = missionDroneProfile(drone);
-  const pct = (n: number | null | undefined) => `${number(n)} %`;
+  const pct = (n: number | null | undefined) => n != null && n < 0 ? L('No alcanzable', 'Unreachable', 'Não alcançável') : n != null && n > 100 ? L('Supera una batería', 'Exceeds one battery', 'Supera uma bateria') : `${number(n)} %`;
   const mins = (n: number | null | undefined) => `${number(n)} min`;
   const speed = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? '—' : formatWind(n, input.pilotSettings?.windUnit === 'bft' ? 'kmh' : input.pilotSettings?.windUnit ?? 'kmh');
   const distance = (n: number) => input.pilotSettings?.distanceUnit === 'mi' ? `${number(n / 1.609344, 2)} mi` : `${number(n, 2)} km`;
   const point = (i: number) => i === 0 ? L('Despegue', 'Takeoff', 'Decolagem') : `${L('Punto', 'Point', 'Ponto')} ${i}`;
-  const alerts: string[] = [];
-  if (!drone || s.enduranceMin <= 0 || s.airspeedKmh <= 0) alerts.push(L('Selecciona un dron con autonomía y velocidad guardadas.', 'Select a drone with saved endurance and airspeed.', 'Selecione um drone com autonomia e velocidade salvas.'));
-  if (!estimate.complete) alerts.push(L('Análisis incompleto: revisa el viento y los regresos pendientes antes de decidir.', 'Incomplete analysis: review wind and pending returns before deciding.', 'Análise incompleta: revise vento e retornos pendentes antes de decidir.'));
-  if (estimate.blocked) alerts.push(L('El viento impide avanzar en algún tramo o regreso.', 'Wind prevents progress on a leg or return.', 'O vento impede avançar em algum trecho ou retorno.'));
-  if (estimate.remainingPct !== null && estimate.remainingPct < s.reservePct || estimate.marginMin !== null && estimate.marginMin < 0) alerts.push(L('El recorrido o un regreso estimado consumiría la reserva.', 'The route or an estimated return would consume the reserve.', 'O percurso ou um retorno estimado consumiria a reserva.'));
   const windLimit = input.windLimitKmh ?? profile.windLimitKmh;
   const gustLimit = input.gustLimitKmh ?? profile.gustLimitKmh;
-  const validWinds = [...estimate.legs.map(l => l.wind), ...estimate.returns.map(r => r.wind)].filter(w => w !== null);
-  if (windLimit !== null && validWinds.some(w => w.speedKmh > windLimit)) alerts.push(L('El viento supera el límite efectivo del dron/piloto.', 'Wind exceeds the effective drone/pilot limit.', 'O vento supera o limite efetivo do drone/piloto.'));
-  if (gustLimit !== null && validWinds.some(w => w.gustKmh !== null && w.gustKmh > gustLimit)) alerts.push(L('Las ráfagas superan el límite configurado.', 'Gusts exceed the configured limit.', 'As rajadas superam o limite configurado.'));
-  if (profile.radioRangeKm !== null && points.some(p => missionDistance(points[0], p) > profile.radioRangeKm!)) alerts.push(L('Hay puntos fuera del alcance nominal de radio del dron.', 'Some points are outside the drone’s nominal radio range.', 'Há pontos fora do alcance nominal de rádio do drone.'));
-  if (estimate.totalMin !== null && estimate.totalMin > 60) alerts.push(L('Más de 60 min: esta consulta de viento no cubre toda la duración.', 'Over 60 min: this wind lookup does not cover the full duration.', 'Mais de 60 min: esta consulta de vento não cobre toda a duração.'));
-  if (coverage !== 'available' || !recent) alerts.push(L('Las restricciones no están comprobadas completamente para este recorrido.', 'Restrictions have not been fully checked for this route.', 'As restrições não foram verificadas completamente para este percurso.'));
+  const decision = missionDecision(input, locale);
+  const alerts = decision.reasons.map(r => `${r.text} ${r.action}`);
   const phaseNames = {
     launch: L('Despegue y ascenso', 'Takeoff and climb', 'Decolagem e subida'), outbound: L('Recorrido de ida', 'Outbound route', 'Percurso de ida'),
     work: L('Trabajo en destino', 'Work at destination', 'Trabalho no destino'), return: L('Regreso previsto', 'Planned return', 'Retorno previsto'), landing: L('Descenso y aterrizaje', 'Descent and landing', 'Descida e pouso'),
@@ -93,12 +88,33 @@ export function buildMissionBriefing(input: BriefingInput, locale: Locale): Miss
     ] },
     { title: L('Hipótesis del cálculo', 'Calculation assumptions', 'Hipóteses do cálculo'), paragraphs: assumptions },
   ];
+  if (input.operation) {
+    const op = input.operation;
+    sections.push({ title: L('Expediente de operación', 'Operation file', 'Dossiê da operação'), paragraphs: [op.name, op.notes].filter(Boolean), columns: [L('Dato', 'Field', 'Dado'), L('Valor', 'Value', 'Valor')], rows: [
+      [L('Inicio previsto', 'Planned start', 'Início previsto'), op.windowStart || '—'], [L('Fin previsto', 'Planned end', 'Fim previsto'), op.windowEnd || '—'],
+      [L('Vuelos vinculados', 'Linked flights', 'Voos vinculados'), String(op.sessionIds.length)],
+      [L('Checklist pre-vuelo', 'Pre-flight checklist', 'Checklist pré-voo'), `${PREFLIGHT_ITEMS.filter(i => op.preflight[i.id]).length}/${PREFLIGHT_ITEMS.length}`],
+      [L('Checklist post-vuelo', 'Post-flight checklist', 'Checklist pós-voo'), `${POSTFLIGHT_ITEMS.filter(i => op.postflight[i.id]).length}/${POSTFLIGHT_ITEMS.length}`],
+    ] });
+    sections.push({ title: L('Permisos aportados al expediente', 'Permits supplied for this file', 'Permissões fornecidas ao dossiê'), paragraphs: [L('Información aportada por el piloto; adjuntar documentos no confirma una autorización oficial.', 'Information supplied by the pilot; attaching documents does not confirm an official authorization.', 'Informações fornecidas pelo piloto; anexar documentos não confirma uma autorização oficial.')],
+      columns: [L('Documento / autoridad', 'Document / authority', 'Documento / autoridade'), L('Referencia', 'Reference', 'Referência'), L('Vigencia / archivos', 'Validity / files', 'Validade / arquivos'), L('Revisión', 'Review', 'Revisão')], rows: op.permits.map(p => [
+        [p.title, p.authority].filter(Boolean).join(' · '), p.reference || '—', `${p.validFrom || '—'} → ${p.validUntil || '—'} · ${p.paths.length}`,
+        `${p.status === 'pending' ? L('Pendiente', 'Pending', 'Pendente') : p.status === 'attached' ? L('Aportado', 'Supplied', 'Fornecido') : L('No aplica', 'Not applicable', 'Não se aplica')}${p.note ? ` · ${p.note}` : ''}`,
+      ]) });
+  }
   return {
     title: L('Informe de planificación de vuelo', 'Flight planning report', 'Relatório de planejamento de voo'),
     subtitle: `${input.routeName || L('Misión', 'Mission', 'Missão')} · ${L('Emitido', 'Issued', 'Emitido')} ${utc(now)} · ${L('Consultado', 'Checked', 'Consultado')} ${utc(checkedAt)}`,
-    status: alerts.length ? L('Hay condiciones o comprobaciones pendientes', 'Conditions or checks need attention', 'Há condições ou verificações pendentes') : L('El cálculo de energía conserva la reserva; revisa las comprobaciones operativas', 'The energy estimate preserves the reserve; review operational checks', 'O cálculo de energia preserva a reserva; revise as verificações operacionais'),
-    caution: alerts.length > 0, alerts,
-    metrics: [
+    status: decision.title,
+    caution: decision.level !== 'ready', alerts,
+    metrics: decision.level === 'blocked' ? [
+      { label: L('Tiempo requerido', 'Required time', 'Tempo necessário'), value: mins(decision.requiredMin) },
+      { label: L('Disponible con reserva', 'Available with reserve', 'Disponível com reserva'), value: mins(decision.availableMin) },
+      { label: L('Déficit de autonomía', 'Endurance shortfall', 'Déficit de autonomia'), value: mins(decision.deficitMin) },
+      { label: L('Batería al regreso', 'Return battery', 'Bateria no retorno'), value: L('Regreso no viable', 'Return not viable', 'Retorno inviável') },
+      { label: L('Distancia con regreso', 'Distance including return', 'Distância com retorno'), value: distance(estimate.distanceKm) },
+      { label: L('Reserva exigida', 'Required reserve', 'Reserva exigida'), value: pct(s.reservePct) },
+    ] : [
       { label: L('Consumo estimado', 'Estimated consumption', 'Consumo estimado'), value: pct(estimate.consumedPct) },
       { label: L('Batería al aterrizar', 'Battery at landing', 'Bateria ao pousar'), value: pct(estimate.remainingPct) },
       { label: L('Tiempo total', 'Total time', 'Tempo total'), value: mins(estimate.totalMin) },
@@ -107,7 +123,7 @@ export function buildMissionBriefing(input: BriefingInput, locale: Locale): Miss
       { label: L('Disponible sobre reserva', 'Available above reserve', 'Disponível acima da reserva'), value: mins(estimate.availableMin) },
     ],
     sections, routeSvg: missionRouteSvg(points), routePoints: points.map(p => ({ lat: p.lat, lon: p.lon })), routeLabel: L('Esquema de ruta · sin relieve ni obstáculos', 'Route schematic · no terrain or obstacles', 'Esquema da rota · sem relevo nem obstáculos'),
-    batteries: [{ label: point(0), pct: s.batteryPct }, ...estimate.timeline.map(t => ({ label: point(t.waypoint), pct: t.remainingPct }))], reservePct: s.reservePct,
+    batteries: [{ label: point(0), pct: s.batteryPct }, ...estimate.timeline.map(t => ({ label: point(t.waypoint), pct: t.remainingPct !== null && t.remainingPct >= 0 ? t.remainingPct : null }))], reservePct: s.reservePct,
   };
 }
 

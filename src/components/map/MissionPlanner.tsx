@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { X, Plus, Undo2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight } from 'lucide-react';
+import { X, Plus, Undo2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen } from 'lucide-react';
 import type { Drone } from '@/lib/api/pilot';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { countryCodeAt } from '@/lib/countryCode';
@@ -14,7 +14,11 @@ import type { ImportedRoute } from '@/lib/missionRouteImport';
 import { missionDroneSettings } from '@/lib/missionDrone';
 import type { PlanningIssueDraft } from '@/lib/planningReport';
 import { buildMissionBriefing, type BriefingInput } from '@/lib/missionBriefing';
+import { missionDecision } from '@/lib/missionDecision';
 import MissionBriefingPanel from './MissionBriefingPanel';
+import OperationWorkspace from './OperationWorkspace';
+import { emptyOperationMeta, operationFingerprint, operationMeta as metaFromDraft, reuseOperation, sameOperationPlan, validOperationDraft, type OperationDraft, type OperationRecord } from '@/lib/operationFile';
+import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
 import { usePilotSettings, usePilotData } from '@/components/profile/usePilotData';
 import { limitsFor } from '@/lib/limits';
 import MissionPointEditor from './MissionPointEditor';
@@ -37,17 +41,30 @@ const control = 'min-h-11 rounded-xl border px-3 text-sm font-semibold disabled:
 const inputClass = 'w-full min-h-11 rounded-lg border px-2 text-base bg-[var(--z-surface)] border-[var(--z-border)] text-[var(--z-text)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]';
 const surface = { background: 'var(--z-card)', color: 'var(--z-text)', borderColor: 'var(--z-border)' };
 
-export default function MissionPlanner({ drone, openRequest = 0, onClose }: { drone: Drone | null; openRequest?: number; onClose?: () => void }) {
+export default function MissionPlanner({ drone: activeDrone, openRequest = 0, onClose }: { drone: Drone | null; openRequest?: number; onClose?: () => void }) {
   const map = useMap();
   const { tr, locale } = useTranslation();
   const pilotSettings = usePilotSettings();
-  const pilotName = usePilotData().profile?.full_name ?? '';
+  const pilotData = usePilotData();
+  const pilotName = pilotData.profile?.full_name ?? '';
+  const [pinnedDroneId, setPinnedDroneId] = useState<string | undefined>();
+  const drone = pinnedDroneId === undefined ? activeDrone : pilotData.drones.find(d => d.id === pinnedDroneId && !d.retired) ?? null;
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const [issuance, setIssuance] = useState<PlanningIssueDraft | null>(null);
+  const [operationRecord, setOperationRecord] = useState<OperationRecord | null>(null);
+  const [operationMeta, setOperationMeta] = useState(emptyOperationMeta);
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
+  const [savedToken, setSavedToken] = useState('');
+  const [operationSaving, setOperationSaving] = useState(false);
+  const [operationError, setOperationError] = useState('');
+  const [operationNotice, setOperationNotice] = useState('');
+  const saveGeneration = useRef(0);
+  const savePending = useRef<{ token: string; body: string } | null>(null);
+  const liveDraft = useRef<OperationDraft | null>(null);
   const limits = limitsFor(drone, pilotSettings);
   const [open, setOpen] = useState(openRequest > 0);
   const [handledRequest, setHandledRequest] = useState(openRequest);
-  const [view, setView] = useState<'route' | 'map' | 'summary'>('route');
+  const [view, setView] = useState<'route' | 'map' | 'summary' | 'operation'>('route');
   const [drawing, setDrawing] = useState(false);
   const [finished, setFinished] = useState(false);
   const [points, setPoints] = useState<MissionPoint[]>([]);
@@ -126,7 +143,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     setFinished(false);
     setPointHistory(history => [...history, points].slice(-30));
     setPoints(next);
-    if (next.length === 0) setOperationId(crypto.randomUUID());
+
     return true;
   }
   function addPoint(p: MissionPoint) {
@@ -135,8 +152,8 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
   }
   function applyImported(route: ImportedRoute) {
     if (!updatePoints(route.points)) return;
-    setOperationId(crypto.randomUUID());
     setRouteName(route.name);
+    setOperationMeta(m => m.name ? m : { ...m, name: route.name });
     setImports([]);
     setDrawing(false);
     map.fitBounds(route.points.map(p => [p.lat, p.lon] as [number, number]), { padding: [48, 48], maxZoom: 15 });
@@ -223,8 +240,10 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
   }
 
   function download() {
+    if (!missionDecision(briefingInput, locale).canSave) return;
     const data = {
       type: 'FeatureCollection', name: 'Zefyrio mission', exportedAt: new Date().toISOString(),
+      operationId, operationNumber: operationRecord?.number ?? issuance?.receipt?.operationNumber ?? null, operationRevision: operationRecord?.revision ?? null,
       settings, drone: drone ? { model: drone.model, nickname: drone.nickname } : null,
       estimate: { distanceKm: estimate.distanceKm, totalMin: estimate.totalMin, consumedPct: estimate.consumedPct, remainingPct: estimate.remainingPct, marginMin: estimate.marginMin, timeline: estimate.timeline, phases: estimate.phases, returns: estimate.returns },
       briefing,
@@ -239,12 +258,70 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const briefingInput: BriefingInput = { points, settings, drone, winds: current?.winds ?? [], now: clock,
-    checkedAt: current?.checkedAt ?? null, coverage: current?.coverage ?? 'pending', routeName, pilotSettings,
+    checkedAt: current?.checkedAt ?? null, coverage: current?.coverage ?? 'pending', routeName: operationMeta.name || routeName, pilotSettings, operation: operationMeta,
     windLimitKmh: settings.heightM === 10 ? limits.windSfcKmh : limits.wind120mKmh, gustLimitKmh: limits.gustsKmh,
     restrictions: crossings.map(({ zone, legs }) => `${localizeMapText(zone.properties.name ?? '—', locale)} · ${tr('Tramos', 'Legs', 'Trechos')} ${legs.join(', ')} · ${zone.properties.aerocivil?.lower ?? zone.properties.aip?.lower ?? formatLimit(zone.properties.lowerLimit)} → ${zone.properties.aerocivil?.upper ?? zone.properties.aip?.upper ?? formatLimit(zone.properties.upperLimit)}. ${localizeMapRemark(zone.properties.aerocivil?.remarks ?? zone.properties.aip?.remarks ?? '', locale)}`),
   };
   const briefing = buildMissionBriefing(briefingInput, locale);
-  const briefingRevision = JSON.stringify([operationId, points, settings, drone?.id, current?.checkedAt, locale, routeName, pilotName]);
+  const briefingRevision = JSON.stringify([operationId, points, settings, drone?.id, current?.checkedAt, locale, routeName, pilotName, operationMeta]);
+  const operationDraft: OperationDraft = { ...operationMeta, schema: 1, points, settings, droneId: pinnedDroneId ?? drone?.id ?? '',
+    analysis: current ? { winds: current.winds, checkedAt: current.checkedAt, coverage: current.coverage, restrictions: briefingInput.restrictions } : null };
+  const operationToken = operationFingerprint(operationDraft);
+  const operationDirty = operationRecord ? operationFingerprint({ ...operationDraft, analysis: null }) !== operationFingerprint({ ...operationRecord.draft, analysis: null }) : points.length > 0 || !!operationMeta.name || operationMeta.permits.length > 0;
+  const decision = missionDecision(briefingInput, locale);
+  const documentationOnly = !decision.canSave && !!operationRecord && sameOperationPlan(operationDraft, operationRecord.draft) && (operationDraft.status === operationRecord.draft.status || ['closed', 'cancelled'].includes(operationDraft.status));
+  useEffect(() => { liveDraft.current = operationDraft; }, [operationToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function saveOperation() {
+    if (operationSaving) return false;
+    const draft = liveDraft.current ?? operationDraft;
+    if (operationRecord && operationFingerprint(draft) === savedToken && !savePending.current) return true;
+    if (!decision.canSave && !documentationOnly || !validOperationDraft(draft, pilotData.userId ?? undefined)) {
+      setOperationError(tr('Completa el nombre, las fechas y los documentos; corrige las causas de Resumen y vuelve a calcular.', 'Complete the name, dates and documents; correct the causes in Summary and recalculate.', 'Complete nome, datas e documentos; corrija as causas do Resumo e recalcule.')); setView('operation'); return false;
+    }
+    const generation = saveGeneration.current;
+    const pending = savePending.current ?? { token: operationFingerprint(draft), body: JSON.stringify({ id: operationId, expectedRevision: operationRecord?.revision ?? 0, requestId: crypto.randomUUID(), copiedFrom, documentationOnly, draft }) };
+    savePending.current = pending; setOperationSaving(true); setOperationError(''); setOperationNotice('');
+    try {
+      const r = await fetchWithTimeout('/api/operations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: pending.body }, 18000);
+      const data = await r.json(); if (generation !== saveGeneration.current) return false;
+      if (!r.ok) {
+        setOperationError(data.error === 'conflict' ? tr('La operación cambió en otro dispositivo. Tus cambios siguen aquí; abre la versión guardada antes de reemplazarla.', 'The operation changed on another device. Your changes remain here; open the saved version before replacing it.', 'A operação mudou em outro dispositivo. Suas alterações continuam aqui; abra a versão salva antes de substituí-la.')
+          : data.error === 'auth' ? tr('Inicia sesión para guardar en tu cuenta.', 'Sign in to save to your account.', 'Entre para salvar na sua conta.')
+          : data.error === 'mission_not_ready' ? tr('El servidor bloqueó esta misión. Revisa las causas y calcula de nuevo.', 'The server blocked this mission. Review the causes and recalculate.', 'O servidor bloqueou esta missão. Revise as causas e recalcule.')
+          : tr('No se pudo guardar. Revisa los datos y reintenta.', 'Could not save. Review the data and retry.', 'Não foi possível salvar. Revise os dados e tente novamente.'));
+        if (r.status < 500) savePending.current = null;
+        return false;
+      }
+      const row = data.operation as OperationRecord;
+      if (row.id !== operationId || !validOperationDraft(row.draft, pilotData.userId ?? undefined)) throw Error('Invalid operation');
+      setOperationRecord(row); setSavedToken(operationFingerprint(row.draft)); savePending.current = null;
+      const unchanged = operationFingerprint(liveDraft.current) === pending.token;
+      if (unchanged) setSettings(row.draft.settings);
+      setOperationNotice(unchanged ? tr('Operación guardada en tu cuenta.', 'Operation saved to your account.', 'Operação salva na sua conta.') : tr('Guardado anterior recuperado. Hay cambios nuevos sin guardar; pulsa Guardar otra vez.', 'Previous save recovered. New changes remain unsaved; select Save again.', 'Salvamento anterior recuperado. Há novas alterações não salvas; selecione Salvar novamente.'));
+      return unchanged;
+    } catch { if (generation === saveGeneration.current) setOperationError(tr('No se confirmó el guardado. Reintenta para recuperar el mismo expediente sin duplicarlo.', 'Save was not confirmed. Retry to recover the same file without duplicating it.', 'O salvamento não foi confirmado. Tente novamente para recuperar o mesmo dossiê sem duplicá-lo.')); return false; }
+    finally { if (generation === saveGeneration.current) setOperationSaving(false); }
+  }
+  function loadOperation(row: OperationRecord, reuse: boolean) {
+    const d = reuse ? reuseOperation(row.draft, `${row.draft.name} (${tr('copia', 'copy', 'cópia')})`.slice(0, 150)) : row.draft;
+    if (!validOperationDraft(d, pilotData.userId ?? undefined)) { setOperationError(tr('No se pudo abrir este expediente.', 'Could not open this file.', 'Não foi possível abrir este dossiê.')); return; }
+    saveGeneration.current++; savePending.current = null; setOperationSaving(false);
+    const selected = pilotData.drones.find(v => v.id === d.droneId && !v.retired) ?? null;
+    const defaults = missionDroneSettings(selected);
+    setOperationId(reuse ? crypto.randomUUID() : row.id); setOperationRecord(reuse ? null : row); setCopiedFrom(reuse ? row.id : row.copiedFrom);
+    setOperationMeta(metaFromDraft(d)); setPinnedDroneId(d.droneId); setProfileId(`${selected?.id ?? ''}|${defaults.enduranceMin}|${defaults.airspeedKmh}`);
+    setPoints(d.points); setSettings({ ...d.settings, enduranceMin: selected ? defaults.enduranceMin : d.settings.enduranceMin, airspeedKmh: selected ? defaults.airspeedKmh : d.settings.airspeedKmh }); setRouteName(d.name);
+    setSavedToken(operationFingerprint(d)); setAnalysis(null); setPendingKey(null); abortRef.current?.abort(); requestId.current++;
+    setIssuance(null); setPointHistory([]); setFinished(false); setDrawing(false); setError(null); setOperationError('');
+    setOperationNotice(tr('Ruta recuperada. Revisa dron, permisos y checklist, y calcula de nuevo para actualizar las condiciones.', 'Route recovered. Review drone, permits and checklist, then recalculate to update conditions.', 'Rota recuperada. Revise drone, permissões e checklist e recalcule para atualizar as condições.'));
+    setView('operation'); map.fitBounds(d.points.map(p => [p.lat, p.lon] as [number, number]), { padding: [48, 48], maxZoom: 15 });
+  }
+  function newOperation() {
+    saveGeneration.current++; savePending.current = null; setOperationSaving(false); requestId.current++; abortRef.current?.abort();
+    setOperationId(crypto.randomUUID()); setOperationRecord(null); setOperationMeta(emptyOperationMeta()); setCopiedFrom(null); setSavedToken(''); setPinnedDroneId(undefined);
+    const defaults = missionDroneSettings(activeDrone); setProfileId(`${activeDrone?.id ?? ''}|${defaults.enduranceMin}|${defaults.airspeedKmh}`); setSettings(defaults);
+    setPoints([]); setPointHistory([]); setRouteName(''); setAnalysis(null); setPendingKey(null); setIssuance(null); setFinished(false); setDrawing(false); setOperationError(''); setOperationNotice(''); setView('route');
+  }
   const fmt = (v: number | null | undefined, digits = 1) => v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits);
   const fields: { name: keyof Pick<MissionSettings, 'enduranceMin' | 'airspeedKmh' | 'batteryPct' | 'reservePct' | 'workMin' | 'overheadMin'>; label: string; min: number; max: number }[] = [
     { name: 'enduranceMin', label: tr('Autonomía real al 100 % (min)', 'Actual endurance at 100% (min)', 'Autonomia real a 100% (min)'), min: 1, max: 180 },
@@ -258,7 +335,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
   function closePlanner() {
     setOpen(false); setDrawing(false); onClose?.(); map.getContainer().focus();
   }
-  function switchView(next: 'route' | 'map' | 'summary') {
+  function switchView(next: 'route' | 'map' | 'summary' | 'operation') {
     if (next === 'summary' && points.length < 2) return;
     setDrawing(false); setView(next); setFinished(next === 'summary');
   }
@@ -273,6 +350,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
   const tabs = [
     { id: 'route' as const, label: tr('Ruta', 'Route', 'Rota'), icon: ListOrdered },
     { id: 'map' as const, label: tr('Mapa', 'Map', 'Mapa'), icon: MapIcon },
+    { id: 'operation' as const, label: tr('Misiones', 'Missions', 'Missões'), icon: FolderOpen },
     { id: 'summary' as const, label: tr('Resumen', 'Summary', 'Resumo'), icon: ClipboardCheck },
   ];
   const errorText = error === 'radius'
@@ -304,16 +382,16 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
           {view === 'map' && <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Ver todo el recorrido', 'Fit entire route', 'Ver todo o percurso')} disabled={points.length < 2} onClick={fitRoute}><LocateFixed size={20} /></button>}
           <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--z-surface)]" aria-label={tr('Cerrar planificador', 'Close planner', 'Fechar planejador')} onClick={closePlanner}><X size={20} /></button>
         </div>
-        <nav className="mx-auto grid max-w-3xl grid-cols-3 gap-1 rounded-2xl bg-[var(--z-surface)] p-1" aria-label={tr('Vistas del planificador', 'Planner views', 'Vistas do planejador')}>
+        <nav className="mx-auto grid max-w-3xl grid-cols-4 gap-1 rounded-2xl bg-[var(--z-surface)] p-1" aria-label={tr('Vistas del planificador', 'Planner views', 'Vistas do planejador')}>
           {tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} disabled={id === 'summary' && points.length < 2} onClick={() => switchView(id)}
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]"
-            style={{ background: view === id ? 'var(--z-card)' : 'transparent', boxShadow: view === id ? '0 1px 4px #00000012' : undefined, color: view === id ? 'var(--z-cyan)' : 'var(--z-muted)' }}><Icon size={16} />{label}</button>)}
+            style={{ background: view === id ? 'var(--z-card)' : 'transparent', boxShadow: view === id ? '0 1px 4px #00000012' : undefined, color: view === id ? 'var(--z-cyan)' : 'var(--z-muted)' }}><Icon size={16} className="hidden sm:block" />{label}</button>)}
         </nav>
       </header>
       {view === 'map' ? <div className="pointer-events-none min-h-0 flex-1" /> : <div key={view} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="planner-scroll">
         <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6">
           {error && <p role="alert" className="rounded-2xl border p-4 text-sm" style={{ borderColor: 'var(--color-system-orange)' }}>{errorText}</p>}
-          {view === 'route' ? <>
+          {view === 'operation' ? <OperationWorkspace key={operationId} operationId={operationId} record={operationRecord} draft={operationDraft} drones={pilotData.drones} dirty={operationDirty} saving={operationSaving} canSave={decision.canSave || documentationOnly} documentationOnly={documentationOnly} error={operationError} notice={operationNotice} reportKey={issuance?.receipt?.id} onMeta={setOperationMeta} onDrone={setPinnedDroneId} onSave={saveOperation} onOpen={loadOperation} onNew={newOperation} /> : view === 'route' ? <>
             <div className="overflow-hidden rounded-3xl border p-5 shadow-sm" style={{ borderColor: 'var(--z-border)', background: 'linear-gradient(135deg, color-mix(in srgb, var(--z-cyan) 10%, var(--z-card)), var(--z-card))' }}>
               <p className="text-xs font-semibold uppercase tracking-wider text-[var(--z-cyan)]">{tr('01 · Tu recorrido', '01 · Your route', '01 · Seu percurso')}</p>
               <h3 className="mt-2 text-2xl font-bold tracking-tight">{tr('Diseña tu próxima misión', 'Design your next mission', 'Planeje sua próxima missão')}</h3>
@@ -361,6 +439,12 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
             <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--z-cyan)]">{tr('02 · Antes de despegar', '02 · Before takeoff', '02 · Antes de decolar')}</p><h3 className="mt-2 text-2xl font-bold tracking-tight">{tr('Tu plan, de un vistazo', 'Your plan at a glance', 'Seu plano em um olhar')}</h3><p className="mt-2 text-sm text-[var(--z-muted)]">{points.length} {tr('puntos', 'points', 'pontos')} · {fmt(estimate.distanceKm, 2)} km · {tr('regreso incluido', 'return included', 'retorno incluído')}</p></div>
 
 
+          {decision.level !== 'ready' && <section data-testid="mission-admission" role={decision.level === 'blocked' ? 'alert' : 'status'} className="space-y-3 rounded-3xl border-2 bg-[var(--z-card)] p-5" style={{ borderColor: decision.level === 'blocked' ? 'var(--color-system-red)' : 'var(--color-system-orange)' }}>
+            <h3 className="text-xl font-bold" style={{ color: decision.level === 'blocked' ? 'var(--color-system-red)' : 'var(--z-text)' }}>{decision.title}</h3>
+            {decision.reasons.slice(0, 2).map(r => <p key={r.code} className="text-sm font-semibold leading-relaxed">{r.text}</p>)}
+            <p className="text-sm text-[var(--z-muted)]">{decision.reasons[0]?.action}</p>
+            <p className="text-sm font-bold">{tr('Guardar y emitir están bloqueados hasta corregir y recalcular.', 'Saving and issuing are blocked until corrected and recalculated.', 'Salvar e emitir estão bloqueados até corrigir e recalcular.')}</p>
+          </section>}
           <div className="rounded-3xl border bg-[var(--z-card)] p-5 shadow-sm" style={{ borderColor: 'var(--z-border)' }}>
             <h3 className="mb-2 font-bold">{drone ? `${drone.nickname || drone.model}` : tr('Selecciona tu dron en Mi perfil', 'Select your drone in My profile', 'Selecione seu drone em Meu perfil')}</h3>
             {drone && <p className="mb-3 text-xs text-[var(--z-muted)]">{fmt(settings.enduranceMin, 0)} min · {fmt(settings.airspeedKmh, 0)} km/h · {tr('Reserva', 'Reserve', 'Reserva')} {settings.reservePct} %</p>}
@@ -380,9 +464,9 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
           </div>
 
 
-          <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} />
-          <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2} onClick={download}><Download size={16} />{tr('Descargar misión (GeoJSON)', 'Download mission (GeoJSON)', 'Baixar missão (GeoJSON)')}</button>
-          <p className="text-xs text-[var(--z-muted)]">{tr('Plan orientativo: no envía órdenes al dron ni concede autorización de vuelo. Se conserva al cerrar este panel; descárgalo antes de salir del mapa.', 'Planning aid: does not send commands to the drone or authorize flight. Kept when closing this panel; download before leaving the map.', 'Plano orientativo: não envia comandos ao drone nem autoriza o voo. Mantido ao fechar este painel; baixe antes de sair do mapa.')}</p>
+          <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} beforeIssue={saveOperation} operationNumber={operationRecord?.number} />
+          <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2 || !missionDecision(briefingInput, locale).canSave} onClick={download}><Download size={16} />{tr('Descargar misión (GeoJSON)', 'Download mission (GeoJSON)', 'Baixar missão (GeoJSON)')}</button>
+          <p className="text-xs text-[var(--z-muted)]">{tr('Plan orientativo: no envía órdenes al dron ni concede autorización de vuelo. Guarda el expediente en Misiones antes de salir del mapa.', 'Planning aid: does not send commands to the drone or authorize flight. Save the file in Missions before leaving the map.', 'Plano orientativo: não envia comandos ao drone nem autoriza o voo. Salve o dossiê em Missões antes de sair do mapa.')}</p>
 
           </>}
         </div>
@@ -391,7 +475,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
         <div className="mx-auto max-w-3xl">
           {view === 'map' && <p role="status" className="mb-3 text-center text-sm font-medium">{error ? errorText : drawing ? tr('Toca el mapa para colocar el punto.', 'Tap the map to place the point.', 'Toque no mapa para colocar o ponto.') : tr(`${points.length} puntos · Arrastra un punto para moverlo.`, `${points.length} points · Drag a point to move it.`, `${points.length} pontos · Arraste um ponto para movê-lo.`)}</p>}
           <div className="flex gap-3">
-            {view !== 'summary' ? <>
+            {view === 'operation' ? <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={surface} onClick={() => switchView('summary')} disabled={points.length < 2}>{tr('Revisar plan', 'Review plan', 'Revisar plano')}<ArrowRight size={17} /></button> : view !== 'summary' ? <>
               <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={surface} disabled={points.length >= MAX_MISSION_POINTS && !drawing} onClick={() => drawing ? setDrawing(false) : startPlacement()}>{drawing ? <X size={18} /> : <Plus size={18} />}{drawing ? tr('Cancelar', 'Cancel', 'Cancelar') : addLabel}</button>
               {points.length >= 2 && <button type="button" className={`${control} flex min-h-12 flex-1 items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} onClick={() => switchView('summary')}>{tr('Terminar recorrido', 'Finish route', 'Concluir percurso')}<ArrowRight size={17} /></button>}
             </> : <button type="button" className={`${control} flex min-h-12 w-full items-center justify-center gap-2`} style={{ background: 'var(--z-cyan)', color: '#fff', borderColor: 'var(--z-cyan)' }} disabled={points.length < 2 || !settingsValid(settings) || busy} onClick={analyze}>{busy ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <ClipboardCheck size={18} />}{busy ? tr('Calculando ruta…', 'Calculating route…', 'Calculando rota…') : tr('Calcular ruta', 'Calculate route', 'Calcular rota')}</button>}

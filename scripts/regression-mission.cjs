@@ -99,14 +99,15 @@ async function main() {
   assert.equal(defaults.missionDroneProfile({ model: 'Mini 4 Pro', manufacturer: 'DJI' }).enduranceReference, 'catalog');
   assert.equal(defaults.missionDroneProfile({ model: 'Mini 4 Pro', manufacturer: 'DJI', flight_time_min: 25 }).enduranceReference, 'saved');
   const briefing = load('src/lib/missionBriefing.ts');
-  const briefInput = { points: triangle, settings: triangleSettings, drone: { model: 'Mini 4 Pro', manufacturer: 'DJI', flight_time_min: 30, cruise_speed_kmh: 30 }, winds: triangleWinds, now, checkedAt: now, coverage: 'available', restrictions: ['Zona <script>'], routeName: '<img src=x onerror=alert(1)>' };
+  const briefInput = { points: triangle, settings: { ...triangleSettings, batteryPct: 100 }, drone: { model: 'Mini 4 Pro', manufacturer: 'DJI', flight_time_min: 30, cruise_speed_kmh: 30 }, winds: triangleWinds, now, checkedAt: now, coverage: 'available', restrictions: ['Zona <script>'], routeName: '<img src=x onerror=alert(1)>' };
+  const briefResult = m.evaluateMission(briefInput.points, briefInput.settings, briefInput.winds, now);
   const brief = briefing.buildMissionBriefing(briefInput, 'es');
   const briefHtml = briefing.missionBriefingHtml(brief);
-  assert.ok(brief.metrics.some(m => m.value === triangleResult.consumedPct.toFixed(1) + ' %'));
+  assert.ok(brief.metrics.some(m => m.value === briefResult.consumedPct.toFixed(1) + ' %'));
   assert.ok(briefHtml.includes('&lt;img'));
   assert.ok(!briefHtml.includes('<script>'));
   assert.ok(briefHtml.includes('&lt;script&gt;'));
-  assert.ok(briefHtml.includes(triangleResult.remainingPct.toFixed(1) + ' %'));
+  assert.ok(briefHtml.includes(briefResult.remainingPct.toFixed(1) + ' %'));
   assert.equal(briefing.buildMissionBriefing(briefInput, 'en').title, 'Flight planning report');
   assert.equal(briefing.buildMissionBriefing(briefInput, 'pt').title, 'Relatório de planejamento de voo');
   const staleBrief = briefing.buildMissionBriefing({ ...briefInput, checkedAt: now - 16 * 60_000 }, 'es');

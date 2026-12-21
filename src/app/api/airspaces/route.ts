@@ -220,7 +220,7 @@ export async function GET(req: NextRequest) {
       getFAAAirspaces(south, west, north, east),
       getAipInBox(south, west, north, east),
     ]);
-    const base = faa ?? await getLocalFallback(south, west, north, east);
+    const base = faa ?? (country === 'CO' ? await getLocalFallback(south, west, north, east) : { type: 'FeatureCollection', features: [], total: 0, source: 'unavailable' });
     const ac = await acPromise;
     const aerocivil = Array.isArray(ac) ? ac : null;
     // With the Aerocivil's zones, drop the old local file's R/D/P copies.
