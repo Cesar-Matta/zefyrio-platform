@@ -27,3 +27,44 @@ export const AIRSPACE_SEVERITY: Record<number, { tone: AirspaceTone; label: stri
 
 /** Drone-relevant search radius around the pilot, in nautical miles. */
 export const DRONE_AIRSPACE_RADIUS_NM = 15;
+
+/** Zones this dangerous or more (prohibited, restricted, TFR, danger) are "critical". */
+export const CRITICAL_PRIORITY = 3;
+
+/**
+ * The zones the app counts and lists, nearest first: those inside the radius,
+ * once each. Official lists repeat a zone (one polygon per sector or source),
+ * and every screen must give the same number. NOTAMs have no zone type and are
+ * not zones.
+ */
+/**
+ * Real NOTAMs among the items, once each: official AIP and Aerocivil rows are
+ * zones, not NOTAMs, even without a zone type.
+ */
+export function realNotices<T extends { properties: { airspaceType?: number; notamNumber?: string; notamEvent?: { type?: string; text?: string } } }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((it) => {
+    const p = it.properties;
+    if (typeof p.airspaceType === 'number' || !p.notamEvent?.text) return false;
+    if (p.notamEvent.type === 'AIP' || p.notamEvent.type === 'AEROCIVIL') return false;
+    const key = (p.notamNumber || p.notamEvent.text).trim().toUpperCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function uniqueZones<T extends { properties: { airspaceType?: number; distanceNm?: number | null; notamNumber?: string; notamEvent?: { location?: string } } }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items
+    .filter((z) => typeof z.properties.airspaceType === 'number' && (z.properties.distanceNm == null || z.properties.distanceNm <= DRONE_AIRSPACE_RADIUS_NM))
+    .sort((a, b) => (a.properties.distanceNm ?? 9999) - (b.properties.distanceNm ?? 9999)
+      || (AIRSPACE_SEVERITY[a.properties.airspaceType!]?.priority ?? 99) - (AIRSPACE_SEVERITY[b.properties.airspaceType!]?.priority ?? 99))
+    .filter((z) => {
+      const p = z.properties;
+      const key = [p.notamNumber, p.airspaceType, p.notamEvent?.location].map((v) => String(v ?? '').trim().toUpperCase()).join('|');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}

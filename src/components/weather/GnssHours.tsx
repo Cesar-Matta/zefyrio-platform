@@ -6,11 +6,8 @@ import { Satellite, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { CONSTELLATIONS, type GnssHour } from '@/lib/gnssTypes';
 import { usePilotSettings } from '@/components/profile/usePilotData';
 import { useTranslation } from '@/lib/i18n/useTranslation';
-
-const hourLabel = (iso: string) => {
-  const h = new Date(iso).getHours();
-  return `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
-};
+import { placeHour12, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 
 const CONST_COLORS: Record<string, string> = {
   GPS: '#0ea5e9',
@@ -24,6 +21,8 @@ type State = { key: string; hours: GnssHour[]; failed: boolean };
 export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
   const { tr } = useTranslation();
   const settings = usePilotSettings();
+  const clock = usePlaceClock();
+  const hourLabel = (t: string) => placeHour12(t, clock);
   const masksLoc = [
     { deg: 5, label: tr('Cielo abierto (5°)', 'Open sky (5°)', 'Céu aberto (5°)') },
     { deg: 15, label: tr('Árboles (15°)', 'Trees (15°)', 'Árvores (15°)') },
@@ -82,7 +81,7 @@ export default function GnssHours({ lat, lon }: { lat: number; lon: number }) {
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
               <Satellite className="w-3.5 h-3.5" style={{ color: 'var(--z-cyan)' }} />
-              {pick ? `${hourLabel(pick.time)} · ${tr('Satélites visibles', 'Visible satellites', 'Satélites visíveis')}` : tr('Satélites visibles', 'Visible satellites', 'Satélites visíveis')}
+              {pick ? `${hourLabel(pick.time)} ${zoneLabel(clock)} · ${tr('Satélites visibles', 'Visible satellites', 'Satélites visíveis')}` : tr('Satélites visibles', 'Visible satellites', 'Satélites visíveis')}
             </p>
             <div className="flex items-baseline gap-2 mt-1">
               <span

@@ -1,0 +1,124 @@
+import type { Drone, PilotSettings } from './api/pilot';
+import type { Locale } from '@/store/useStore';
+import { missionDroneProfile } from './missionDrone';
+import { evaluateMission, missionDistance, validPoint, type MissionPoint, type MissionSettings, type MissionWind } from './missionPlanner';
+import { formatWind } from './units';
+
+export interface BriefingSection { title: string; paragraphs?: string[]; columns?: string[]; rows?: string[][] }
+export interface MissionBriefing {
+  title: string; subtitle: string; status: string; caution: boolean; alerts: string[];
+  metrics: { label: string; value: string }[];
+  sections: BriefingSection[]; routeSvg: string; routePoints: MissionPoint[]; routeLabel: string;
+  batteries: { label: string; pct: number | null }[]; reservePct: number;
+}
+export interface BriefingInput {
+  points: MissionPoint[]; settings: MissionSettings; drone: Drone | null;
+  winds: (MissionWind | null)[]; now: number; checkedAt: number | null;
+  coverage: 'pending' | 'available' | 'partial' | 'unavailable';
+  restrictions: string[]; routeName?: string; pilotSettings?: PilotSettings;
+  windLimitKmh?: number; gustLimitKmh?: number;
+}
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const number = (n: number | null | undefined, digits = 1) => n == null || !Number.isFinite(n) ? '—' : n.toFixed(digits);
+const utc = (t: number | null) => t === null || !Number.isFinite(t) ? '—' : new Date(t).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+
+export function missionRouteSvg(points: MissionPoint[]): string {
+  if (points.length < 2 || points.some(p => !validPoint(p))) return '';
+  const scale = Math.cos(points[0].lat * Math.PI / 180);
+  const projected = points.map(p => ({ x: (p.lon - points[0].lon) * scale, y: -(p.lat - points[0].lat) }));
+  const minX = Math.min(...projected.map(p => p.x)), minY = Math.min(...projected.map(p => p.y));
+  const span = Math.max(0.00001, ...projected.map(p => p.x - minX), ...projected.map(p => p.y - minY));
+  const xy = projected.map(p => [24 + (p.x - minX) / span * 252, 24 + (p.y - minY) / span * 252]);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="#007aff" stroke-width="3"/><path d="M${xy.at(-1)!.join(',')}L${xy[0].join(',')}" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="6 5"/>${xy.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="7" fill="white" stroke="#007aff" stroke-width="2"/><text x="${x}" y="${y - 11}" text-anchor="middle" font-size="10" fill="#172554">${i === 0 ? 'H' : i}</text>`).join('')}</svg>`;
+}
+
+export function buildMissionBriefing(input: BriefingInput, locale: Locale): MissionBriefing {
+  const L = (es: string, en: string, pt: string) => locale === 'en' ? en : locale === 'pt' ? pt : es;
+  const { points, settings: s, drone, now, checkedAt, coverage } = input;
+  // The report independently rejects an old snapshot, including programmatic exports.
+  const recent = checkedAt !== null && checkedAt <= now && now - checkedAt <= 15 * 60_000;
+  const estimate = evaluateMission(points, s, recent ? input.winds : [], now);
+  const profile = missionDroneProfile(drone);
+  const pct = (n: number | null | undefined) => `${number(n)} %`;
+  const mins = (n: number | null | undefined) => `${number(n)} min`;
+  const speed = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? '—' : formatWind(n, input.pilotSettings?.windUnit === 'bft' ? 'kmh' : input.pilotSettings?.windUnit ?? 'kmh');
+  const distance = (n: number) => input.pilotSettings?.distanceUnit === 'mi' ? `${number(n / 1.609344, 2)} mi` : `${number(n, 2)} km`;
+  const point = (i: number) => i === 0 ? L('Despegue', 'Takeoff', 'Decolagem') : `${L('Punto', 'Point', 'Ponto')} ${i}`;
+  const alerts: string[] = [];
+  if (!drone || s.enduranceMin <= 0 || s.airspeedKmh <= 0) alerts.push(L('Selecciona un dron con autonomía y velocidad guardadas.', 'Select a drone with saved endurance and airspeed.', 'Selecione um drone com autonomia e velocidade salvas.'));
+  if (!estimate.complete) alerts.push(L('Análisis incompleto: revisa el viento y los regresos pendientes antes de decidir.', 'Incomplete analysis: review wind and pending returns before deciding.', 'Análise incompleta: revise vento e retornos pendentes antes de decidir.'));
+  if (estimate.blocked) alerts.push(L('El viento impide avanzar en algún tramo o regreso.', 'Wind prevents progress on a leg or return.', 'O vento impede avançar em algum trecho ou retorno.'));
+  if (estimate.remainingPct !== null && estimate.remainingPct < s.reservePct || estimate.marginMin !== null && estimate.marginMin < 0) alerts.push(L('El recorrido o un regreso estimado consumiría la reserva.', 'The route or an estimated return would consume the reserve.', 'O percurso ou um retorno estimado consumiria a reserva.'));
+  const windLimit = input.windLimitKmh ?? profile.windLimitKmh;
+  const gustLimit = input.gustLimitKmh ?? profile.gustLimitKmh;
+  const validWinds = [...estimate.legs.map(l => l.wind), ...estimate.returns.map(r => r.wind)].filter(w => w !== null);
+  if (windLimit !== null && validWinds.some(w => w.speedKmh > windLimit)) alerts.push(L('El viento supera el límite efectivo del dron/piloto.', 'Wind exceeds the effective drone/pilot limit.', 'O vento supera o limite efetivo do drone/piloto.'));
+  if (gustLimit !== null && validWinds.some(w => w.gustKmh !== null && w.gustKmh > gustLimit)) alerts.push(L('Las ráfagas superan el límite configurado.', 'Gusts exceed the configured limit.', 'As rajadas superam o limite configurado.'));
+  if (profile.radioRangeKm !== null && points.some(p => missionDistance(points[0], p) > profile.radioRangeKm!)) alerts.push(L('Hay puntos fuera del alcance nominal de radio del dron.', 'Some points are outside the drone’s nominal radio range.', 'Há pontos fora do alcance nominal de rádio do drone.'));
+  if (estimate.totalMin !== null && estimate.totalMin > 60) alerts.push(L('Más de 60 min: esta consulta de viento no cubre toda la duración.', 'Over 60 min: this wind lookup does not cover the full duration.', 'Mais de 60 min: esta consulta de vento não cobre toda a duração.'));
+  if (coverage !== 'available' || !recent) alerts.push(L('Las restricciones no están comprobadas completamente para este recorrido.', 'Restrictions have not been fully checked for this route.', 'As restrições não foram verificadas completamente para este percurso.'));
+  const phaseNames = {
+    launch: L('Despegue y ascenso', 'Takeoff and climb', 'Decolagem e subida'), outbound: L('Recorrido de ida', 'Outbound route', 'Percurso de ida'),
+    work: L('Trabajo en destino', 'Work at destination', 'Trabalho no destino'), return: L('Regreso previsto', 'Planned return', 'Retorno previsto'), landing: L('Descenso y aterrizaje', 'Descent and landing', 'Descida e pouso'),
+  };
+  const assumptions = [
+    L('Consumo estimado por tiempo: minutos / autonomía de referencia × 100. El viento cambia la velocidad sobre el suelo y la duración; no se aplica un modelo físico de potencia.', 'Time-based consumption estimate: minutes / reference endurance × 100. Wind changes groundspeed and duration; a physical power model is not applied.', 'Consumo estimado por tempo: minutos / autonomia de referência × 100. O vento altera velocidade no solo e duração; não se aplica um modelo físico de potência.'),
+    L('El tiempo de despegue/aterrizaje se divide por mitades. El trabajo estacionario ocurre en el destino; los regresos anticipados desde puntos anteriores omiten ese trabajo.', 'Takeoff/landing time is split equally. Stationary work occurs at the destination; early returns from previous points skip that work.', 'O tempo de decolagem/pouso é dividido pela metade. O trabalho estacionário ocorre no destino; retornos antecipados de pontos anteriores omitem esse trabalho.'),
+    L('La autonomía de catálogo puede representar condiciones ideales. Temperatura, salud de batería, carga, maniobras y ascenso real no están calibrados. Ajusta esa referencia en Mis drones.', 'Catalog endurance may represent ideal conditions. Temperature, battery health, payload, maneuvers and actual climb are not calibrated. Adjust this reference in My drones.', 'A autonomia de catálogo pode representar condições ideais. Temperatura, saúde da bateria, carga, manobras e subida real não estão calibradas. Ajuste essa referência em Meus drones.'),
+    L('Salida inmediata. Viento de la hora consultada, muestreado en hasta 24 posiciones; ráfagas a 10 m. No representa un pronóstico por hora futura ni garantiza condiciones durante todo el vuelo.', 'Immediate departure. Wind from the queried hour, sampled at up to 24 positions; gusts at 10 m. This is not a future-hour forecast and does not guarantee conditions throughout the flight.', 'Saída imediata. Vento da hora consultada, amostrado em até 24 posições; rajadas a 10 m. Não representa previsão por hora futura nem garante condições durante todo o voo.'),
+    L('Los regresos son directos y se evalúan desde los puntos de ruta. No se han comprobado terreno, obstáculos, alturas RTH ni restricciones de esos regresos. El alcance de radio es nominal; no prueba visibilidad ni calidad del enlace.', 'Returns are direct and evaluated from route points. Terrain, obstacles, RTH heights and restrictions on those returns have not been checked. Radio range is nominal; it does not prove visual contact or link quality.', 'Os retornos são diretos e avaliados nos pontos da rota. Terreno, obstáculos, alturas RTH e restrições desses retornos não foram verificados. O alcance de rádio é nominal; não comprova contato visual nem qualidade do enlace.'),
+  ];
+  const reference = (kind: string) => kind === 'saved' ? L('Guardada en Mis drones', 'Saved in My drones', 'Salva em Meus drones') : kind === 'catalog' ? L('Referencia de catálogo', 'Catalog reference', 'Referência do catálogo') : L('Sin datos', 'No data', 'Sem dados');
+  const sections: BriefingSection[] = [
+    { title: L('Configuración utilizada', 'Configuration used', 'Configuração utilizada'), columns: [L('Parámetro', 'Parameter', 'Parâmetro'), L('Valor', 'Value', 'Valor'), L('Referencia', 'Reference', 'Referência')], rows: [
+      [L('Dron seleccionado', 'Selected drone', 'Drone selecionado'), drone ? [drone.manufacturer, drone.model, drone.nickname].filter(Boolean).join(' · ') : '—', ''],
+      [L('Autonomía al 100 %', 'Endurance at 100%', 'Autonomia a 100%'), mins(s.enduranceMin || null), reference(profile.enduranceReference)],
+      [L('Velocidad respecto al aire', 'Airspeed', 'Velocidade no ar'), speed(s.airspeedKmh || null), reference(profile.speedReference)],
+      [L('Carga inicial / reserva', 'Initial charge / reserve', 'Carga inicial / reserva'), `${pct(s.batteryPct)} / ${pct(s.reservePct)}`, ''],
+      [L('Altura de referencia del viento', 'Wind reference height', 'Altura de referência do vento'), `${s.heightM} m AGL`, ''],
+      [L('Límite viento / ráfagas', 'Wind / gust limit', 'Limite vento / rajadas'), `${speed(windLimit)} / ${speed(gustLimit)}`, ''],
+    ] },
+    { title: L('Desglose de energía', 'Energy breakdown', 'Detalhamento de energia'), columns: [L('Fase', 'Phase', 'Fase'), L('Tiempo', 'Time', 'Tempo'), L('Consumo estimado', 'Estimated consumption', 'Consumo estimado')], rows: estimate.phases.map(p => [phaseNames[p.id], mins(p.minutes), pct(p.consumedPct)]) },
+    { title: L('Batería en cada punto', 'Battery at each point', 'Bateria em cada ponto'), paragraphs: [L('El primer tramo incluye despegue y ascenso; el último incluye trabajo en destino, regreso y aterrizaje.', 'The first leg includes takeoff and climb; the last includes work at destination, return and landing.', 'O primeiro trecho inclui decolagem e subida; o último inclui trabalho no destino, retorno e pouso.')], columns: [L('Llegada a', 'Arrival at', 'Chegada a'), L('Tiempo acumulado', 'Elapsed time', 'Tempo acumulado'), L('Consumo del tramo y fases', 'Leg and phase consumption', 'Consumo do trecho e fases'), L('Batería restante', 'Battery remaining', 'Bateria restante')], rows: [[point(0), mins(0), pct(0), pct(s.batteryPct)], ...estimate.timeline.map(t => [point(t.waypoint), mins(t.elapsedMin), pct(t.consumedPct), pct(t.remainingPct)])] },
+    { title: L('Viento y tiempo por tramo', 'Wind and time by leg', 'Vento e tempo por trecho'), columns: [L('Tramo', 'Leg', 'Trecho'), L('Distancia / rumbo', 'Distance / track', 'Distância / rumo'), L('Viento desde / ráfagas', 'Wind from / gusts', 'Vento de / rajadas'), L('Frente (+), cola (−) / cruzado', 'Head (+), tail (−) / crosswind', 'Frente (+), cauda (−) / cruzado'), L('Velocidad suelo / tiempo', 'Groundspeed / time', 'Velocidade solo / tempo'), L('Hora del viento', 'Wind time', 'Hora do vento')], rows: estimate.legs.map((l, i) => [
+      `${point(i)} → ${point(l.returning ? 0 : i + 1)}`, `${distance(l.distanceKm)} / ${number(l.bearing, 0)}°`, l.wind ? `${speed(l.wind.speedKmh)} ${number(l.wind.directionDeg, 0)}° / ${speed(l.wind.gustKmh)}` : '—',
+      `${l.headwindKmh == null ? '—' : `${l.headwindKmh < 0 ? '−' : '+'}${speed(Math.abs(l.headwindKmh))}`} / ${speed(l.crosswindKmh == null ? null : Math.abs(l.crosswindKmh))}`, `${speed(l.groundKmh)} / ${mins(l.minutes)}`, utc(l.wind?.time ?? null),
+    ]) },
+    { title: L('Regreso directo desde cada punto', 'Direct return from each point', 'Retorno direto de cada ponto'), columns: [L('Desde', 'From', 'De'), L('Distancia / tiempo regreso', 'Return distance / time', 'Distância / tempo retorno'), L('Consumo del regreso', 'Return consumption', 'Consumo do retorno'), L('Batería al aterrizar', 'Battery at landing', 'Bateria ao pousar'), L('Margen sobre reserva', 'Margin above reserve', 'Margem acima da reserva')], rows: estimate.returns.map(r => [point(r.waypoint), `${distance(r.distanceKm)} / ${mins(r.minutes)}`, pct(r.consumedPct), pct(r.remainingPct), pct(r.marginPct)]) },
+    { title: L('Coordenadas del recorrido', 'Route coordinates', 'Coordenadas do percurso'), columns: [L('Punto', 'Point', 'Ponto'), L('Latitud', 'Latitude', 'Latitude'), L('Longitud', 'Longitude', 'Longitude')], rows: points.map((p, i) => [point(i), number(p.lat, 6), number(p.lon, 6)]) },
+    { title: L('Restricciones y comprobaciones pendientes', 'Restrictions and pending checks', 'Restrições e verificações pendentes'), paragraphs: [
+      coverage === 'available' && recent ? L('Cruces horizontales consultados para la ruta prevista, incluido su regreso.', 'Horizontal crossings queried for the planned route, including its return.', 'Cruzamentos horizontais consultados para a rota prevista, incluindo seu retorno.') : L('Consulta de restricciones pendiente, incompleta o vencida.', 'Restrictions lookup pending, incomplete or expired.', 'Consulta de restrições pendente, incompleta ou vencida.'),
+      ...(recent ? input.restrictions : []),
+      L('No incluye comprobación completa de NOTAM operativos, terreno, obstáculos, personas, permisos, cobertura de cámara o enlace. Confirmar en campo antes de volar.', 'Does not include complete checks of operational NOTAMs, terrain, obstacles, people, permissions, camera coverage or radio link. Confirm on site before flying.', 'Não inclui verificação completa de NOTAM operacionais, terreno, obstáculos, pessoas, permissões, cobertura da câmera ou enlace. Confirmar no local antes de voar.'),
+    ] },
+    { title: L('Hipótesis del cálculo', 'Calculation assumptions', 'Hipóteses do cálculo'), paragraphs: assumptions },
+  ];
+  return {
+    title: L('Informe de planificación de vuelo', 'Flight planning report', 'Relatório de planejamento de voo'),
+    subtitle: `${input.routeName || L('Misión', 'Mission', 'Missão')} · ${L('Emitido', 'Issued', 'Emitido')} ${utc(now)} · ${L('Consultado', 'Checked', 'Consultado')} ${utc(checkedAt)}`,
+    status: alerts.length ? L('Hay condiciones o comprobaciones pendientes', 'Conditions or checks need attention', 'Há condições ou verificações pendentes') : L('El cálculo de energía conserva la reserva; revisa las comprobaciones operativas', 'The energy estimate preserves the reserve; review operational checks', 'O cálculo de energia preserva a reserva; revise as verificações operacionais'),
+    caution: alerts.length > 0, alerts,
+    metrics: [
+      { label: L('Consumo estimado', 'Estimated consumption', 'Consumo estimado'), value: pct(estimate.consumedPct) },
+      { label: L('Batería al aterrizar', 'Battery at landing', 'Bateria ao pousar'), value: pct(estimate.remainingPct) },
+      { label: L('Tiempo total', 'Total time', 'Tempo total'), value: mins(estimate.totalMin) },
+      { label: L('Margen del peor regreso', 'Worst-return margin', 'Margem do pior retorno'), value: mins(estimate.marginMin) },
+      { label: L('Distancia con regreso', 'Distance including return', 'Distância com retorno'), value: distance(estimate.distanceKm) },
+      { label: L('Disponible sobre reserva', 'Available above reserve', 'Disponível acima da reserva'), value: mins(estimate.availableMin) },
+    ],
+    sections, routeSvg: missionRouteSvg(points), routePoints: points.map(p => ({ lat: p.lat, lon: p.lon })), routeLabel: L('Esquema de ruta · sin relieve ni obstáculos', 'Route schematic · no terrain or obstacles', 'Esquema da rota · sem relevo nem obstáculos'),
+    batteries: [{ label: point(0), pct: s.batteryPct }, ...estimate.timeline.map(t => ({ label: point(t.waypoint), pct: t.remainingPct }))], reservePct: s.reservePct,
+  };
+}
+
+export function missionBriefingHtml(report: MissionBriefing): string {
+  return `<article class="mission-briefing"><h1>${esc(report.title)}</h1><p>${esc(report.subtitle)}</p><h2>${esc(report.status)}</h2><ul>${report.alerts.map(a => `<li>${esc(a)}</li>`).join('')}</ul><div class="metrics">${report.metrics.map(m => `<div><small>${esc(m.label)}</small><strong>${esc(m.value)}</strong></div>`).join('')}</div><figure>${missionRouteSvg(report.routePoints)}<figcaption>${esc(report.routeLabel)}</figcaption></figure>${report.sections.map(s => `<section><h2>${esc(s.title)}</h2>${s.paragraphs?.map(p => `<p>${esc(p)}</p>`).join('') ?? ''}${s.columns && s.rows ? `<table><thead><tr>${s.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</section>`).join('')}</article>`;
+}
+
+export const missionBriefingCss = `
+.mission-briefing{font:12px/1.5 system-ui,sans-serif;color:#172554;padding:24px;overflow-wrap:anywhere}
+.mission-briefing h1{font-size:24px}.mission-briefing h2{font-size:16px;margin-top:24px;break-after:avoid}
+.mission-briefing .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.mission-briefing .metrics div{border:1px solid #ccd5df;padding:10px;border-radius:12px}.mission-briefing strong{display:block;font-size:20px}
+.mission-briefing figure{text-align:center}.mission-briefing svg{height:200px;max-width:100%}
+.mission-briefing table{width:100%;border-collapse:collapse;font-size:10px;table-layout:fixed}.mission-briefing th,.mission-briefing td{padding:7px;border:1px solid #ccd5df;vertical-align:top}.mission-briefing th{background:#eef5ff;text-align:left}.mission-briefing tr{break-inside:avoid}.mission-briefing thead{display:table-header-group}
+`;

@@ -85,6 +85,8 @@ export interface AircraftPosition {
 
 export interface MetarData {
   icaoId: string;
+  source?: string;
+  obsTime?: number;
   name?: string;
   lat: number;
   lon: number;

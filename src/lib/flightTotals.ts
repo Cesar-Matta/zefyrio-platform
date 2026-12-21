@@ -6,6 +6,7 @@
 // the drone flew, so they are counted as records but not as hours.
 
 import type { FlightSessionRow } from '@/lib/api/sessions';
+import type { Locale } from '@/lib/i18n/useTranslation';
 
 export interface TotalsRow { key: string; label: string; flights: number; seconds: number }
 
@@ -55,9 +56,10 @@ export function hasRealTime(r: Pick<FlightSessionRow, 'ended_at' | 'started_at'>
   return Date.parse(r.ended_at) > Date.parse(r.started_at);
 }
 
-export function flightSeconds(r: Pick<FlightSessionRow, 'ended_at' | 'started_at' | 'duration_seconds'>): number {
+export function flightSeconds(r: Pick<FlightSessionRow, 'ended_at' | 'started_at' | 'duration_seconds'> & Partial<Pick<FlightSessionRow, 'conditions'>>): number {
   if (!hasRealTime(r)) return 0;
-  return Math.round((Date.parse(r.ended_at as string) - Date.parse(r.started_at)) / 1000);
+  const paused = Math.max(0, Number(r.conditions?.mission?.pausedSeconds) || 0);
+  return Math.max(0, Math.round((Date.parse(r.ended_at as string) - Date.parse(r.started_at)) / 1000) - paused);
 }
 
 function bump(map: Map<string, TotalsRow>, key: string, label: string, secs: number) {
@@ -79,9 +81,11 @@ function localMonthKey(d: Date): string {
 
 export function computeTotals(
   rows: FlightSessionRow[],
-  opts: { priorHours?: number; droneNames?: Record<string, string>; now?: Date } = {},
+  opts: { priorHours?: number; droneNames?: Record<string, string>; now?: Date; locale?: Locale } = {},
 ): FlightTotals {
   const nowDate = opts.now ?? new Date();
+  const locale = opts.locale ?? 'es';
+  const tr = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
   const now = nowDate.getTime();
   const thisMonthKey = localMonthKey(nowDate);
   const thisYearStr = String(nowDate.getFullYear());
@@ -99,7 +103,7 @@ export function computeTotals(
     const key = localDayKey(d);
     dayBuckets.set(key, {
       key,
-      label: d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }),
+      label: d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }),
       shortLabel: String(d.getDate()),
       flights: 0,
       seconds: 0,
@@ -112,8 +116,8 @@ export function computeTotals(
     const key = localMonthKey(d);
     monthBuckets.set(key, {
       key,
-      label: d.toLocaleDateString('es', { month: 'long', year: 'numeric' }),
-      shortLabel: d.toLocaleDateString('es', { month: 'short' }).replace('.', ''),
+      label: d.toLocaleDateString(locale, { month: 'long', year: 'numeric' }),
+      shortLabel: d.toLocaleDateString(locale, { month: 'short' }).replace('.', ''),
       flights: 0,
       seconds: 0,
     });
@@ -186,14 +190,14 @@ export function computeTotals(
 
     const pilot = r.pilot_name?.trim();
     if (pilot) bump(pilots, normKey(pilot), pilot, s);
-    else bump(pilots, '—', 'Sin piloto anotado', s);
+    else bump(pilots, '—', tr('Sin piloto anotado', 'No pilot recorded', 'Sem piloto anotado'), s);
 
     if (r.drone_id) {
       bump(drones, r.drone_id, opts.droneNames?.[r.drone_id] ?? r.drone_label ?? 'Dron', s);
     } else if (r.drone_label) {
       bump(drones, `label:${r.drone_label}`, r.drone_label, s);
     } else {
-      bump(drones, '—', 'Sin dron anotado', s);
+      bump(drones, '—', tr('Sin dron anotado', 'No drone recorded', 'Sem drone anotado'), s);
     }
 
     const client = r.client_job?.trim();

@@ -16,6 +16,7 @@ const IGNORE_FILES = new Set([
   'ThemeProvider.tsx',
   'PwaRegistry.tsx',
   'DroneIcon.tsx',
+  'Toaster.tsx', // Displays messages already translated by each caller; no own text.
   'Segmented.tsx',
   'Sheet.tsx',
   'Form.tsx',

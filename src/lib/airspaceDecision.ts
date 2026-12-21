@@ -109,7 +109,7 @@ export function airspaceVerdict(input: AirspaceInput, bufferKm = 0): AirspaceVer
   }
   if (input.kind === 'error') {
     return { level: 'CAUTION', pending: false, short: 'Sin verificar',
-      message: 'El servicio de espacio aéreo no respondió. Revisa el mapa oficial de tu país antes de volar.' };
+      message: 'No se pudo verificar el espacio aéreo. Inténtalo de nuevo o revisa el mapa oficial de tu país antes de volar.' };
   }
 
   const zones = input.zones;

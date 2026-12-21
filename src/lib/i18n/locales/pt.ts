@@ -104,7 +104,7 @@ const pt = {
   push_active: 'Alertas ativos',
   push_active_sub: 'Aviso diário para sua região. Toque para desativar',
   push_unsupported: 'Este navegador não suporta alertas. No iPhone, adicione o Zefyrio à tela inicial.',
-  push_need_location: 'Precisamos da sua localização para avisar. Permita e tente novamente.',
+  push_need_location: 'Escolha primeiro um lugar no Início (busca ou sua localização) e tente novamente.',
   push_error: 'Não foi possível ativar os alertas. Tente novamente.',
   push_denied: 'Notificações bloqueadas. Ative nos ajustes do navegador.',
   push_not_configured: 'Os alertas ainda não estão disponíveis.',

@@ -7,6 +7,7 @@ const commands = [
   ['scripts/i18n-audit.mjs'],
   ['scripts/regression-core.cjs'],
   ['scripts/regression-mission.cjs'],
+  ['scripts/regression-qa.cjs'],
   ['scripts/regression-admin.cjs'],
   [require.resolve('next/dist/bin/next'), 'build', '--webpack'],
 ];

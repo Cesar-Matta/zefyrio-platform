@@ -166,6 +166,11 @@ export default function LocationSearchSheet({
             const rawElev = typeof c.elevation === 'number' && c.elevation > -500 && c.elevation < 9000
               ? Math.round(c.elevation)
               : null;
+            // The directory lists some towns twice (town and its municipality, a few km apart).
+            const twin = items.some((x) => x.kind === 'place' && x.countryCode === (c.country_code || '')
+              && x.name.toLowerCase() === c.name.toLowerCase()
+              && Math.abs(x.lat - c.latitude) < 0.1 && Math.abs(x.lon - c.longitude) < 0.1);
+            if (twin) continue;
             items.push({
               id: `geo-${c.id}`,
               kind: 'place',

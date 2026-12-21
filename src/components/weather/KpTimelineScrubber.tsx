@@ -2,7 +2,8 @@
 // KpTimelineScrubber — Interactive Apple-style Kp forecast bar chart + scrubber.
 
 import { useState } from "react";
-import { formatKpBlock, KP_KIND_LABEL } from '@/lib/kpFormat';
+import { formatKpBlock } from '@/lib/kpFormat';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { KpForecastHour } from "@/store/useStore";
 import { Activity } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -18,7 +19,8 @@ function kpColor(kp: number): string {
 }
 
 export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberProps) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
+  const clock = usePlaceClock();
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   if (!kpForecast || kpForecast.length === 0) return null;
@@ -28,16 +30,13 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
   const kp = currentData.kp;
   const color = kpColor(kp);
   const statusText = kp >= 5 ? tr('Tormenta', 'Storm', 'Tempestade') : kp >= 4 ? tr('Activo', 'Active', 'Ativo') : 'Normal';
-  const blockStr = formatKpBlock(currentData.time)
-    .replace(/^Hoy\b/, tr('Hoy', 'Today', 'Hoje'))
-    .replace(/^Mañana\b/, tr('Mañana', 'Tomorrow', 'Amanhã'))
-    .replace(/^Ayer\b/, tr('Ayer', 'Yesterday', 'Ontem'));
-  const rawKind = currentData.kind ? KP_KIND_LABEL[currentData.kind] : '';
+  const blockStr = formatKpBlock(currentData.time, clock, locale);
   const kindStr =
-    rawKind === 'Observado' ? tr('Observado', 'Observed', 'Observado')
-    : rawKind === 'Estimado' ? tr('Estimado', 'Estimated', 'Estimado')
-    : rawKind === 'Pronosticado' ? tr('Pronosticado', 'Forecast', 'Previsto')
-    : rawKind;
+    safeIdx === 0 ? tr('Ahora', 'Now', 'Agora')
+    : currentData.kind === 'observed' ? tr('Medido', 'Measured', 'Medido')
+    : currentData.kind === 'estimated' ? tr('Estimado', 'Estimated', 'Estimado')
+    : currentData.kind === 'predicted' ? tr('Pronóstico', 'Forecast', 'Previsão')
+    : '';
   const maxKp = Math.max(...kpForecast.map((k) => k.kp));
   const minKp = Math.min(...kpForecast.map((k) => k.kp));
 
@@ -88,7 +87,7 @@ export default function KpTimelineScrubber({ kpForecast }: KpTimelineScrubberPro
                 type="button"
                 onClick={() => setSelectedIndex(idx)}
                 className="flex-1 h-full flex items-end justify-center group"
-                title={`Kp ${item.kp.toFixed(1)} · ${formatKpBlock(item.time)}`}
+                title={`Kp ${item.kp.toFixed(1)} · ${formatKpBlock(item.time, clock, locale)}`}
                 aria-label={`Kp ${item.kp.toFixed(1)}`}
               >
                 <div

@@ -327,8 +327,8 @@ function buildMissionReportBody(
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   const pilot = s.pilot_name || opts.pilotName || tr('Piloto al mando', 'Pilot in command', 'Piloto em comando');
-  const role = labelOf(CREW_ROLES, s.crew_role) || tr('Piloto al mando', 'Pilot in command', 'Piloto em comando');
-  const opType = labelOf(OPERATION_TYPES, s.operation_type) || '—';
+  const role = labelOf(CREW_ROLES, s.crew_role, locale) || tr('Piloto al mando', 'Pilot in command', 'Piloto em comando');
+  const opType = labelOf(OPERATION_TYPES, s.operation_type, locale) || '—';
   const droneName = opts.droneLabel || s.drone_label || '—';
   const droneSerial = drone?.serial_number ? `${tr('Serie', 'Serial', 'Série')}: ${drone.serial_number}` : '';
   const droneReg = drone?.registration ? `${tr('Matrícula', 'Reg.', 'Matrícula')}: ${drone.registration}` : '';

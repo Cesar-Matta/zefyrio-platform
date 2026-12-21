@@ -94,7 +94,7 @@ export default function AlertDetailModal({
           <button
             onClick={onClose}
             className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 transition"
-            aria-label="Cerrar"
+            aria-label={tr('Cerrar', 'Close', 'Fechar')}
           >
             <X className="w-5 h-5" style={{ color: 'var(--z-text)' }} />
           </button>

@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Wind, Sun, Droplets, Eye, CloudRain, Thermometer, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ForecastResponse, HourlyForecast } from "@/app/api/forecast/route";
 import { kt } from '@/lib/units';
+import { zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import Sheet from '@/components/ui/Sheet';
 import { useTranslation, type Locale } from '@/lib/i18n/useTranslation';
 
@@ -240,7 +242,9 @@ function ForecastCard({
           <Icon className="w-3.5 h-3.5" style={{ color: cfg.accent }} />
           <span className="text-[10px] font-bold tracking-tight" style={{ color: "var(--z-muted)" }}>{metricLabel[metric]}</span>
         </div>
-        <div className="h-14 rounded-xl" style={{ background: "var(--z-surface)" }} />
+        <div role="status" className="h-14 rounded-xl flex items-center justify-center text-[12px]" style={{ background: "var(--z-surface)", color: "var(--z-muted)" }}>
+          {tr('Cargando…', 'Loading…', 'Carregando…')}
+        </div>
       </div>
     );
   }
@@ -255,7 +259,7 @@ function ForecastCard({
         <p className="text-[11px]" style={{ color: "var(--z-muted)" }}>
           {hasForecast
             ? tr('Este pronóstico no incluye este dato por hora.', 'This forecast does not include hourly data for this metric.', 'Esta previsão não inclui este dado por hora.')
-            : tr('Buscando el pronóstico…', 'Loading forecast…', 'Carregando previsão…')}
+            : tr('No se pudo cargar el pronóstico. Inténtalo en unos minutos.', 'Could not load the forecast. Try again in a few minutes.', 'Não foi possível carregar a previsão. Tente em alguns minutos.')}
         </p>
       </div>
     );
@@ -438,6 +442,7 @@ function loadSavedForecast(lat: number, lon: number): { data: ForecastResponse; 
 export default function ForecastCards({ lat, lon }: { lat: number; lon: number }) {
   const { tr, locale } = useTranslation();
   const L = makeTr(locale);
+  const zone = zoneLabel(usePlaceClock());
   const [data, setData] = useState<ForecastResponse | null>(null);
   const [savedAgeMin, setSavedAgeMin] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -451,6 +456,7 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
       setData(s?.data ?? null);
       setSavedAgeMin(s?.ageMin ?? null);
     };
+    const timer = setTimeout(() => { showSaved(); setLoading(false); ctrl.abort(); }, 15_000);
     fetch(`/api/forecast?lat=${lat}&lon=${lon}`, { signal: ctrl.signal })
       .then((r) => r.json())
       .then((d: ForecastResponse) => {
@@ -467,8 +473,8 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
       .catch((e) => {
         if (e?.name !== "AbortError") showSaved();
       })
-      .finally(() => setLoading(false));
-    return () => ctrl.abort();
+      .finally(() => { clearTimeout(timer); if (!ctrl.signal.aborted) setLoading(false); });
+    return () => { clearTimeout(timer); ctrl.abort(); };
   }, [lat, lon]);
 
   const hourly = data?.hourly ?? [];
@@ -503,7 +509,7 @@ export default function ForecastCards({ lat, lon }: { lat: number; lon: number }
         onClose={() => setActiveMetric(null)}
         fullScreen
         title={activeMetric ? METRIC[activeMetric].label(L) : ''}
-        subtitle={activeMetric ? METRIC[activeMetric].subtitle(L) : undefined}
+        subtitle={activeMetric ? `${METRIC[activeMetric].subtitle(L)} · ${zone}` : undefined}
       >
         {activeMetric && <HourlyDetailView metric={activeMetric} hourly={hourly} />}
       </Sheet>

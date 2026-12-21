@@ -52,8 +52,12 @@ export default function OnboardingGate() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isPublicLegalOrAuthRoute = Boolean(
+    pathname && /^\/(login|auth|verify|demo|terminos|privacidad|seguridad|cuenta\/eliminar)(\/|$)/.test(pathname)
+  );
+
   useEffect(() => {
-    if (!pathname || /^\/(login|auth|verify|demo)(\/|$)/.test(pathname)) return;
+    if (!pathname || isPublicLegalOrAuthRoute) return;
     let stopped = false;
     const check = async () => {
       try {
@@ -70,17 +74,10 @@ export default function OnboardingGate() {
     const onFocus = () => { void check(); };
     window.addEventListener('focus', onFocus);
     return () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', onFocus); };
-  }, [pathname, router]);
+  }, [pathname, isPublicLegalOrAuthRoute, router]);
 
   useEffect(() => {
-    if (!pathname) return;
-    if (
-      pathname.startsWith('/login') ||
-      pathname.startsWith('/admin') ||
-      pathname.startsWith('/verify') ||
-      pathname.startsWith('/demo') ||
-      pathname.startsWith('/auth')
-    ) {
+    if (!pathname || isPublicLegalOrAuthRoute || pathname.startsWith('/admin')) {
       return;
     }
 
@@ -136,7 +133,7 @@ export default function OnboardingGate() {
     })();
 
     return () => { alive = false; };
-  }, [pathname, router]);
+  }, [pathname, isPublicLegalOrAuthRoute, router]);
 
   if (!open || !userId) return null;
 

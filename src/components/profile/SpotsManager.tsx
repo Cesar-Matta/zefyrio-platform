@@ -2,9 +2,10 @@
 // SpotsManager — Apple Maps-style "Mis Spots" favorites + Morning Briefing scheduler.
 
 import { useState } from 'react';
-import { MapPin, Plus, Trash2, CloudSun, Map as MapIcon, BellRing, Bookmark } from 'lucide-react';
-import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
-import { saveProfile } from '@/lib/api/pilot';
+import { MapPin, Plus, CloudSun, Map as MapIcon, BellRing, Bookmark } from 'lucide-react';
+import { usePilotData, usePilotSettings, savePilotSettings } from './usePilotData';
+import ConfirmDelete from '@/components/ui/ConfirmDelete';
+import { toast } from '@/lib/toast';
 import {
   DEFAULT_MORNING_BRIEF, MORNING_HOURS, formatSpotCoords,
   mirrorSpotInsert, mirrorSpotDelete,
@@ -28,7 +29,7 @@ export default function SpotsManager({
   onSelectSpot?: (spot: SpotLocation, targetTab: 'vuelo' | 'mapa') => void;
 }) {
   const { tr } = useTranslation();
-  const { profile, profileState, userId } = usePilotData();
+  const { userId } = usePilotData();
   const settings = usePilotSettings();
   const spots: FavoriteSpot[] = settings.favoriteSpots ?? [];
   const brief: MorningBriefPref = settings.morningBrief ?? DEFAULT_MORNING_BRIEF;
@@ -40,12 +41,9 @@ export default function SpotsManager({
   const [lonText, setLonText] = useState('');
 
   const persist = async (nextSpots: FavoriteSpot[], nextBrief: MorningBriefPref) => {
-    const nextSettings = { ...settings, favoriteSpots: nextSpots, morningBrief: nextBrief };
-    patchPilotData({ localSettings: nextSettings });
-    if (profile && profileState === 'live') {
-      const res = await saveProfile({ ...profile, settings: nextSettings });
-      if (res.data) patchPilotData({ profile: res.data });
-    }
+    const ok = await savePilotSettings({ favoriteSpots: nextSpots, morningBrief: nextBrief });
+    if (!ok) toast(tr('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.', 'Could not save. Check your connection and try again.', 'Não foi possível salvar. Verifique sua conexão e tente novamente.'), 'error');
+    return ok;
   };
 
   const openAddCurrent = () => {
@@ -56,7 +54,9 @@ export default function SpotsManager({
     setAdding(true);
   };
 
+  const [saving, setSaving] = useState(false);
   const saveSpot = async () => {
+    if (saving) return;
     const lat = Number(latText);
     const lon = Number(lonText);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
@@ -68,7 +68,10 @@ export default function SpotsManager({
       notes: notes.trim() || undefined,
       createdAt: new Date().toISOString(),
     };
-    await persist([spot, ...spots], brief);
+    setSaving(true);
+    const ok = await persist([spot, ...spots], brief);
+    setSaving(false);
+    if (!ok) return;
     void mirrorSpotInsert(userId, spot);
     setAdding(false);
     setName('');
@@ -76,10 +79,10 @@ export default function SpotsManager({
   };
 
   const deleteSpot = async (id: string) => {
-    if (!window.confirm('¿Eliminar este spot de tus favoritos?')) return;
     const nextBrief = brief.spotId === id ? { ...brief, spotId: null } : brief;
-    await persist(spots.filter((s) => s.id !== id), nextBrief);
-    void mirrorSpotDelete(userId, id);
+    const ok = await savePilotSettings({ favoriteSpots: spots.filter((s) => s.id !== id), morningBrief: nextBrief });
+    if (ok) void mirrorSpotDelete(userId, id);
+    return ok;
   };
 
   const updateBrief = async (patch: Partial<MorningBriefPref>) => {
@@ -132,7 +135,7 @@ export default function SpotsManager({
           <div className="flex gap-2 p-3">
             <Button tone="plain" onClick={() => setAdding(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
             <div className="flex-1">
-              <Button full disabled={!canSaveForm} onClick={saveSpot}>{tr('Guardar spot', 'Save spot', 'Salvar spot')}</Button>
+              <Button full disabled={!canSaveForm || saving} onClick={saveSpot}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar spot', 'Save spot', 'Salvar spot')}</Button>
             </div>
           </div>
         </Group>
@@ -166,15 +169,12 @@ export default function SpotsManager({
                   <p className="text-[15px] font-bold truncate" style={{ color: 'var(--z-text)' }}>{s.name}</p>
                   <p className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>{formatSpotCoords(s.lat, s.lon)}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => deleteSpot(s.id)}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-system-red)' }}
-                  aria-label={`Eliminar ${s.name}`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <ConfirmDelete
+                  label={`${tr('Eliminar', 'Delete', 'Excluir')} ${s.name}`}
+                  question={tr(`¿Eliminar «${s.name}» de tus favoritos?`, `Delete “${s.name}” from your favorites?`, `Excluir «${s.name}» dos seus favoritos?`)}
+                  onDelete={() => deleteSpot(s.id)}
+                  done={tr('Spot eliminado.', 'Spot deleted.', 'Spot excluído.')}
+                />
               </div>
 
               {s.notes && (

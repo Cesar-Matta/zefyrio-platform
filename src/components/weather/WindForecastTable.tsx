@@ -6,6 +6,8 @@ import { useStore } from "@/store/useStore";
 import { Navigation, Wind } from "lucide-react";
 import { kt } from '@/lib/units';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { placeHour, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 
 const STATE_CONFIG = {
   critical: { color: 'var(--color-system-red)' },
@@ -16,6 +18,7 @@ const STATE_CONFIG = {
 export default function WindForecastTable() {
   const { telemetryData } = useStore();
   const { tr } = useTranslation();
+  const clock = usePlaceClock();
 
   if (!telemetryData?.windForecast || telemetryData.windForecast.length === 0) {
     return <p role="status" className="shrink-0 rounded-xl p-4 text-sm" style={{ color: 'var(--z-muted)', background: 'var(--z-card)' }}>{tr('Pronóstico de viento de 24 h no disponible. Vuelve a actualizar cuando tengas conexión.', '24h wind forecast unavailable. Refresh when connected.', 'Previsão de vento de 24 h indisponível. Atualize quando tiver conexão.')}</p>;
@@ -129,11 +132,10 @@ export default function WindForecastTable() {
           {/* Row: HORA */}
           <div className="flex items-stretch border-b border-[var(--z-border)] bg-[var(--z-surface)]">
             <div className="sticky left-0 z-10 w-16 shrink-0 bg-[var(--z-surface)] px-2 py-1.5 flex items-center border-r border-[var(--z-border)]">
-              <span className="text-[9px] uppercase font-bold tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Hora', 'Hour', 'Hora')}</span>
+              <span className="text-[9px] uppercase font-bold tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Hora', 'Hour', 'Hora')}<br />{zoneLabel(clock)}</span>
             </div>
             {forecast.map((h, i) => {
-              const dateObj = new Date(h.time);
-              const hr = dateObj.getHours();
+              const hr = placeHour(h.time, clock);
               const ampm = hr >= 12 ? 'pm' : 'am';
               const hr12 = hr % 12 || 12;
               return (

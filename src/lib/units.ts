@@ -78,3 +78,9 @@ export function formatDistKm(km: number, unit: DistanceUnit = 'km'): string {
   if (unit === 'mi') return `${(km / KM_PER_MI).toFixed(km >= 16 ? 0 : 1)} mi`;
   return `${km >= 10 ? Math.round(km) : km.toFixed(1)} km`;
 }
+
+/** Visibility, capped like the official reports: models give 35 km where a METAR says "10 km or more". */
+export function formatVisibility(km: number, unit: DistanceUnit = 'km'): string {
+  if (km >= 10) return unit === 'mi' ? '6+ mi' : '10+ km';
+  return unit === 'mi' ? `${(km / KM_PER_MI).toFixed(1)} mi` : `${km.toFixed(1)} km`;
+}

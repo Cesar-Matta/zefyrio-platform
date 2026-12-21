@@ -5,6 +5,7 @@
 import { useState, useEffect } from "react";
 import { Bell, BellOff, BellRing, Loader2, Info } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { useStore } from '@/store/useStore';
 
 type PushStatus = 'idle' | 'unsupported' | 'denied' | 'subscribed' | 'subscribing' | 'error' | 'no-location';
 
@@ -16,7 +17,11 @@ function urlB64ToUint8Array(base64String: string): Uint8Array {
 }
 
 export default function PushNotificationManager() {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
+  // The place on screen: a searched city, a saved spot or the pilot's position.
+  const placeLat = useStore((s) => s.telemetryData?.gps?.lat ?? null);
+  const placeLon = useStore((s) => s.telemetryData?.gps?.lon ?? null);
+  const placeName = useStore((s) => s.telemetryData?.locationName ?? '');
   const [status, setStatus] = useState<PushStatus>('idle');
   const [vapidKey, setVapidKey] = useState<string>('');
   const [vapidReady, setVapidReady] = useState(false);
@@ -70,18 +75,7 @@ export default function PushNotificationManager() {
 
       // The daily alert is worked out for a place: without one it could never
       // be sent, so don't save a subscription that would stay silent.
-      let lat: number;
-      let lon: number;
-      try {
-        const pos = await new Promise<GeolocationPosition>((res, rej) =>
-          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 })
-        );
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-      } catch {
-        setStatus('no-location');
-        return;
-      }
+      if (placeLat === null || placeLon === null) { setStatus('no-location'); return; }
 
       // ZEF-07: Bound serviceWorker.ready & pushManager.subscribe with an 8 s timeout
       // so browsers without an active SW never hang the spinner indefinitely.
@@ -99,7 +93,7 @@ export default function PushNotificationManager() {
         fetch('/api/push', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...subscription.toJSON(), lat, lon }),
+          body: JSON.stringify({ ...subscription.toJSON(), lat: placeLat, lon: placeLon }),
         }),
         8000,
         'push-api',
@@ -194,6 +188,7 @@ export default function PushNotificationManager() {
           {status === 'subscribed' ? t('push_active_sub')
             : status === 'no-location' ? t('push_need_location')
             : status === 'error' ? t('push_error')
+            : placeName ? tr(`Aviso diario para ${placeName}`, `Daily alert for ${placeName}`, `Aviso diário para ${placeName}`)
             : t('push_enable_sub')}
         </span>
       </div>

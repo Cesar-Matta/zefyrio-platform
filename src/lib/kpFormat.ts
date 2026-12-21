@@ -1,21 +1,9 @@
-// Formats the 3-hour Kp block in the viewer's local time, e.g. "Hoy 15:00–18:00".
-export function formatKpBlock(iso: string, now: Date = new Date()): string {
-  const start = new Date(iso);
-  if (Number.isNaN(start.getTime())) return '';
-  const end = new Date(start.getTime() + 3 * 3600 * 1000);
-  const hm = (d: Date) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  const tomorrow = new Date(now.getTime() + 24 * 3600 * 1000);
-  const yesterday = new Date(now.getTime() - 24 * 3600 * 1000);
-  const day = sameDay(start, now) ? 'Hoy'
-    : sameDay(start, tomorrow) ? 'Mañana'
-    : sameDay(start, yesterday) ? 'Ayer'
-    : start.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
-  return `${day} ${hm(start)}–${hm(end)}`;
-}
+import type { Locale } from '@/store/useStore';
+import { placeDayWord, placeHm, zoneLabel, type PlaceClock } from '@/lib/placeTime';
 
-export const KP_KIND_LABEL: Record<string, string> = {
-  observed: 'Medido',
-  estimated: 'Estimado',
-  predicted: 'Pronóstico',
-};
+/** The 3-hour Kp block in the place's local time, e.g. "Hoy 15:00–18:00 · UTC−5". */
+export function formatKpBlock(iso: string, clock: PlaceClock, locale: Locale, now: number = Date.now()): string {
+  const start = Date.parse(iso);
+  if (Number.isNaN(start)) return '';
+  return `${placeDayWord(start, clock, locale, now)} ${placeHm(start, clock)}–${placeHm(start + 3 * 3_600_000, clock)} · ${zoneLabel(clock)}`;
+}

@@ -6,17 +6,20 @@
 import { useEffect, useState } from 'react';
 import {
   ShieldCheck, ShieldAlert, ShieldX, ChevronRight, Satellite, Compass, Eye,
-  Wind, Activity, RadioTower, ShieldAlert as AirspaceIcon, Thermometer, Sunrise,
+  Wind, Activity, RefreshCw, RadioTower, ShieldAlert as AirspaceIcon, Thermometer, Sunrise,
 } from 'lucide-react';
 import { useStore, type TelemetryData } from '@/store/useStore';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeText } from '@/lib/i18n/localizeDynamic';
-import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, type WindUnit } from '@/lib/units';
+import { fromKmh, WIND_UNIT_LABEL, fromC, tempUnitLabel, formatDistKm, formatVisibility, type WindUnit } from '@/lib/units';
 import { usePilotData, usePilotSettings, patchPilotData } from '@/components/profile/usePilotData';
 import { droneLabel, saveProfile } from '@/lib/api/pilot';
 import DroneIcon from '@/components/ui/DroneIcon';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { formatKpBlock } from '@/lib/kpFormat';
+import { placeHm, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
+import { metarCeilingFt, metarVisKm } from '@/lib/weather/metarView';
 import Sheet from '@/components/ui/Sheet';
 import SummaryCard, { type Tone, TONE_COLOR } from './SummaryCard';
 import { useNearbyMetar, useAirspaceSummary, useNearbyObstacles, OBSTACLE_RADIUS_KM, type MetarStation, type NearbyObstacles } from './useNearby';
@@ -46,6 +49,8 @@ interface FlightHomeProps {
   lon: number | null;
   profileLabel: string;
   online: boolean;
+  /** Reads weather and Kp again for the same place; false when it could not. */
+  onRefresh: () => Promise<boolean>;
 }
 
 const AIRSPACE_TONE: Record<string, Tone> = { red: 'bad', orange: 'warn', amber: 'warn', yellow: 'warn' };
@@ -61,8 +66,9 @@ function ageText(min: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
-export default function FlightHome({ data, lat, lon, profileLabel, online }: FlightHomeProps) {
+export default function FlightHome({ data, lat, lon, profileLabel, online, onRefresh }: FlightHomeProps) {
   const { t, tr, locale } = useTranslation();
+  const clock = usePlaceClock();
   const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
   const activeDrones = drones.filter((d) => !d.retired);
@@ -89,8 +95,8 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // The Mapa button shows how many zones or notices are near; unknown = no badge.
   const setNearbyZones = useStore(s => s.setNearbyZones);
   const isLoadingTelemetry = useStore(s => s.isLoadingTelemetry);
-  const switchingLocation = isLoadingTelemetry && !sample;
-  const zoneCount = sample || airspace.loading || airspace.error ? null : airspace.summary?.count ?? null;
+  const switchingLocation = isLoadingTelemetry && lat !== null;
+  const zoneCount = airspace.summary?.count ?? null;
   useEffect(() => { setNearbyZones(zoneCount); }, [zoneCount, setNearbyZones]);
 
   const L = data.limits ?? DRONE_LIMITS;
@@ -144,7 +150,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // incomplete, so it never changes the takeoff decision.
   const nearObstacle = obstacles.summary?.items[0];
   if (nearObstacle?.distanceM != null && as && !airspace.error) {
-    airDetail += ` · ${nearObstacle.typeLabel.toLowerCase()} a ${formatMeters(nearObstacle.distanceM)}`;
+    airDetail += ` · ${nearObstacle.typeLabel.toLowerCase()} ${formatMeters(nearObstacle.distanceM)}`;
   }
 
   // ── Takeoff decision: the weather status, capped by the airspace ──
@@ -158,7 +164,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
   // ── Conditions ──
   const visKm = data.visibility === null ? null : parseFloat(data.visibility);
   const condDetail = [
-    visKm !== null && Number.isFinite(visKm) ? `${tr('Visibilidad', 'Visibility', 'Visibilidade')} ${formatDistKm(visKm, distUnit)}` : tr('Visibilidad sin dato', 'Visibility N/A', 'Visibilidade N/D'),
+    visKm !== null && Number.isFinite(visKm) ? `${tr('Visibilidad', 'Visibility', 'Visibilidade')} ${formatVisibility(visKm, distUnit)}` : tr('Visibilidad sin dato', 'Visibility N/A', 'Visibilidade N/D'),
     data.clouds !== null ? `${tr('nubes', 'clouds', 'nuvens')} ${Math.round(data.clouds)}%` : null,
   ].filter(Boolean).join(' · ');
   const rainNow = data.precipMm !== null && data.precipMm > 0;
@@ -191,6 +197,13 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       )}
 
       <StatusCard data={data} status={finalStatus} verdict={verdict} t={t} loading={switchingLocation} onOpen={() => setSheet('status')} />
+      {airspace.error && !switchingLocation && (
+        <button type="button" onClick={airspace.retry}
+          className="self-start inline-flex items-center gap-1.5 px-3.5 h-10 rounded-full text-[13px] font-semibold active:scale-[0.98] transition"
+          style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+          <RefreshCw className="w-4 h-4" /> {tr('Verificar el espacio aéreo de nuevo', 'Check airspace again', 'Verificar o espaço aéreo de novo')}
+        </button>
+      )}
 
       <div className={`grid grid-cols-2 gap-3 transition-opacity duration-200 ${switchingLocation ? 'opacity-45 pointer-events-none' : ''}`}>
         <SummaryCard
@@ -202,7 +215,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         <SummaryCard
           icon={Activity} title={tr('Índice Kp', 'Kp Index', 'Índice Kp')}
           value={kp === null ? '—' : kp.toFixed(1)}
-          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSource?.includes('guardada') ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime).replace(/^Hoy\b/, tr('Hoy', 'Today', 'Hoje')).replace(/^Ayer\b/, tr('Ayer', 'Yesterday', 'Ontem')) : ''].filter(Boolean).join(' · ')}
+          detail={kp === null ? tr('Sin dato: revisa antes de volar', 'No data: check before flying', 'Sem dado: verifique antes de voar') : [data.kpSaved ? tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva') : '', data.kpTime ? formatKpBlock(data.kpTime, clock, locale) : ''].filter(Boolean).join(' · ')}
           tone={kpTone} onClick={() => setSheet('kp')}
         />
         <SummaryCard
@@ -229,7 +242,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         <SummaryCard
           icon={Sunrise} title={tr('Luz del día', 'Daylight', 'Luz do dia')}
           value={!sample && data.sun.sunset ? data.sun.sunset : '—'}
-          detail={!sample && data.sun.sunrise ? tr(`Atardecer · amanece ${data.sun.sunrise}`, `Sunset · sunrise ${data.sun.sunrise}`, `Pôr do sol · nasce ${data.sun.sunrise}`) : tr('Sin dato de sol', 'Sun data N/A', 'Sem dado solar')}
+          detail={!sample && data.sun.sunrise ? tr(`Atardecer · amanece ${data.sun.sunrise} (${zoneLabel(clock)})`, `Sunset · sunrise ${data.sun.sunrise} (${zoneLabel(clock)})`, `Pôr do sol · nasce ${data.sun.sunrise} (${zoneLabel(clock)})`) : tr('Sin dato de sol', 'Sun data N/A', 'Sem dado solar')}
           onClick={() => setSheet('sun')}
         />
       </div>
@@ -273,7 +286,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
               windUnit={windUnit}
             />
             <TacticalTopBar
-              gpsAccuracyM={data.gpsAccuracyM} kpIndex={data.kpIndex} kpTime={data.kpTime} kpSource={data.kpSource}
+              gpsAccuracyM={data.gpsAccuracyM} kpIndex={data.kpIndex} kpTime={data.kpTime}
               surfaceWind={data.surfaceWind} maxGusts={data.maxGusts} online={online} limits={L}
             />
             {data.verticalProfile?.length > 0 && <VerticalWindProfile verticalProfile={data.verticalProfile} />}
@@ -283,13 +296,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       </Sheet>
 
       <Sheet open={sheet === 'kp'} onClose={close} fullScreen title={tr('Índice Kp', 'Kp Index', 'Índice Kp')} subtitle={tr('Verificación geomagnética en varias redes', 'Geomagnetic verification across networks', 'Verificação geomagnética em várias redes')}>
-        <KpMultiSourcePanel
-          kpIndex={kp}
-          kpTime={data.kpTime}
-          kpSource={data.kpSource}
-          kpForecast={data.kpForecast}
-          limits={L}
-        />
+        <KpMultiSourcePanel data={data} limits={L} onRefresh={onRefresh} />
       </Sheet>
 
       <Sheet open={sheet === 'metar'} onClose={close} fullScreen title={tr('METAR cercano', 'Nearby METAR', 'METAR próximo')} subtitle={tr('Observaciones aeronáuticas oficiales cerca de ti', 'Official aviation observations near you', 'Observações aeronáuticas oficiais perto de você')}>
@@ -299,9 +306,9 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       <Sheet open={sheet === 'airspace'} onClose={close} fullScreen title={tr('Espacio aéreo', 'Airspace', 'Espaço aéreo')} subtitle={tr('Zonas y avisos a 15 NM de tu punto', 'Zones and notices within 15 NM', 'Zonas e avisos a 15 NM do seu ponto')}>
         {lat !== null && lon !== null ? (
           <>
-            <NoFlyZones lat={lat} lon={lon} />
+            <NoFlyZones key={`${lat},${lon}`} summary={airspace.summary} loading={airspace.loading} error={airspace.error} onRetry={airspace.retry} />
             <ObstaclesNote {...obstacles} locationName={data.locationName} nearestAirportKm={nearest?.distanceKm ?? null} />
-            <NotamAlert lat={lat} lon={lon} />
+            {airspace.summary && <NotamAlert notices={airspace.summary.notices} />}
             <OfficialMaps lat={lat} lon={lon} locationName={data.locationName} country={airspace.summary?.backup?.country ?? obstacles.summary?.country ?? null} />
           </>
         ) : <Note tone="warn">{tr('Necesitamos tu ubicación para revisar las zonas cercanas.', 'Location is needed to check nearby airspace.', 'Precisamos da sua localização para verificar o espaço aéreo.')}</Note>}
@@ -311,7 +318,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
         {sample ? <Searching /> : (
           <>
             <WeatherCards temperature={data.temperature} feelsLike={data.feelsLike} precipMm={data.precipMm} clouds={data.clouds} />
-            <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} clouds={data.clouds} />
+            <AtmosphereCards visibility={data.visibility} cloudBase={data.cloudBase} clouds={data.clouds} metar={nearest} observedAt={data.observedAt} weatherSource={data.weatherSource} />
             <FlightPerformanceCards
               temperature={data.temperature}
               dewPoint={data.dewPoint}
@@ -326,7 +333,7 @@ export default function FlightHome({ data, lat, lon, profileLabel, online }: Fli
       </Sheet>
 
       <Sheet open={sheet === 'sun'} onClose={close} fullScreen title={tr('Luz del día', 'Daylight', 'Luz do dia')} subtitle={tr('Horas de vuelo con luz natural', 'Daylight flying window', 'Janela de voo com luz natural')}>
-        {sample ? <Searching /> : <FlightWindow sun={data.sun} />}
+        {sample ? <Searching /> : <FlightWindow sun={data.sun} zone={zoneLabel(clock)} />}
       </Sheet>
 
       <Sheet open={sheet === 'gnss'} onClose={close} fullScreen title={tr('Satélites GNSS', 'GNSS Satellites', 'Satélites GNSS')} subtitle={tr('Calidad de señal satelital y ventanas óptimas', 'Satellite signal quality & optimal windows', 'Qualidade do sinal satelital e janelas ideais')}>
@@ -552,6 +559,7 @@ function parseMetarBits(raw?: string) {
 
 function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; loading: boolean; error: boolean }) {
   const { tr } = useTranslation();
+  const clock = usePlaceClock();
   const [picked, setPicked] = useState<string | null>(null);
   if (loading) return <Searching text={tr('Buscando estaciones METAR cercanas…', 'Searching nearby METAR stations…', 'Buscando estações METAR próximas…')} />;
   if (error) return <Note tone="warn">{tr('El servicio de METAR no respondió. Intenta de nuevo en unos minutos.', 'METAR service did not respond. Try again in a few minutes.', 'O serviço METAR não respondeu. Tente novamente em alguns minutos.')}</Note>;
@@ -567,7 +575,8 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
     );
   }
   const sel = stations.find((s) => s.icaoId === picked) ?? stations[0];
-  const bases = (sel.clouds ?? []).map((c) => c.base).filter((b): b is number => typeof b === 'number');
+  const ceiling = metarCeilingFt(sel);
+  const visKm = metarVisKm(sel);
   const color = TONE_COLOR[fltcatTone(sel.fltcat)];
   const bits = parseMetarBits(sel.rawOb);
 
@@ -604,14 +613,16 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
 
         <div className="grid grid-cols-2 gap-2.5">
           <Mini label={tr('Viento observado', 'Observed wind', 'Vento observado')} value={bits.wind ?? '—'} />
-          <Mini label={tr('Techo nubes', 'Cloud ceiling', 'Teto de nuvens')} value={bases.length ? `${Math.min(...bases).toLocaleString('es')} ft` : tr('Despejado', 'Clear', 'Céu limpo')} />
+          <Mini label={tr('Techo nubes', 'Cloud ceiling', 'Teto de nuvens')} value={ceiling === null ? '—' : ceiling === 'none' ? tr('Sin techo', 'No ceiling', 'Sem teto') : `${ceiling.toLocaleString('en-US')} ft`} />
+          <Mini label={tr('Visibilidad', 'Visibility', 'Visibilidade')} value={visKm === null ? '—' : formatVisibility(visKm)} />
+          <Mini label={tr('Hora del reporte', 'Report time', 'Hora do reporte')} value={sel.obsTime ? `${placeHm(sel.obsTime * 1000, clock)} ${zoneLabel(clock)}` : '—'} />
           <Mini label={tr('Temp / Rocío', 'Temp / Dew', 'Temp / Orvalho')} value={bits.tempDew ?? '—'} />
           <Mini label={tr('Presión (QNH)', 'Pressure (QNH)', 'Pressão (QNH)')} value={bits.qnh ?? '—'} />
         </div>
 
         {sel.rawOb && (
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Reporte METAR crudo', 'Raw METAR report', 'Reporte METAR original')}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Reporte METAR crudo', 'Raw METAR report', 'Reporte METAR original')}</span>
             <p className="text-[12px] leading-relaxed break-words rounded-2xl p-3.5 font-data"
               style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
               {sel.rawOb}
@@ -620,9 +631,9 @@ function MetarDetail({ stations, loading, error }: { stations: MetarStation[]; l
         )}
 
         <div className="grid grid-cols-3 gap-1.5 text-[10px] text-center">
-          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-green)' }}><b>VFR</b> · buena</span>
-          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-orange)' }}><b>MVFR</b> · limitada</span>
-          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-red)' }}><b>IFR</b> · mala</span>
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-green)' }}><b>VFR</b> · {tr('buena', 'good', 'boa')}</span>
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-orange)' }}><b>MVFR</b> · {tr('limitada', 'limited', 'limitada')}</span>
+          <span className="rounded-xl py-1.5 px-2" style={{ background: 'var(--z-surface)', color: 'var(--color-system-red)' }}><b>IFR</b> · {tr('mala', 'poor', 'ruim')}</span>
         </div>
       </section>
 
@@ -672,14 +683,14 @@ function Mini({ label, value, color }: { label: string; value: string; color?: s
 }
 
 /** "Colombia", or the code when the browser has no name for it. */
-function countryName(cc: string): string {
-  try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(cc) ?? cc; } catch { return cc; }
+function countryName(cc: string, locale: string): string {
+  try { return new Intl.DisplayNames([locale], { type: 'region' }).of(cc) ?? cc; } catch { return cc; }
 }
 
-function obstacleLine(o: PointProps): string {
+function obstacleLine(o: PointProps, tr: (es: string, en: string, pt?: string) => string): string {
   const what = o.name !== o.typeLabel ? `${o.typeLabel} «${o.name}»` : o.typeLabel;
-  const height = o.heightM != null ? `altura ${o.heightM} m` : 'altura desconocida';
-  return `${what} · a ${formatMeters(o.distanceM ?? 0)} · ${height}`;
+  const height = o.heightM != null ? `${tr('altura', 'height', 'altura')} ${o.heightM} m` : tr('altura desconocida', 'unknown height', 'altura desconhecida');
+  return `${what} · ${formatMeters(o.distanceM ?? 0)} · ${height}`;
 }
 
 /** Obstacles reminder tailored to urban vs open/rural surroundings. */
@@ -692,7 +703,7 @@ function ObstaclesNote({
   locationName?: string;
   nearestAirportKm: number | null;
 }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
   const km = `${OBSTACLE_RADIUS_KM} km`;
   const isUrban = nearestAirportKm !== null && nearestAirportKm <= 20;
   const placeName = locationName && locationName !== 'Mi ubicación' ? locationName : '';
@@ -732,12 +743,12 @@ function ObstaclesNote({
     );
   }
   const scope = summary.country
-    ? tr(` Cobertura de ${countryName(summary.country)}.`, ` Coverage for ${countryName(summary.country)}.`, ` Cobertura de ${countryName(summary.country)}.`)
+    ? tr(` Cobertura de ${countryName(summary.country, locale)}.`, ` Coverage for ${countryName(summary.country, locale)}.`, ` Cobertura de ${countryName(summary.country, locale)}.`)
     : '';
   return (
     <Note tone="warn">
       <b>{tr(`Obstáculos registrados a menos de ${km}:`, `Recorded obstacles within ${km}:`, `Obstáculos registrados a menos de ${km}:`)}</b>
-      {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o)}</span>)}
+      {summary.items.slice(0, 5).map((o, i) => <span key={`${o.id}-${i}`} className="block">{obstacleLine(o, tr)}</span>)}
       <span className="block mt-1.5 text-[11px]" style={{ color: 'var(--z-muted)' }}>
         {contextualTip}{scope}
       </span>
@@ -772,10 +783,15 @@ function Searching({ text }: { text?: string }) {
 }
 
 function SourceNotes({ data }: { data: TelemetryData }) {
-  const { tr } = useTranslation();
+  const { tr, locale } = useTranslation();
+  const clock = usePlaceClock();
   if (!data.weatherSource) return null;
   return (
     <div className="text-[11px] flex flex-col gap-0.5 px-1" style={{ color: 'var(--z-muted)' }}>
+      <p>
+        {data.weatherSource === 'METAR' ? tr('Reporte METAR', 'METAR report', 'Reporte METAR') : tr('Modelo del tiempo', 'Weather model', 'Modelo do tempo')}
+        {data.observedAt ? ` · ${tr('dato de las', 'as of', 'dado das')} ${placeHm(data.observedAt, clock)} ${zoneLabel(clock)}` : ''}
+      </p>
       <p>
         {data.weatherAgeMin != null && (
           <span style={{ color: 'var(--color-system-orange)' }}>
@@ -783,7 +799,7 @@ function SourceNotes({ data }: { data: TelemetryData }) {
           </span>
         )}
       </p>
-      {(data.weatherNotes ?? []).map((n, i) => <p key={i}>{n}</p>)}
+      {(data.weatherNotes ?? []).map((n, i) => <p key={i}>{localizeText(n, locale)}</p>)}
     </div>
   );
 }

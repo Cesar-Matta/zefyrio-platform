@@ -39,9 +39,9 @@ const EXACT: Record<string, Pair> = {
     en: 'Checking restricted zones near you…',
     pt: 'Verificando zonas restritas próximas a você…',
   },
-  'El servicio de espacio aéreo no respondió. Revisa el mapa oficial de tu país antes de volar.': {
-    en: 'Airspace service did not respond. Check your country official map before flying.',
-    pt: 'O serviço de espaço aéreo não respondeu. Consulte o mapa oficial do seu país antes de voar.',
+  'No se pudo verificar el espacio aéreo. Inténtalo de nuevo o revisa el mapa oficial de tu país antes de volar.': {
+    en: 'Airspace could not be verified. Try again or check your country official map before flying.',
+    pt: 'Não foi possível verificar o espaço aéreo. Tente novamente ou consulte o mapa oficial do seu país antes de voar.',
   },
   'No pudimos confirmar el espacio aéreo aquí. Revisa el mapa oficial de tu país antes de volar.': {
     en: 'Could not confirm airspace here. Check your country official map before flying.',
@@ -124,7 +124,7 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/Datos incompletos: falta ([^.]+)\. Revisa esas condiciones en el sitio antes de volar\./g, 'Incomplete data: missing $1. Check conditions on site before flying.'],
         [/Sin datos de clima nuevos ahora: es la última lectura, hace ([^.]+)\./g, 'No fresh weather data right now: last reading from $1 ago.'],
         [/No pudimos confirmar el espacio aéreo aquí\. Revisa el mapa oficial de tu país antes de volar\./g, 'Could not confirm airspace here. Check your country official map before flying.'],
-        [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'Airspace service did not respond. Check your country official map before flying.'],
+        [/No se pudo verificar el espacio aéreo\. Inténtalo de nuevo o revisa el mapa oficial de tu país antes de volar\./g, 'Airspace could not be verified. Try again or check your country official map before flying.'],
         [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Without your location we cannot check airspace. Check your official map before flying.'],
         [/Revisando las zonas restringidas cerca de ti…/g, 'Checking restricted airspace near you…'],
         [/^Revisando$/g, 'Checking'],
@@ -186,7 +186,7 @@ export function localizeText(text: string | null | undefined, locale: Locale): s
         [/Datos incompletos: falta ([^.]+)\. Revisa esas condiciones en el sitio antes de volar\./g, 'Dados incompletos: falta $1. Verifique as condições no local antes de voar.'],
         [/Sin datos de clima nuevos ahora: es la última lectura, hace ([^.]+)\./g, 'Sem dados novos de clima agora: última leitura há $1.'],
         [/No pudimos confirmar el espacio aéreo aquí\. Revisa el mapa oficial de tu país antes de volar\./g, 'Não foi possível confirmar o espaço aéreo aqui. Consulte o mapa oficial do seu país antes de voar.'],
-        [/El servicio de espacio aéreo no respondió\. Revisa el mapa oficial de tu país antes de volar\./g, 'O serviço de espaço aéreo não respondeu. Consulte o mapa oficial do seu país antes de voar.'],
+        [/No se pudo verificar el espacio aéreo\. Inténtalo de nuevo o revisa el mapa oficial de tu país antes de volar\./g, 'Não foi possível verificar o espaço aéreo. Tente novamente ou consulte o mapa oficial do seu país antes de voar.'],
         [/Sin tu ubicación no podemos revisar el espacio aéreo\. Revisa el mapa oficial antes de volar\./g, 'Sem sua localização não podemos verificar o espaço aéreo. Consulte o mapa oficial antes de voar.'],
         [/Revisando las zonas restringidas cerca de ti…/g, 'Verificando zonas restritas perto de você…'],
         [/^Revisando$/g, 'Verificando'],

@@ -6,8 +6,8 @@ import { useMemo, useState } from 'react';
 import {
   Calculator, Plus, Printer, Copy, Check, Trash2, TrendingUp, Pencil, CheckCircle2,
 } from 'lucide-react';
-import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
-import { saveProfile } from '@/lib/api/pilot';
+import { usePilotData, usePilotSettings, savePilotSettings } from './usePilotData';
+import { toast } from '@/lib/toast';
 import {
   SERVICE_TYPES, STATUS_META, CURRENCY_META, computeQuoteTotals, computeMonthlyIncome,
   formatMoney, buildQuoteWhatsappText, printQuotePdf, localizeServiceType,
@@ -21,9 +21,8 @@ const CURRENCY_ORDER: QuoteCurrency[] = ['USD', 'COP', 'MXN', 'BRL', 'HNL', 'EUR
 
 export default function QuoteCalculator() {
   const { tr, locale } = useTranslation();
-  const { profile, documents, profileState } = usePilotData();
+  const { profile, documents } = usePilotData();
   const defaultCurrency = defaultCurrencyForPilot(profile?.country, locale);
-  const initialRates = defaultRatesForCurrency(defaultCurrency);
   const defaultNotesText = tr(
     'Incluye entrega digital en 48 h y verificación de espacio aéreo.',
     'Includes digital delivery within 48h and airspace verification.',
@@ -50,6 +49,7 @@ export default function QuoteCalculator() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -58,14 +58,14 @@ export default function QuoteCalculator() {
   const [project, setProject] = useState('');
   const [serviceType, setServiceType] = useState<string>(SERVICE_TYPES[0]);
   const [currency, setCurrency] = useState<QuoteCurrency>(defaultCurrency);
-  const [hours, setHours] = useState('2');
-  const [hourlyRate, setHourlyRate] = useState(initialRates.hourlyRate);
-  const [batteries, setBatteries] = useState('3');
-  const [batteryRate, setBatteryRate] = useState('0');
-  const [travelCost, setTravelCost] = useState(initialRates.travelCost);
-  const [editingCost, setEditingCost] = useState(initialRates.editingCost);
-  const [discountPct, setDiscountPct] = useState('0');
-  const [taxPct, setTaxPct] = useState('0');
+  const [hours, setHours] = useState('');
+  const [hourlyRate, setHourlyRate] = useState('');
+  const [batteries, setBatteries] = useState('');
+  const [batteryRate, setBatteryRate] = useState('');
+  const [travelCost, setTravelCost] = useState('');
+  const [editingCost, setEditingCost] = useState('');
+  const [discountPct, setDiscountPct] = useState('');
+  const [taxPct, setTaxPct] = useState('');
   const [notes, setNotes] = useState(defaultNotesText);
 
   const flash = (msg: string) => {
@@ -73,10 +73,22 @@ export default function QuoteCalculator() {
     setTimeout(() => setFeedback((cur) => (cur === msg ? null : cur)), 3200);
   };
 
-  const num = (v: string) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  };
+  // Reference prices, shown as hints only: never as if the pilot had typed them.
+  const hint = defaultRatesForCurrency(currency);
+  const num = (v: string) => Number(v) || 0; // empty counts as 0; bad values stop the quote below
+  const invalid = ([
+    [tr('Horas en campo', 'Field hours', 'Horas em campo'), hours, Infinity],
+    [tr('Tarifa por hora', 'Hourly rate', 'Valor por hora'), hourlyRate, Infinity],
+    [tr('Baterías', 'Batteries', 'Baterias'), batteries, Infinity],
+    [tr('Extra por batería', 'Extra per battery', 'Extra por bateria'), batteryRate, Infinity],
+    [tr('Desplazamiento', 'Travel', 'Deslocamento'), travelCost, Infinity],
+    [tr('Edición / entrega', 'Editing / delivery', 'Edição / entrega'), editingCost, Infinity],
+    [tr('Descuento (%)', 'Discount (%)', 'Desconto (%)'), discountPct, 100],
+    [tr('Impuesto (%)', 'Tax (%)', 'Imposto (%)'), taxPct, 50],
+  ] as Array<[string, string, number]>).find(([, v, max]) => v.trim() !== '' && !(Number(v) >= 0 && Number(v) <= max));
+  const inputError = !invalid ? null : invalid[2] === Infinity
+    ? tr(`«${invalid[0]}» no puede ser negativo.`, `“${invalid[0]}” cannot be negative.`, `«${invalid[0]}» não pode ser negativo.`)
+    : tr(`«${invalid[0]}» debe estar entre 0 y ${invalid[2]}.`, `“${invalid[0]}” must be between 0 and ${invalid[2]}.`, `«${invalid[0]}» deve estar entre 0 e ${invalid[2]}.`);
 
   const liveCalc = useMemo(() => computeQuoteTotals({
     hours: num(hours),
@@ -101,32 +113,21 @@ export default function QuoteCalculator() {
     };
   }, [profile, documents]);
 
-  const persist = (nextQuotes: MissionQuote[]) => {
-    const nextSettings = { ...settings, quotes: nextQuotes };
-    patchPilotData({ localSettings: nextSettings });
-    if (profile && profileState === 'live') {
-      void saveProfile({ ...profile, settings: nextSettings }).then((res) => {
-        if (res.data) patchPilotData({ profile: res.data });
-      }).catch(() => {});
-    }
+  const persist = async (nextQuotes: MissionQuote[]) => {
+    const ok = await savePilotSettings({ quotes: nextQuotes });
+    if (!ok) toast(tr('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.', 'Could not save. Check your connection and try again.', 'Não foi possível salvar. Verifique sua conexão e tente novamente.'), 'error');
+    return ok;
   };
 
   const openNewForm = () => {
     const cur = defaultCurrencyForPilot(profile?.country, locale);
-    const r = defaultRatesForCurrency(cur);
     setEditingId(null);
     setClient('');
     setProject('');
     setServiceType(SERVICE_TYPES[0]);
     setCurrency(cur);
-    setHours('2');
-    setHourlyRate(r.hourlyRate);
-    setBatteries('3');
-    setBatteryRate('0');
-    setTravelCost(r.travelCost);
-    setEditingCost(r.editingCost);
-    setDiscountPct('0');
-    setTaxPct('0');
+    for (const clear of [setHours, setHourlyRate, setBatteries, setBatteryRate, setTravelCost, setEditingCost, setDiscountPct, setTaxPct]) clear('');
+    setFormError(null);
     setNotes(defaultNotesText);
     setCreating(true);
   };
@@ -149,10 +150,10 @@ export default function QuoteCalculator() {
     setCreating(true);
   };
 
-  const saveQuote = () => {
-    const disc = num(discountPct);
-    if (disc < 0 || disc > 100) {
-      setFormError(tr('El descuento debe estar entre 0% y 100%.', 'Discount must be between 0% and 100%.', 'O desconto deve estar entre 0% e 100%.'));
+  const saveQuote = async () => {
+    if (inputError || saving) return;
+    if (liveCalc.subtotal <= 0) {
+      setFormError(tr('Escribe al menos las horas y la tarifa, u otro valor a cobrar.', 'Enter at least the hours and rate, or another amount to charge.', 'Informe ao menos as horas e o valor por hora, ou outro valor a cobrar.'));
       return;
     }
     setFormError(null);
@@ -182,7 +183,10 @@ export default function QuoteCalculator() {
       ? quotes.map((q) => (q.id === existing.id ? item : q))
       : [item, ...quotes];
 
-    persist(nextList);
+    setSaving(true);
+    const ok = await persist(nextList);
+    setSaving(false);
+    if (!ok) return;
     setEditingId(null);
     setCreating(false);
     flash(existing
@@ -195,18 +199,16 @@ export default function QuoteCalculator() {
     const next = quotes.map((q) =>
       q.id === id ? { ...q, status, paidAt: status === 'paid' ? (q.paidAt ?? nowIso) : null } : q
     );
-    persist(next);
-    flash(
+    void persist(next).then((ok) => ok && flash(
       status === 'paid'
         ? tr('Marcada como Pagada · sumada a tus ingresos del mes ✓', 'Marked as Paid · added to monthly income ✓', 'Marcado como Pago · somado à receita do mês ✓')
         : `${tr('Estado actualizado a', 'Status updated to', 'Status atualizado para')} ${STATUS_META[status].labels[locale]} ✓`
-    );
+    ));
   };
 
   const removeQuote = (id: string) => {
     setConfirmDeleteId(null);
-    persist(quotes.filter((q) => q.id !== id));
-    flash(tr('Cotización eliminada.', 'Quote deleted.', 'Orçamento excluído.'));
+    void persist(quotes.filter((q) => q.id !== id)).then((ok) => ok && flash(tr('Cotización eliminada.', 'Quote deleted.', 'Orçamento excluído.')));
   };
 
   const copyQuote = async (q: MissionQuote) => {
@@ -305,26 +307,20 @@ export default function QuoteCalculator() {
               onChange={(v) => {
                 const nextCur = (v || defaultCurrency) as QuoteCurrency;
                 setCurrency(nextCur);
-                if (!editingId) {
-                  const r = defaultRatesForCurrency(nextCur);
-                  setHourlyRate(r.hourlyRate);
-                  setTravelCost(r.travelCost);
-                  setEditingCost(r.editingCost);
-                }
               }}
               options={currencyOptions}
             />
           </Group>
 
           <Group title={tr('2. Valores de la misión', '2. Mission pricing', '2. Valores da missão')}>
-            <TextRow label={tr('Horas en campo', 'Field hours', 'Horas em campo')} type="number" inputMode="decimal" value={hours} onChange={setHours} />
-            <TextRow label={tr('Tarifa por hora', 'Hourly rate', 'Valor por hora')} type="number" inputMode="decimal" value={hourlyRate} onChange={setHourlyRate} />
-            <TextRow label={tr('Baterías', 'Batteries', 'Baterias')} type="number" inputMode="numeric" value={batteries} onChange={setBatteries} />
-            <TextRow label={tr('Extra por batería', 'Extra per battery', 'Extra por bateria')} type="number" inputMode="decimal" value={batteryRate} onChange={setBatteryRate} />
-            <TextRow label={tr('Desplazamiento', 'Travel', 'Deslocamento')} type="number" inputMode="decimal" value={travelCost} onChange={setTravelCost} />
-            <TextRow label={tr('Edición / entrega', 'Editing / delivery', 'Edição / entrega')} type="number" inputMode="decimal" value={editingCost} onChange={setEditingCost} />
-            <TextRow label={tr('Descuento (%)', 'Discount (%)', 'Desconto (%)')} type="number" inputMode="decimal" value={discountPct} onChange={setDiscountPct} />
-            <TextRow label={tr('Impuesto (%)', 'Tax (%)', 'Imposto (%)')} type="number" inputMode="decimal" value={taxPct} onChange={setTaxPct} />
+            <TextRow label={tr('Horas en campo', 'Field hours', 'Horas em campo')} type="number" inputMode="decimal" value={hours} onChange={setHours} placeholder={tr('Ej. 2', 'e.g. 2', 'Ex: 2')} />
+            <TextRow label={tr('Tarifa por hora', 'Hourly rate', 'Valor por hora')} type="number" inputMode="decimal" value={hourlyRate} onChange={setHourlyRate} placeholder={`${tr('Ej.', 'e.g.', 'Ex:')} ${hint.hourlyRate}`} />
+            <TextRow label={tr('Baterías', 'Batteries', 'Baterias')} type="number" inputMode="numeric" value={batteries} onChange={setBatteries} placeholder="0" />
+            <TextRow label={tr('Extra por batería', 'Extra per battery', 'Extra por bateria')} type="number" inputMode="decimal" value={batteryRate} onChange={setBatteryRate} placeholder="0" />
+            <TextRow label={tr('Desplazamiento', 'Travel', 'Deslocamento')} type="number" inputMode="decimal" value={travelCost} onChange={setTravelCost} placeholder={`${tr('Ej.', 'e.g.', 'Ex:')} ${hint.travelCost}`} />
+            <TextRow label={tr('Edición / entrega', 'Editing / delivery', 'Edição / entrega')} type="number" inputMode="decimal" value={editingCost} onChange={setEditingCost} placeholder={`${tr('Ej.', 'e.g.', 'Ex:')} ${hint.editingCost}`} />
+            <TextRow label={tr('Descuento (%)', 'Discount (%)', 'Desconto (%)')} type="number" inputMode="decimal" value={discountPct} onChange={setDiscountPct} placeholder="0" />
+            <TextRow label={tr('Impuesto (%)', 'Tax (%)', 'Imposto (%)')} type="number" inputMode="decimal" value={taxPct} onChange={setTaxPct} placeholder="0" />
             <TextArea value={notes} onChange={setNotes} placeholder={tr('Condiciones: vigencia, entregables, clima…', 'Terms: validity, deliverables, weather…', 'Condições: validade, entregas, clima…')} />
           </Group>
 
@@ -336,12 +332,12 @@ export default function QuoteCalculator() {
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-[12px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Total cotizado', 'Quoted total', 'Total orçado')}</span>
               <span className="text-[24px] font-extrabold font-data" style={{ color: 'var(--z-cyan)' }}>
-                {formatMoney(liveCalc.total, currency)}
+                {inputError ? '—' : formatMoney(liveCalc.total, currency)}
               </span>
             </div>
-            {formError && (
+            {(inputError ?? formError) && (
               <p className="text-[12px] font-semibold" style={{ color: 'var(--color-system-red)' }}>
-                {formError}
+                {inputError ?? formError}
               </p>
             )}
             <div className="flex gap-2">
@@ -349,7 +345,7 @@ export default function QuoteCalculator() {
                 <Button tone="plain" onClick={() => { setCreating(false); setEditingId(null); setFormError(null); }}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
               )}
               <div className="flex-1">
-                <Button full onClick={saveQuote}>
+                <Button full onClick={saveQuote} disabled={inputError !== null || saving}>
                   {editingId ? tr('Guardar cambios', 'Save changes', 'Salvar alterações') : tr('Guardar cotización', 'Save quote', 'Salvar orçamento')}
                 </Button>
               </div>

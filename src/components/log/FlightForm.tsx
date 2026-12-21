@@ -17,7 +17,7 @@ import PhotoStrip from '@/components/profile/PhotoStrip';
 import { kt } from '@/lib/units';
 import {
   weatherFits, toLocalInput, fromLocalInput, toFt, fromFt,
-  OPERATION_TYPES, CREW_ROLES, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
+  OPERATION_TYPES, CREW_ROLES, optionsOf, AUTHORITIES, WEATHER_MAX_AGE_H, WEATHER_MAX_KM,
 } from '@/lib/flightForm';
 import { formatHours } from '@/lib/flightTotals';
 import { PREFLIGHT_ITEMS, POSTFLIGHT_ITEMS, DRONE_CHECKS, countChecked, computeRiskLevel, localizeChecklistItem, type MissionData } from '@/lib/mission';
@@ -33,6 +33,10 @@ export interface ActiveMissionTimer {
   flightStartedAt: number | null;
   /** When "Terminar" was tapped, so the post-flight checklist doesn't count as flight time. */
   landedAt?: number | null;
+  /** When the stopwatch was paused, or null while running. */
+  pausedAt?: number | null;
+  /** Total paused before that, ms. */
+  pausedMs?: number;
   preflightChecks?: Record<string, boolean>;
   postflightChecks?: Record<string, boolean>;
 }
@@ -71,12 +75,14 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const gpsLon = telemetryData?.gps?.lon ?? null;
 
   const timerFlightStart = missionTimer?.flightStartedAt ?? missionTimer?.arrivedAt ?? null;
-  const [start, setStart] = useState(() => toLocalInput(
-    editing ? new Date(editing.started_at) : timerFlightStart ? new Date(timerFlightStart) : new Date(now.getTime() - 20 * 60000),
-  ));
+  const pausedSeconds = missionTimer ? Math.round((missionTimer.pausedMs ?? 0) / 1000) : existingMission?.pausedSeconds ?? 0;
+  // A flight typed in by hand starts empty: an invented time could be saved as real.
+  const [start, setStart] = useState(() =>
+    editing ? toLocalInput(new Date(editing.started_at)) : timerFlightStart ? toLocalInput(new Date(timerFlightStart)) : '');
   const [end, setEnd] = useState(() => {
     if (editing?.ended_at) return toLocalInput(new Date(editing.ended_at));
-    const landed = missionTimer?.landedAt ? new Date(missionTimer.landedAt) : now;
+    if (!missionTimer) return '';
+    const landed = missionTimer.landedAt ? new Date(missionTimer.landedAt) : now;
     if (timerFlightStart) {
       const startStr = toLocalInput(new Date(timerFlightStart));
       const endStr = toLocalInput(landed);
@@ -128,7 +134,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
   const [videosCount, setVideosCount] = useState(existingMission?.videosCount != null ? String(existingMission.videosCount) : '');
 
   // Pre-flight Risk Assessment Matrix & Mission Area Radius
-  const [missionRadiusM, setMissionRadiusM] = useState(existingMission?.missionRadiusM != null ? String(existingMission.missionRadiusM) : '150');
+  const [missionRadiusM, setMissionRadiusM] = useState(existingMission?.missionRadiusM != null ? String(existingMission.missionRadiusM) : '');
   const [riskEnv, setRiskEnv] = useState<'rural' | 'suburban' | 'urban'>(existingMission?.riskEnvironment ?? 'suburban');
   const [riskCrowd, setRiskCrowd] = useState<'none' | 'few' | 'crowd'>(existingMission?.riskCrowd ?? 'none');
   const [riskComplexity, setRiskComplexity] = useState<'vlos' | 'obstacles' | 'night'>(existingMission?.riskComplexity ?? 'vlos');
@@ -176,7 +182,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
 
   const startD = fromLocalInput(start);
   const endD = fromLocalInput(end);
-  const duration = startD && endD ? Math.round((endD.getTime() - startD.getTime()) / 1000) : 0;
+  const duration = startD && endD ? Math.round((endD.getTime() - startD.getTime()) / 1000) - pausedSeconds : 0;
 
   // Weather: only for a new flight, and only when the reading is this flight's.
   const fit = !editing && endD && telemetryData
@@ -217,7 +223,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     try {
       const res = await importDroneFiles(files);
       if (!res) {
-        setImportMsg('No reconocí datos de vuelo en ese archivo. Prueba con .csv, .srt, .kml, .gpx o fotos .jpg.');
+        setImportMsg(tr('No reconocí datos de vuelo en ese archivo. Prueba con .csv, .srt, .kml, .gpx o fotos .jpg.', 'No flight data found in that file. Try .csv, .srt, .kml, .gpx or .jpg photos.', 'Não reconheci dados de voo nesse arquivo. Tente .csv, .srt, .kml, .gpx ou fotos .jpg.'));
       } else {
         if (res.startedAt) {
           const sDate = new Date(res.startedAt);
@@ -250,7 +256,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         setImportMsg(res.summary);
       }
     } catch {
-      setImportMsg('No se pudo leer el archivo del dron.');
+      setImportMsg(tr('No se pudo leer el archivo del dron.', 'Could not read the drone file.', 'Não foi possível ler o arquivo do drone.'));
     }
     setImporting(false);
     if (importInput.current) importInput.current.value = '';
@@ -273,27 +279,44 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
     return { ok: true, val: n };
   };
 
+  // Why it cannot be saved yet, next to the button and before it is pressed.
+  const altBad = altitude.trim() !== '' && !(Number(altitude) >= 0);
+  const endPct = batteryEnd.trim() === '' ? null : Number(batteryEnd);
+  const blocker = !startD || !endD
+    ? tr('Falta la hora de despegue y de aterrizaje (pestaña Misión).', 'Takeoff and landing times are missing (Mission tab).', 'Faltam a hora de decolagem e de pouso (aba Missão).')
+    : altBad ? tr('La altura máxima no puede ser negativa (pestaña Vuelo).', 'Max altitude cannot be negative (Flight tab).', 'A altitude máxima não pode ser negativa (aba Voo).')
+    : endPct !== null && !(endPct >= 0 && endPct <= 100) ? tr('La batería al aterrizar va de 0 a 100 % (pestaña Vuelo).', 'Landing battery goes from 0 to 100 % (Flight tab).', 'A bateria ao pousar vai de 0 a 100 % (aba Voo).')
+    : airChecking ? tr('Revisando el espacio aéreo del lugar; tarda unos segundos…', 'Checking the airspace of this place; it takes a few seconds…', 'Verificando o espaço aéreo do local; leva alguns segundos…')
+    : null;
+
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const t = setTimeout(() => setSlow(true), 4000);
+    return () => { clearTimeout(t); setSlow(false); };
+  }, [saving]);
+
   const save = async (openReport = false) => {
-    if (!startD || !endD) { setError(tr('Revisa la hora de inicio y de fin.', 'Check start and end times.', 'Verifique a hora de início e fim.')); return; }
+    if (!startD || !endD) return;
     if (duration <= 0) { setError(tr('La hora de fin tiene que ser después de la de inicio.', 'End time must be after start time.', 'A hora de fim deve ser posterior à de início.')); return; }
     if (duration > 12 * 3600) { setError(tr('El vuelo dura más de 12 horas. Revisa las fechas.', 'Flight exceeds 12 hours. Check the dates.', 'O voo excede 12 horas. Verifique as datas.')); return; }
 
     const altN = altitude.trim() ? Number(altitude) : null;
     if (altN != null && (!Number.isFinite(altN) || altN < 0)) { setError(tr('La altura máxima debe ser un valor mayor o igual a 0.', 'Max altitude must be 0 or greater.', 'A altitude máxima deve ser maior ou igual a 0.')); return; }
-    const batR = parseIntOpt(batteries, 'Las baterías usadas');
+    const batR = parseIntOpt(batteries, tr('Baterías usadas', 'Batteries used', 'Baterias usadas'));
     if (!batR.ok) { setError(batR.err); return; }
-    const endPctR = parseIntOpt(batteryEnd, 'La batería al aterrizar', 100);
+    const endPctR = parseIntOpt(batteryEnd, tr('Batería al aterrizar', 'Landing battery', 'Bateria ao pousar'), 100);
     if (!endPctR.ok) { setError(endPctR.err); return; }
-    const fltCntR = parseIntOpt(flightsCount, 'El número de vuelos');
+    const fltCntR = parseIntOpt(flightsCount, tr('Cantidad de vuelos', 'Number of flights', 'Quantidade de voos'));
     if (!fltCntR.ok) { setError(fltCntR.err); return; }
-    const phoCntR = parseIntOpt(photosCount, 'El número de fotos');
+    const phoCntR = parseIntOpt(photosCount, tr('Fotos tomadas', 'Photos taken', 'Fotos tiradas'));
     if (!phoCntR.ok) { setError(phoCntR.err); return; }
-    const vidCntR = parseIntOpt(videosCount, 'El número de videos');
+    const vidCntR = parseIntOpt(videosCount, tr('Videos grabados', 'Videos recorded', 'Vídeos gravados'));
     if (!vidCntR.ok) { setError(vidCntR.err); return; }
-    const misMinR = parseIntOpt(missionMin, 'El tiempo total de misión');
+    const misMinR = parseIntOpt(missionMin, tr('Total en misión', 'Total mission', 'Total na missão'));
     if (!misMinR.ok) { setError(misMinR.err); return; }
 
-    if (airChecking) { setError('Espera a que termine la revisión del espacio aéreo.'); return; }
+    if (airChecking) return;
 
     setSaving(true);
     setError(null);
@@ -319,6 +342,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       ...(evidencePhotos.length ? { evidencePhotos } : {}),
       ...(incidentPhotos.length ? { incidentPhotos } : {}),
       ...(missionRadiusM.trim() && Number.isFinite(Number(missionRadiusM)) && Number(missionRadiusM) > 0 ? { missionRadiusM: Math.round(Number(missionRadiusM)) } : {}),
+      ...(pausedSeconds > 0 ? { pausedSeconds } : {}),
       riskEnvironment: riskEnv,
       riskCrowd,
       riskComplexity,
@@ -455,7 +479,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
         <TextRow label={tr('Ordenado por', 'Ordered by', 'Solicitado por')} value={orderedBy} onChange={setOrderedBy} placeholder={tr('Persona que autorizó la misión', 'Person who authorized the mission', 'Pessoa que autorizou a missão')} />
         <TextRow label={tr('N.º de contrato', 'Contract #', 'N.º do contrato')} value={contractNo} onChange={setContractNo} placeholder={tr('Contrato u orden de servicio', 'Contract or work order', 'Contrato ou ordem de serviço')} />
         <SelectRow label={tr('Operación', 'Operation', 'Operação')} value={operation} onChange={setOperation}
-          options={[{ value: '', label: tr('Elegir', 'Select', 'Escolher') }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
+          options={[{ value: '', label: tr('Elegir', 'Select', 'Escolher') }, ...optionsOf(OPERATION_TYPES, locale)]} />
       </Group>
 
       {/* Flight & mission times */}
@@ -509,7 +533,7 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
           options={[{ value: '', label: drones.length ? tr('Elegir', 'Select', 'Escolher') : tr('Sin drones', 'No drones', 'Sem drones') }, ...activeDrones.map((d) => ({ value: d.id, label: droneLabel(d) }))]}
         />
         <TextRow label={tr('Piloto', 'Pilot', 'Piloto')} value={pilot} onChange={setPilot} placeholder={tr('Nombre', 'Name', 'Nome')} />
-        <SelectRow label={tr('Función', 'Role', 'Função')} value={role} onChange={setRole} options={CREW_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+        <SelectRow label={tr('Función', 'Role', 'Função')} value={role} onChange={setRole} options={optionsOf(CREW_ROLES, locale)} />
         <TextRow label={tr('Observador', 'Visual observer', 'Observador')} value={observer} onChange={setObserver} placeholder={tr('Si hubo', 'If any', 'Se houver')} />
       </Group>
 
@@ -712,16 +736,18 @@ export default function FlightForm({ editing, missionTimer, onSaved, onCancel }:
       )}
 
       {error && <Note tone="error">{error}</Note>}
+      {blocker && <Note tone="warn">{blocker}</Note>}
+      {slow && <Note>{tr('La nube está tardando. Si no responde, el vuelo queda en este equipo y se sube después, sin duplicarse.', 'The cloud is slow. If it does not answer, the flight stays on this device and is uploaded later, without duplicates.', 'A nuvem está demorando. Se não responder, o voo fica neste aparelho e é enviado depois, sem duplicar.')}</Note>}
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
           <Button tone="plain" onClick={onCancel} disabled={saving}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
           <div className="flex-1">
-            <Button full onClick={() => save(false)} disabled={saving || airChecking}>
+            <Button full onClick={() => save(false)} disabled={saving || blocker !== null}>
               {saving ? tr('Guardando…', 'Saving…', 'Salvando…') : editing ? tr('Guardar cambios', 'Save changes', 'Salvar alterações') : tr('Guardar misión', 'Save mission', 'Salvar missão')}
             </Button>
           </div>
         </div>
-        <Button full tone="plain" onClick={() => save(true)} disabled={saving || airChecking}>
+        <Button full tone="plain" onClick={() => save(true)} disabled={saving || blocker !== null}>
           <FileText className="w-4 h-4" /> {tr('Guardar y abrir Reporte de Misión (PDF)', 'Save & open Mission Report (PDF)', 'Salvar e abrir Relatório de Missão (PDF)')}
         </Button>
       </div>

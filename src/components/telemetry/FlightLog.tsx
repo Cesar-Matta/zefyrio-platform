@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   BookOpen, Clock, MapPin, Trash2, Download, Plus, CloudOff, Cloud as CloudIcon,
-  Play, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText, CheckSquare, CheckCircle2, Share2,
+  Play, Pause, Square, Pencil, AlertTriangle, ChevronDown, ShieldAlert, FileText, CheckSquare, CheckCircle2, Share2,
 } from "lucide-react";
 import DroneIcon from "@/components/ui/DroneIcon";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -15,6 +15,7 @@ import {
   type FlightSessionRow, type SyncState,
 } from "@/lib/api/sessions";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from '@/lib/toast';
 import { kt } from '@/lib/units';
 import Sheet from '@/components/ui/Sheet';
 import { Group, CheckRow, Button } from '@/components/ui/Form';
@@ -32,14 +33,6 @@ import { OPERATION_TYPES, CREW_ROLES, labelOf, fromFt } from '@/lib/flightForm';
 const ktStr = (v: string | number | null | undefined): string => {
   const n = typeof v === 'number' ? v : parseFloat(v ?? '');
   return Number.isFinite(n) ? String(kt(n)) : '';
-};
-
-const SYNC_LABEL: Record<SyncState | 'checking', { text: string; title: string }> = {
-  checking:     { text: 'Revisando', title: 'Revisando la conexión con la nube' },
-  live:         { text: 'En la nube', title: 'Tus vuelos se guardan en tu cuenta' },
-  'signed-out': { text: 'Sin sesión', title: 'No hay sesión iniciada: los vuelos quedan solo en este equipo' },
-  offline:      { text: 'Sin conexión', title: 'Sin conexión: los vuelos quedan en este equipo y se suben al volver la conexión' },
-  error:        { text: 'No sincroniza', title: 'El servidor respondió con un error: los vuelos quedan en este equipo por ahora' },
 };
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -83,17 +76,17 @@ function clock(seconds: number) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('es', {
+function formatDate(iso: string, locale: string) {
+  return new Date(iso).toLocaleDateString(locale, {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
 
-const yesNo = (v: boolean | null | undefined) => (v == null ? '' : v ? 'sí' : 'no');
-function checksLabel(s: FlightSessionRow): string | null {
+type Tr = (es: string, en: string, pt: string) => string;
+function checksLabel(s: FlightSessionRow, tr: Tr): string | null {
   if (s.preflight_done == null && s.airspace_checked == null) return null;
-  const done = [s.preflight_done && 'dron', s.airspace_checked && 'zonas y avisos'].filter(Boolean);
-  return done.length ? `Revisado: ${done.join(' y ')}` : 'Sin revisión marcada';
+  const done = [s.preflight_done && tr('dron', 'drone', 'drone'), s.airspace_checked && tr('zonas y avisos', 'zones and notices', 'zonas e avisos')].filter(Boolean);
+  return done.length ? `${tr('Revisado', 'Checked', 'Verificado')}: ${done.join(' + ')}` : tr('Sin revisión marcada', 'No check recorded', 'Sem verificação marcada');
 }
 
 const csvCell = (v: unknown) => {
@@ -118,6 +111,8 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   const [dronesOpen, setDronesOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   // Guided Pre-flight & Post-flight checklist gates (#33)
   const [preGate, setPreGate] = useState<{ arrivedAt: number; checklistStartedAt: number; checks: Record<string, boolean> } | null>(null);
@@ -185,7 +180,8 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   // Step 3: Finishing flight opens Post-flight Checklist before saving
   const openPostFlightGate = () => {
     if (!missionTimer) return;
-    setPostGate({ timer: { ...missionTimer, landedAt: Date.now() }, checks: {} });
+    // Finishing while paused: the flight ended when the pause began.
+    setPostGate({ timer: { ...missionTimer, landedAt: missionTimer.pausedAt ?? Date.now(), pausedAt: null }, checks: {} });
   };
 
   const finishPostGateToForm = () => {
@@ -199,9 +195,20 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   };
 
   const cancelTimer = () => {
-    if (!window.confirm('¿Descartar la misión en curso? No se guarda nada.')) return;
+    setConfirmDiscard(false);
     writeMissionTimer(null);
     setMissionTimer(null);
+  };
+
+  const togglePause = () => {
+    if (!missionTimer) return;
+    const ts = Date.now();
+    const next: ActiveMissionTimer = missionTimer.pausedAt
+      ? { ...missionTimer, pausedAt: null, pausedMs: (missionTimer.pausedMs ?? 0) + Math.max(0, ts - missionTimer.pausedAt) }
+      : { ...missionTimer, pausedAt: ts };
+    writeMissionTimer(next);
+    setMissionTimer(next);
+    setNow(ts);
   };
 
   const droneName = (s: FlightSessionRow) => {
@@ -223,7 +230,22 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     });
   };
 
+  const [storyId, setStoryId] = useState<string | null>(null);
+  const makeStory = async (id: string, opts: Parameters<typeof shareOrDownloadFlightStory>[0]) => {
+    setStoryId(id);
+    try {
+      const how = await shareOrDownloadFlightStory(opts);
+      toast(how === 'shared' ? tr('Imagen compartida.', 'Image shared.', 'Imagem compartilhada.') : tr('Imagen guardada en tus descargas.', 'Image saved to your downloads.', 'Imagem salva nos seus downloads.'));
+    } catch {
+      toast(tr('No se pudo crear la imagen. Inténtalo de nuevo.', 'Could not create the image. Try again.', 'Não foi possível criar a imagem. Tente novamente.'), 'error');
+    } finally {
+      setStoryId(null);
+    }
+  };
+
   const onSaved = (row: FlightSessionRow, openReport = false) => {
+    if (row._pending || row._editPending) toast(tr('La nube no respondió: quedó guardado en este equipo y se sube solo después.', 'The cloud did not answer: saved on this device and uploaded later by itself.', 'A nuvem não respondeu: ficou salvo neste aparelho e será enviado depois.'), 'error');
+    else toast(tr('Vuelo guardado.', 'Flight saved.', 'Voo salvo.'));
     setSessions((prev) => [row, ...prev.filter((r) => r.id !== row.id)]
       .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)));
     if (form?.timer) { writeMissionTimer(null); setMissionTimer(null); }
@@ -233,9 +255,12 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   };
 
   const handleDelete = async (id: string) => {
-    setConfirmDeleteId(null);
+    setDeletingId(id);
     const removed = await deleteSession(id);
+    setDeletingId(null);
+    setConfirmDeleteId(null);
     setDeleteError(!removed);
+    if (removed) toast(tr('Vuelo eliminado.', 'Flight deleted.', 'Voo excluído.'));
     if (removed) setSessions((prev) => prev.filter((s) => s.id !== id));
   };
 
@@ -261,7 +286,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
     const rows = sessions.map((s) => [
       s.started_at, s.ended_at ?? '', hasRealTime(s) ? Math.round(flightSeconds(s) / 60) : '',
       s.place_name, s.latitude, s.longitude, droneName(s), s.pilot_name,
-      labelOf(CREW_ROLES, s.crew_role), labelOf(OPERATION_TYPES, s.operation_type),
+      labelOf(CREW_ROLES, s.crew_role, locale), labelOf(OPERATION_TYPES, s.operation_type, locale),
       s.max_altitude_ft, s.batteries_used, s.battery_end_pct, s.observer_name, s.client_job,
       yesNoLoc(s.preflight_done), yesNoLoc(s.airspace_checked), s.permit_authority, s.permit_number, s.status,
       ktStr(s.conditions.wind), ktStr(s.conditions.gusts), s.conditions.kp, s.conditions.visibility,
@@ -280,8 +305,8 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
   };
 
   const flightStartMs = missionTimer ? (missionTimer.flightStartedAt ?? missionTimer.arrivedAt) : 0;
-  const elapsedFlight = missionTimer ? Math.max(0, Math.round((now - flightStartMs) / 1000)) : 0;
-  const fmtHmMs = (ms: number) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+  const elapsedFlight = missionTimer ? Math.max(0, Math.round(((missionTimer.pausedAt ?? now) - flightStartMs - (missionTimer.pausedMs ?? 0)) / 1000)) : 0;
+  const fmtHmMs = (ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   const preGateDone = preGate ? countChecked(preGate.checks, PREFLIGHT_ITEMS) : 0;
   const preGateReady = preGateDone === PREFLIGHT_ITEMS.length;
@@ -309,7 +334,9 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             title={
               syncState === 'live' ? tr('Tus vuelos se guardan en tu cuenta', 'Your flights are saved to your account', 'Seus voos são salvos na sua conta')
               : syncState === 'offline' ? tr('Sin conexión: los vuelos quedan en este equipo', 'Offline: flights stay on this device', 'Sem conexão: os voos ficam neste aparelho')
-              : SYNC_LABEL[syncState].title
+              : syncState === 'checking' ? tr('Revisando la conexión con la nube', 'Checking the cloud connection', 'Verificando a conexão com a nuvem')
+              : syncState === 'signed-out' ? tr('No hay sesión iniciada: los vuelos quedan solo en este equipo', 'Not signed in: flights stay on this device only', 'Sem sessão: os voos ficam somente neste aparelho')
+              : tr('El servidor respondió con un error: los vuelos quedan en este equipo por ahora', 'The server returned an error: flights stay on this device for now', 'O servidor respondeu com erro: os voos ficam neste aparelho por enquanto')
             }
           >
             {isLive ? <CloudIcon className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
@@ -348,7 +375,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
             disabled={sessions.length === 0}
             className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-xl text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}
-            aria-label="Exportar a Excel (CSV)"
+            aria-label={tr('Exportar a Excel (CSV)', 'Export to Excel (CSV)', 'Exportar para Excel (CSV)')}
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">CSV</span>
@@ -376,8 +403,12 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
               </div>
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={cancelTimer} className="px-4 h-11 rounded-xl text-[13px] font-medium" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
+              <button type="button" onClick={() => setConfirmDiscard(true)} className="px-3 h-11 rounded-xl text-[13px] font-medium" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
                 {tr('Descartar', 'Discard', 'Descartar')}
+              </button>
+              <button type="button" onClick={togglePause} className="px-3 h-11 rounded-xl text-[13px] font-semibold flex items-center gap-1.5" style={{ background: 'var(--z-surface)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+                {missionTimer.pausedAt ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                {missionTimer.pausedAt ? tr('Seguir', 'Resume', 'Continuar') : tr('Pausa', 'Pause', 'Pausa')}
               </button>
               <button
                 type="button"
@@ -388,6 +419,13 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 <Square className="w-4 h-4" fill="currentColor" /> {tr('Terminar y hacer post-vuelo', 'Finish & Post-flight', 'Finalizar e pós-voo')}
               </button>
             </div>
+            {confirmDiscard && (
+              <div role="alertdialog" className="rounded-xl p-3 flex items-center gap-2" style={{ background: 'var(--z-surface)' }}>
+                <p className="flex-1 text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>{tr('¿Descartar la misión? No se guarda nada.', 'Discard the mission? Nothing is saved.', 'Descartar a missão? Nada será salvo.')}</p>
+                <button type="button" onClick={() => setConfirmDiscard(false)} className="px-3 h-9 rounded-lg text-[13px]" style={{ color: 'var(--z-text)' }}>{tr('No', 'No', 'Não')}</button>
+                <button type="button" onClick={cancelTimer} className="px-3 h-9 rounded-lg text-[13px] font-semibold text-white" style={{ background: 'var(--color-system-red)' }}>{tr('Sí, descartar', 'Yes, discard', 'Sim, descartar')}</button>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex flex-col gap-2">
@@ -419,6 +457,15 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
           </div>
         )}
       </div>
+
+      {(profile?.prior_hours ?? 0) > 0 && (
+        <p className="text-[12px] px-1" style={{ color: 'var(--z-muted)' }}>
+          {tr(
+            `Esta lista tiene ${sessions.length} vuelos registrados en Zefyrio. Las ${profile?.prior_hours} h previas que anotaste en tu perfil suman en los totales, pero no aparecen aquí.`,
+            `This list has ${sessions.length} flights logged in Zefyrio. The ${profile?.prior_hours} prior hours you entered in your profile count in the totals but are not listed here.`,
+            `Esta lista tem ${sessions.length} voos registrados no Zefyrio. As ${profile?.prior_hours} h anteriores do seu perfil somam nos totais, mas não aparecem aqui.`)}
+        </p>
+      )}
 
       {/* Empty state */}
       {sessions.length === 0 && (
@@ -452,10 +499,10 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: st?.color ?? 'var(--z-muted)' }} />
               <div className="flex-1 min-w-0">
                 <p className="text-[15px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>
-                  {s.place_name || (real ? 'Vuelo' : 'Registro rápido')}
+                  {s.place_name || (real ? tr('Vuelo', 'Flight', 'Voo') : tr('Registro rápido', 'Quick record', 'Registro rápido'))}
                 </p>
                 <p className="text-[12px] truncate" style={{ color: 'var(--z-muted)' }}>
-                  {formatDate(s.started_at)}{drone ? ` · ${drone}` : ''}
+                  {formatDate(s.started_at, locale)}{drone ? ` · ${drone}` : ''}
                 </p>
               </div>
               <div className="flex flex-col items-end shrink-0">
@@ -464,10 +511,10 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                     <Clock className="w-3.5 h-3.5" style={{ color: 'var(--z-muted)' }} /> {formatHours(flightSeconds(s))}
                   </span>
                 ) : (
-                  <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>sin hora de fin</span>
+                  <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('sin hora de fin', 'no end time', 'sem hora de fim')}</span>
                 )}
                 {(s._pending || s._editPending) && (
-                  <span className="text-[10px] mt-0.5" style={{ color: 'var(--color-system-orange)' }}>Sin subir</span>
+                  <span className="text-[10px] mt-0.5" style={{ color: 'var(--color-system-orange)' }}>{tr('En este equipo · sin subir', 'On this device · not uploaded', 'Neste aparelho · não enviado')}</span>
                 )}
               </div>
               <ChevronDown className={`w-4 h-4 shrink-0 transition ${isExpanded ? 'rotate-180' : ''}`} style={{ color: 'var(--z-muted)' }} />
@@ -478,17 +525,17 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 <div className="h-px" style={{ background: 'var(--z-border)' }} />
                 {!real && (
                   <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>
-                    Este registro es de la versión anterior: guardó el clima de un momento, pero no la hora real del vuelo. No suma horas.
+                    {tr('Este registro es de la versión anterior: guardó el clima de un momento, pero no la hora real del vuelo. No suma horas.', 'This record is from an older version: it saved the weather of a moment, not the real flight time. It adds no hours.', 'Este registro é da versão anterior: salvou o clima de um momento, mas não a hora real do voo. Não soma horas.')}
                   </p>
                 )}
                 <Details items={[
-                  [tr('Piloto', 'Pilot', 'Piloto'), [s.pilot_name, labelOf(CREW_ROLES, s.crew_role)].filter(Boolean).join(' · ')],
+                  [tr('Piloto', 'Pilot', 'Piloto'), [s.pilot_name, labelOf(CREW_ROLES, s.crew_role, locale)].filter(Boolean).join(' · ')],
                   [tr('Observador', 'Observer', 'Observador'), s.observer_name ?? null],
                   [tr('Empresa / cliente', 'Company / client', 'Empresa / cliente'), s.conditions?.mission?.company || s.client_job || null],
                   [tr('Ordenado por', 'Ordered by', 'Solicitado por'), s.conditions?.mission?.orderedBy ?? null],
                   [tr('Contrato', 'Contract', 'Contrato'), s.conditions?.mission?.contractNumber ?? null],
                   [tr('Dron', 'Drone', 'Drone'), drone],
-                  [tr('Operación', 'Operation', 'Operação'), labelOf(OPERATION_TYPES, s.operation_type)],
+                  [tr('Operación', 'Operation', 'Operação'), labelOf(OPERATION_TYPES, s.operation_type, locale)],
                   [tr('Altura máxima', 'Max altitude', 'Altitude máxima'), s.max_altitude_ft != null ? `${fromFt(s.max_altitude_ft, unit)} ${unit}` : null],
                   [tr('Baterías', 'Batteries', 'Baterias'), s.batteries_used != null ? String(s.batteries_used) : null],
                   [tr('Batería al aterrizar', 'Landing battery', 'Bateria ao pousar'), s.battery_end_pct != null ? `${s.battery_end_pct} %` : null],
@@ -496,9 +543,9 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                     ? `${s.conditions.mission.photosCount ?? 0} ${tr('fotos', 'photos', 'fotos')} · ${s.conditions.mission.videosCount ?? 0} ${tr('videos', 'videos', 'vídeos')}` : null],
                   ['Checklists', s.conditions?.mission?.preflightChecks || s.conditions?.mission?.postflightChecks
                     ? `Pre ${countChecked(s.conditions.mission.preflightChecks, PREFLIGHT_ITEMS)}/${PREFLIGHT_ITEMS.length} · Post ${countChecked(s.conditions.mission.postflightChecks, POSTFLIGHT_ITEMS)}/${POSTFLIGHT_ITEMS.length}`
-                    : checksLabel(s)],
+                    : checksLabel(s, tr)],
                   [tr('Permiso', 'Permit', 'Autorização'), [s.permit_authority, s.permit_number].filter(Boolean).join(' · ')],
-                  [tr('Fin', 'Ended', 'Fim'), s.ended_at ? formatDate(s.ended_at) : null],
+                  [tr('Fin', 'Ended', 'Fim'), s.ended_at ? formatDate(s.ended_at, locale) : null],
                 ]} />
 
                 {s.weather_attached === false ? (
@@ -545,7 +592,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                       <div className="flex flex-col gap-0.5 min-w-0">
                         <span className="text-[13px] font-medium" style={{ color: 'var(--z-text)' }}>{tr('Espacio aéreo:', 'Airspace:', 'Espaço aéreo:')} {localizeText(a.short, locale)}</span>
                         {a.message && <span className="text-[12px] leading-snug" style={{ color: 'var(--z-muted)' }}>{localizeText(a.message, locale)}</span>}
-                        <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('Revisado', 'Checked', 'Verificado')} {formatDate(a.checkedAt)}</span>
+                        <span className="text-[11px]" style={{ color: 'var(--z-muted)' }}>{tr('Revisado', 'Checked', 'Verificado')} {formatDate(a.checkedAt, locale)}</span>
                       </div>
                     </div>
                   );
@@ -562,12 +609,13 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="flex items-center gap-1 text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>
                     <MapPin className="w-3 h-3" />
-                    {s.latitude != null && s.longitude != null ? `${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}` : 'Sin posición'}
+                    {s.latitude != null && s.longitude != null ? `${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}` : tr('Sin posición', 'No position', 'Sem posição')}
                   </span>
                   <div className="flex gap-1.5 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => void shareOrDownloadFlightStory({
+                      disabled={storyId !== null}
+                      onClick={() => void makeStory(s.id, {
                         session: s,
                         droneName: droneName(s) ?? 'RPAS',
                         pilotName: s.pilot_name || profile?.full_name || 'Piloto RPAS',
@@ -577,7 +625,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                       className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-semibold"
                       style={{ background: 'rgba(168,85,247,0.14)', color: '#a855f7', border: '1px solid rgba(168,85,247,0.3)' }}
                     >
-                      <Share2 className="w-3.5 h-3.5" /> Story 9:16
+                      <Share2 className="w-3.5 h-3.5" /> {storyId === s.id ? tr('Creando imagen…', 'Creating image…', 'Criando imagem…') : 'Story 9:16'}
                     </button>
                     <button type="button" onClick={() => openMissionPdf(s)} className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-semibold text-white"
                       style={{ background: 'var(--z-cyan)' }}>
@@ -589,8 +637,8 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
                     </button>
                     {confirmDeleteId === s.id ? (
                       <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg text-[11px] font-bold text-white" style={{ background: 'var(--color-system-red)' }}>
-                          {tr('Confirmar', 'Confirm', 'Confirmar')}
+                        <button type="button" disabled={deletingId !== null} onClick={() => handleDelete(s.id)} className="px-2.5 h-8 rounded-lg text-[11px] font-bold text-white" style={{ background: 'var(--color-system-red)' }}>
+                          {deletingId === s.id ? tr('Eliminando…', 'Deleting…', 'Excluindo…') : tr('Confirmar', 'Confirm', 'Confirmar')}
                         </button>
                         <button type="button" onClick={() => setConfirmDeleteId(null)} className="px-2 h-8 rounded-lg text-[11px]" style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
                           {tr('No', 'No', 'Não')}
@@ -757,7 +805,7 @@ export default function FlightLog({ focusId, onFocusDone }: { focusId?: string |
         {form && <FlightForm editing={form.editing} missionTimer={form.timer} onSaved={onSaved} onCancel={() => setForm(null)} />}
       </Sheet>
 
-      <Sheet open={dronesOpen} onClose={() => setDronesOpen(false)} fullScreen title="Mis drones" subtitle="Los mismos de tu perfil">
+      <Sheet open={dronesOpen} onClose={() => setDronesOpen(false)} fullScreen title={tr('Mis drones', 'My drones', 'Meus drones')} subtitle={tr('Los mismos de tu perfil', 'The same as in your profile', 'Os mesmos do seu perfil')}>
         <DroneManager />
       </Sheet>
     </div>

@@ -56,6 +56,7 @@ export interface PilotSettings {
   batteries?: DroneBattery[];
   maintenance?: MaintenanceRecord[];
   maintenanceTasks?: MaintenanceTask[];
+  maintenanceTaskDroneIds?: string[];
   maintenanceLog?: MaintenanceLogEntry[];
 
   // Drone courses & specializations for RPAS CV
@@ -201,7 +202,7 @@ function stateFromError(err: PgError | null): DataState {
   // 42P01: table missing. PGRST205: table not in the API schema cache.
   // PGRST204: column missing. 42703: column missing.
   if (['42P01', 'PGRST205', 'PGRST204', '42703'].includes(err.code ?? '')) return 'needs-setup';
-  if (/fetch|network/i.test(err.message ?? '')) return 'offline';
+  if (/fetch|network|abort|timeout/i.test(err.message ?? '')) return 'offline';
   return 'error';
 }
 

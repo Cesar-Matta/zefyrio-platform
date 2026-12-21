@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface SheetProps {
   open: boolean;
@@ -24,6 +25,7 @@ interface SheetProps {
 const CLOSE_DISTANCE_PX = 90;
 
 export default function Sheet({ open, onClose, title, subtitle, accent, icon, fullScreen = false, children }: SheetProps) {
+  const { tr } = useTranslation();
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const startY = useRef<number | null>(null);
@@ -110,7 +112,7 @@ export default function Sheet({ open, onClose, title, subtitle, accent, icon, fu
               onPointerDown={(e) => e.stopPropagation()}
               className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95"
               style={{ background: 'var(--z-card)', border: '0.5px solid var(--z-border)' }}
-              aria-label="Cerrar"
+              aria-label={tr('Cerrar', 'Close', 'Fechar')}
             >
               <X className="w-4 h-4" style={{ color: 'var(--z-text)' }} />
             </button>

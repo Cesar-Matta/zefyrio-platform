@@ -21,6 +21,7 @@ import ProfileSheet, { type ProfileView } from '@/components/profile/ProfileShee
 import type { SpotLocation } from '@/components/profile/SpotsManager';
 import { usePilotData } from '@/components/profile/usePilotData';
 import { signedUrls } from '@/lib/api/pilot';
+import { saveChosenPlace } from '@/lib/chosenPlace';
 import { trackFeature, type TrackableFeature } from '@/lib/telemetry/trackFeature';
 
 export type TabId = 'inicio' | 'vuelo' | 'clima' | 'mapa' | 'bitacora';
@@ -149,6 +150,7 @@ export default function UserMenu({ activeTab, onSelectTab, onPlanFlight, planAct
       return;
     }
     await supabase.auth.signOut();
+    saveChosenPlace(null); // the next person on this device starts clean
     router.push('/login');
     router.refresh();
   };

@@ -12,6 +12,7 @@ export interface HourVerdict {
   status: HourStatus;
   reason: string;        // the rule that decided it, in plain words
   night: boolean;
+  daylight: boolean;     // the sun is up for the whole hour
   dataGap: boolean;      // CAUTION only because a value is missing
 }
 
@@ -53,6 +54,10 @@ export function judgeHours(
   return hours.slice(0, 24).map(h => {
     // Civil twilight ends at −6°: darker than that is night flying.
     const night = sunElevation(new Date(h.time), lat, lon) < -6;
+    const start = Date.parse(h.time);
+    // 0°, not the −0.833° of sunrise: the margin keeps the window from ever
+    // starting a minute before the sunrise printed next to it.
+    const daylight = [start, start + 3_600_000].every(t => sunElevation(new Date(t), lat, lon) >= 0);
     const kp = kpAt(h.time, kpBlocks);
     const precip = h.precipMm ?? null;
     const prob = h.precipProb ?? null;
@@ -89,16 +94,16 @@ export function judgeHours(
     } else if (missing.length > 0) {
       status = 'CAUTION'; reason = `Sin dato de ${missing.join(', ')}`;
     }
-    return { time: h.time, status, reason, night, dataGap: status === 'CAUTION' && reason.startsWith('Sin dato') };
+    return { time: h.time, status, reason, night, daylight, dataGap: status === 'CAUTION' && reason.startsWith('Sin dato') };
   });
 }
 
-/** Longest run of consecutive GO daylight hours, or null when there is none. */
+/** Longest run of consecutive GO hours between sunrise and sunset, or null when there is none. */
 export function bestWindow(v: HourVerdict[]): { start: number; end: number } | null {
   let best: { start: number; end: number } | null = null;
   let start = -1;
   v.forEach((h, i) => {
-    const ok = h.status === 'GO' && !h.night;
+    const ok = h.status === 'GO' && h.daylight;
     if (ok && start < 0) start = i;
     if ((!ok || i === v.length - 1) && start >= 0) {
       const end = ok ? i : i - 1;

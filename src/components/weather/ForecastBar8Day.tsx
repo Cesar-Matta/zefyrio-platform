@@ -183,7 +183,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'var(--z-surface)' }}>
               <span className="text-[10px] block" style={{ color: 'var(--z-muted)' }}>{tr('Días aptos', 'Good days', 'Dias aptos')}</span>
-              <span className="text-[16px] font-bold tabular-nums" style={{ color: 'var(--color-system-green)' }}>
+              <span className="text-[16px] font-bold tabular-nums" style={{ color: summary.goDays === 0 ? 'var(--color-system-red)' : summary.goDays * 2 < days.length ? 'var(--color-system-orange)' : 'var(--color-system-green)' }}>
                 {summary.goDays} / {days.length}
               </span>
             </div>
@@ -213,6 +213,7 @@ export default function ForecastBar8Day({ lat, lon, locationName }: { lat: numbe
 
       {isLoading && !days.length && (
         <div className="flex flex-col gap-2">
+          <p role="status" className="text-[12px] px-1" style={{ color: 'var(--z-muted)' }}>{tr('Cargando pronóstico…', 'Loading forecast…', 'Carregando previsão…')}</p>
           {[0, 1, 2, 3, 4].map((i) => (
             <div key={i} className="h-[64px] rounded-[20px] animate-pulse" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }} />
           ))}

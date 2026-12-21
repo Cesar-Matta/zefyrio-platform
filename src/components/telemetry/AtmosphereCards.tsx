@@ -1,23 +1,39 @@
 "use client";
 // AtmosphereCards — Animated Apple Weather style cards for Visibility & Cloud Base.
+// The big numbers are the model's for the pilot's point; the nearest airport
+// report is printed under them, with its station and time, because they differ.
 
 import { Eye, Cloud } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { metarCeilingFt, metarVisKm } from "@/lib/weather/metarView";
+import { formatVisibility } from "@/lib/units";
+import { placeHm, zoneLabel } from "@/lib/placeTime";
+import { usePlaceClock } from "@/lib/usePlaceClock";
+import type { MetarStation } from "@/components/vuelo/useNearby";
 
 interface AtmosphereCardsProps {
   visibility: string | null;
   cloudBase: number | null;
   clouds?: number | null;
+  /** Nearest airport report, to compare. */
+  metar?: MetarStation | null;
+  observedAt?: string | null;
+  weatherSource?: string | null;
 }
 
-export default function AtmosphereCards({ visibility, cloudBase, clouds = null }: AtmosphereCardsProps) {
+export default function AtmosphereCards({ visibility, cloudBase, clouds = null, metar = null, observedAt, weatherSource }: AtmosphereCardsProps) {
   const { tr } = useTranslation();
+  const clock = usePlaceClock();
+  const metarVis = metar ? metarVisKm(metar) : null;
+  const metarCeil = metar ? metarCeilingFt(metar) : null;
+  const metarTag = metar ? `METAR ${metar.icaoId}${metar.obsTime ? ` ${placeHm(metar.obsTime * 1000, clock)} ${zoneLabel(clock)}` : ''}` : '';
+  const readingTag = `${weatherSource === 'METAR' ? tr('Reporte METAR para tu punto', 'METAR report for your point', 'Reporte METAR para seu ponto') : tr('Modelo para tu punto', 'Model for your point', 'Modelo para seu ponto')} · ${observedAt ? `${placeHm(observedAt, clock)} ${zoneLabel(clock)}` : tr('hora no disponible', 'time unavailable', 'hora indisponível')}`;
   const noData = 'var(--color-system-orange)';
   const visNum = visibility === null ? null : parseFloat(visibility);
   const visKnown = visNum !== null && Number.isFinite(visNum);
   const visColor = !visKnown ? noData : visNum >= 10 ? 'var(--color-system-green)' : visNum >= 5 ? '#f59e0b' : 'var(--color-system-red)';
   const visLabel = !visKnown ? tr('Revisar en sitio', 'Check on site', 'Verificar no local')
-    : visNum >= 10 ? tr('Despejada · VLOS óptimo', 'Clear · optimal VLOS', 'Limpa · VLOS ideal')
+    : visNum >= 10 ? tr('Visibilidad amplia · confirma VLOS', 'Wide visibility · confirm VLOS', 'Visibilidade ampla · confirme VLOS')
     : visNum >= 5 ? tr('Buena visibilidad', 'Good visibility', 'Boa visibilidade')
     : visNum >= 2 ? tr('Bruma / reducida', 'Haze / reduced', 'Névoa / reduzida')
     : tr('Niebla densa', 'Dense fog', 'Neblina densa');
@@ -25,8 +41,8 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
 
   const cloudColor = cloudBase === null ? noData : cloudBase >= 1500 ? 'var(--color-system-green)' : cloudBase >= 500 ? '#f59e0b' : 'var(--color-system-red)';
   const cloudLabel = cloudBase === null ? tr('Revisar cielo', 'Check the sky', 'Verificar o céu')
-    : cloudBase >= 1500 ? tr('Techo alto', 'High ceiling', 'Teto alto')
-    : cloudBase >= 500 ? tr('Techo medio', 'Medium ceiling', 'Teto médio')
+    : cloudBase >= 1500 ? tr('Base estimada alta', 'High estimated base', 'Base estimada alta')
+    : cloudBase >= 500 ? tr('Base estimada media', 'Medium estimated base', 'Base estimada média')
     : tr('Nubes bajas', 'Low clouds', 'Nuvens baixas');
   const denseClouds = (clouds != null && clouds >= 60) || (cloudBase != null && cloudBase < 1200);
 
@@ -58,6 +74,10 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
             {visKnown && <span className="text-[12px] font-semibold" style={{ color: 'var(--z-muted)' }}>km</span>}
           </div>
           <p className="text-[11px] font-semibold mt-1" style={{ color: visColor }}>{visLabel}</p>
+          <p className="text-[11px] leading-snug mt-1" style={{ color: 'var(--z-muted)' }}>
+            {readingTag}
+            {metarVis !== null && <><br />{metarTag}: {formatVisibility(metarVis)}</>}
+          </p>
         </div>
 
         {/* Horizon + animated mist bands */}
@@ -102,14 +122,14 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
         <div className="flex items-center gap-1.5 relative z-10">
           <Cloud className="w-3.5 h-3.5" style={{ color: cloudColor }} />
           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            {tr('Techo de nubes', 'Cloud ceiling', 'Teto de nuvens')}
+            {tr('Base de nubes (estimada)', 'Cloud base (estimate)', 'Base das nuvens (estimada)')}
           </span>
         </div>
 
         <div className="relative z-10">
           <div className="flex items-baseline gap-1">
             <span className="text-[32px] font-bold tracking-tight leading-none tabular-nums" style={{ color: cloudColor }}>
-              {cloudBase === null ? '—' : cloudBase >= 10000 ? '10k+' : `~${cloudBase.toLocaleString('es')}`}
+              {cloudBase === null ? '—' : cloudBase >= 10000 ? '10k+' : `~${cloudBase.toLocaleString('en-US')}`}
             </span>
             {cloudBase !== null && <span className="text-[12px] font-semibold" style={{ color: 'var(--z-muted)' }}>ft</span>}
           </div>
@@ -120,8 +140,10 @@ export default function AtmosphereCards({ visibility, cloudBase, clouds = null }
           {cloudBase === null
             ? tr('Base estimada sin lectura.', 'No cloud base reading.', 'Sem leitura da base de nuvens.')
             : cloudBase >= 1500
-              ? tr('Amplio margen por encima de 400 ft AGL.', 'Wide margin above 400 ft AGL.', 'Ampla margem acima de 400 ft AGL.')
+              ? tr('Estimación; contrasta con el cielo observado.', 'Estimate; compare with the observed sky.', 'Estimativa; compare com o céu observado.')
               : tr('Nubosidad cercana al techo de operación.', 'Clouds close to your operating ceiling.', 'Nuvens próximas ao teto de operação.')}
+          <br />{readingTag}
+          {metar && <><br />{metarTag}: {metarCeil === null ? tr('techo sin dato', 'ceiling not reported', 'teto sem dado') : metarCeil === 'none' ? tr('sin techo', 'no ceiling', 'sem teto') : `${tr('techo', 'ceiling', 'teto')} ${metarCeil.toLocaleString('en-US')} ft`}</>}
         </p>
       </div>
     </div>

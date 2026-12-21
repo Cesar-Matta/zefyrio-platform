@@ -73,7 +73,7 @@ export default function FlightsMapView({
     const d = f.drone_id ? drones.find((x) => x.id === f.drone_id) : null;
     const parts = [
       f.place_name || 'Vuelo',
-      new Date(f.started_at).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }),
+      new Date(f.started_at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
       hasRealTime(f) ? formatHours(flightSeconds(f)) : null,
       d ? droneLabel(d) : f.drone_label,
     ];

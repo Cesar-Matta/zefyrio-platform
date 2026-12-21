@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { DroneLimits } from '@/lib/limits';
+import type { KpReading } from '@/lib/api/kp';
 
 // Drone-only HUD — single profile for now. Type kept for future expansion.
 export type PilotProfile = 'dron';
@@ -65,6 +66,15 @@ export interface TelemetryData {
   kpIndex: number | null;
   kpTime?: string | null;    // ISO start of the 3-hour block kpIndex describes
   kpSource?: string | null;  // 'NOAA SWPC' or 'GFZ Potsdam'
+  /** kpIndex is the last value saved on this device: no source answered now. */
+  kpSaved?: boolean;
+  /** Every official reading kpIndex was chosen from (the highest one wins). */
+  kpReadings?: KpReading[];
+  kpSpread?: number | null;
+  /** Seconds east of UTC at the place; null when no source gave its time zone. */
+  utcOffsetSec?: number | null;
+  /** ISO time of the weather values. */
+  observedAt?: string | null;
   visibility: string | null;  // km
   temperature: number;
   feelsLike: number | null;

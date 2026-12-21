@@ -1,70 +1,35 @@
 "use client";
 // SKILL: api-patterns | frontend-developer
-// NotamAlert — Critical NOTAMs Dashboard Widget
+// NotamAlert — real NOTAMs around the pilot. Zones are not NOTAMs: they are
+// listed in NoFlyZones. With no NOTAM source the card says so.
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Clock, ChevronRight, Info } from 'lucide-react';
 import type { NotamItem } from '@/lib/types/api';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
-import { notamsUrl } from '@/lib/countryCode';
-import { formatAirac } from '@/lib/airac';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeNotamText } from '@/lib/i18n/localizeDynamic';
 
-export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
+const MAX_SHOWN = 10;
+
+export default function NotamAlert({ notices }: { notices: NotamItem[] }) {
   const { tr, locale } = useTranslation();
-  const [notams, setNotams] = useState<NotamItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const notams = notices.slice(0, MAX_SHOWN);
   const [selected, setSelected] = useState<NotamItem | null>(null);
 
   const fmtDate = (iso?: string) => {
     if (!iso) return null;
-    try { return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }); }
+    try { return new Date(iso).toLocaleString(locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es-CO', { dateStyle: 'medium', timeStyle: 'short' }); }
     catch { return iso; }
   };
 
-  useEffect(() => {
-    const DRONE_RADIUS_NM = 15;
-    const fetchNotams = async () => {
-      try {
-        const res = await fetch(await notamsUrl(lat, lon, DRONE_RADIUS_NM));
-        const data = await res.json();
-        if (data.items) {
-          // ZEF-04: Only show genuine NOTAMs here — never duplicate static AIP/Aerocivil
-          // airspace zones that are already rendered in NoFlyZones above.
-          const seen = new Set<string>();
-          const nearby = (data.items as NotamItem[]).filter(n => {
-            const props = n.properties as { distanceNm?: number; airspaceType?: number; notamNumber?: string; notamEvent?: { type?: string } };
-            const evType = props.notamEvent?.type;
-            if (evType === 'AIP' || evType === 'AEROCIVIL' || typeof props.airspaceType === 'number') return false;
-            const d = props.distanceNm;
-            if (d != null && d > DRONE_RADIUS_NM) return false;
-            const key = (props.notamNumber || '').trim().toUpperCase();
-            if (key && seen.has(key)) return false;
-            if (key) seen.add(key);
-            return true;
-          });
-          setNotams(nearby.slice(0, 5));
-        }
-      } catch (error) {
-        console.error("NotamAlert fetch error:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchNotams();
-  }, [lat, lon]);
-
-  if (loading) return (
-    <div className="glass-panel p-4 rounded-3xl animate-pulse">
-      <div className="h-4 w-24 bg-white/10 rounded mb-4"></div>
-      <div className="h-10 w-full bg-white/5 rounded italic text-[10px] flex items-center px-4">
-        {tr('Consultando avisos NOTAM…', 'Checking NOTAM notices…', 'Consultando avisos NOTAM…')}
-      </div>
-    </div>
-  );
-
-  if (notams.length === 0) return null;
+  if (notams.length === 0) {
+    return (
+      <p className="text-[12px] rounded-2xl px-4 py-3" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}>
+        {tr('No tenemos NOTAM publicados para esta zona. Consulta los NOTAM vigentes en la fuente oficial antes de volar.', 'We have no published NOTAMs for this area. Check current NOTAMs with the official source before flying.', 'Não temos NOTAM publicados para esta área. Consulte os NOTAM vigentes na fonte oficial antes de voar.')}
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3 animate-in fade-in slide-in-from-bottom duration-500">
@@ -74,7 +39,7 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
           {tr('NOTAMs Críticos (Área 15nm)', 'Critical NOTAMs (15nm Area)', 'NOTAMs Críticos (Área 15nm)')}
         </h3>
         <span className="ml-auto text-[9px] bg-[var(--color-system-orange)]/10 text-[var(--color-system-orange)] px-2 py-0.5 rounded-full font-bold">
-          {notams.length} {tr('ACTIVOS', 'ACTIVE', 'ATIVOS')}
+          {notices.length} {tr('ACTIVOS', 'ACTIVE', 'ATIVOS')}
         </span>
       </div>
 
@@ -98,11 +63,7 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
                 </span>
                 <div className="flex items-center gap-1 text-[9px] text-[var(--z-muted)]">
                   <Clock className="w-3 h-3" />
-                  <span>{notam.properties.notamEvent?.type === 'AIP'
-                    ? `AIRAC: ${formatAirac(notam.properties.notamEvent.effectiveStart)}`
-                    : notam.properties.notamEvent?.type === 'AEROCIVIL'
-                    ? `${tr('ACTUALIZADO', 'UPDATED', 'ATUALIZADO')}: ${notam.properties.notamEvent.effectiveStart ? formatAirac(notam.properties.notamEvent.effectiveStart) : '—'}`
-                    : `${tr('EFECTIVO', 'EFFECTIVE', 'EFETIVO')}: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString(locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</span>
+                  <span>{`${tr('EFECTIVO', 'EFFECTIVE', 'EFETIVO')}: ${notam.properties.notamEvent?.effectiveStart ? new Date(notam.properties.notamEvent.effectiveStart).toLocaleDateString(locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</span>
                 </div>
               </div>
               
@@ -124,14 +85,11 @@ export default function NotamAlert({ lat, lon }: { lat: number, lon: number }) {
             onClose={() => setSelected(null)}
             icon={Info}
             accent="var(--color-system-orange)"
-            badge={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? tr('ZONA OFICIAL', 'OFFICIAL ZONE', 'ZONA OFICIAL') : 'NOTAM'}
+            badge="NOTAM"
             title={localizeNotamText(selected.properties.notamNumber, locale)}
             subtitle={ev?.location || undefined}
             body={localizeNotamText(ev?.text, locale) || tr('Sin descripción disponible.', 'No description available.', 'Sem descrição disponível.')}
-            fields={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? [
-              { label: tr('País', 'Country', 'País'), value: ev?.location, mono: true },
-              { label: ev?.type === 'AIP' ? tr('Edición AIRAC', 'AIRAC Edition', 'Edição AIRAC') : tr('Actualizado', 'Updated', 'Atualizado'), value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
-            ] : [
+            fields={[
               { label: tr('Ubicación', 'Location', 'Localização'), value: ev?.location, mono: true },
               { label: tr('Vigente desde', 'Effective from', 'Vigente desde'), value: fmtDate(ev?.effectiveStart), mono: true },
               { label: tr('Vigente hasta', 'Effective until', 'Vigente até'), value: fmtDate(ev?.effectiveEnd), mono: true },

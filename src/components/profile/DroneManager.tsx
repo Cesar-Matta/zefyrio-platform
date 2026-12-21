@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Loader2, Search, Wind, Clock, Radio, Scale, Check } from 'lucide-react';
 import { saveDrone, deleteDrone, droneLabel, daysUntil, removeFiles, type Drone } from '@/lib/api/pilot';
-import { usePilotData, patchPilotData, stateMessage } from './usePilotData';
+import { usePilotData, usePilotSettings, savePilotSettings, patchPilotData, stateMessage } from './usePilotData';
+import ConfirmDelete from '@/components/ui/ConfirmDelete';
 import { Group, TextRow, SelectRow, Row, TextArea, Button, Note } from '@/components/ui/Form';
 import PhotoStrip from './PhotoStrip';
 import { DRONE_LIMITS } from '@/lib/limits';
@@ -188,6 +189,7 @@ function DroneRow({ drone, onOpen }: { drone: Drone; onOpen: () => void }) {
 function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_id'>; canSave: boolean; onDone: () => void }) {
   const { tr } = useTranslation();
   const { drones } = usePilotData();
+  const pilotSettings = usePilotSettings();
   const [d, setD] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -297,16 +299,29 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
   };
 
   const remove = async () => {
-    if (!window.confirm(tr('¿Borrar este dron? Los vuelos ya registrados conservan su nombre.', 'Delete this drone? Previously logged flights keep its name.', 'Excluir este drone? Os voos já registrados mantêm o nome.'))) return;
     setSaving(true);
+    setError(null);
     const res = await deleteDrone(d.id);
     setSaving(false);
     if (res.data) {
       const files = Array.from(new Set([...initial.photo_paths, ...d.photo_paths]));
       if (files.length) removeFiles(files);
       patchPilotData({ drones: drones.filter((x) => x.id !== d.id) });
+      // Its batteries and tasks belong to no other drone and could not be reached any more.
+      const s = pilotSettings;
+      const cleaned = await savePilotSettings({
+        batteries: (s.batteries ?? []).filter((b) => b.droneId !== d.id),
+        maintenance: (s.maintenance ?? []).filter((m) => m.droneId !== d.id),
+        maintenanceTasks: (s.maintenanceTasks ?? []).filter((t) => t.droneId !== d.id),
+        maintenanceTaskDroneIds: (s.maintenanceTaskDroneIds ?? []).filter((id) => id !== d.id),
+        ...(s.defaultDroneId === d.id ? { defaultDroneId: null } : {}),
+      });
+      if (!cleaned) console.warn('[drones] the deleted drone left batteries or tasks behind');
       onDone();
-    } else setError(stateMessage(res.state) ?? tr('No se pudo borrar el dron.', 'Could not delete drone.', 'Não foi possível excluir o drone.'));
+      return true;
+    }
+    setError(stateMessage(res.state) ?? tr('No se pudo borrar el dron.', 'Could not delete drone.', 'Não foi possível excluir o drone.'));
+    return false;
   };
 
   const CATEGORY_DEFAULTS: Record<DroneCategory, { mtowG: number; flightTimeMin: number; cruiseSpeedKmh: number; radioRangeKm: number; maxWindKmh: number }> = {
@@ -746,9 +761,16 @@ function DroneEditor({ initial, canSave, onDone }: { initial: Omit<Drone, 'user_
                   <input type="checkbox" className="ml-auto w-5 h-5" checked={d.retired} onChange={(e) => up({ retired: e.target.checked })} />
                 </Row>
               </Group>
-              <Button full tone="danger" onClick={remove} disabled={saving || !canSave}>
+              <ConfirmDelete
+                className="w-full h-11 rounded-xl text-[15px] font-semibold"
+                disabled={saving || !canSave}
+                label={tr('Borrar dron', 'Delete drone', 'Excluir drone')}
+                question={tr('¿Borrar este dron con sus baterías y tareas de mantenimiento? Los vuelos ya registrados conservan su nombre.', 'Delete this drone with its batteries and maintenance tasks? Logged flights keep its name.', 'Excluir este drone com suas baterias e tarefas de manutenção? Os voos já registrados mantêm o nome.')}
+                onDelete={remove}
+                done={tr('Dron eliminado.', 'Drone deleted.', 'Drone excluído.')}
+              >
                 {tr('Borrar dron', 'Delete drone', 'Excluir drone')}
-              </Button>
+              </ConfirmDelete>
             </>
           )}
         </div>

@@ -5,6 +5,8 @@ import { DRONE_LIMITS } from '@/lib/limits';
 import { judgeHours, bestWindow, type HourStatus } from '@/lib/bestHours';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeText } from '@/lib/i18n/localizeDynamic';
+import { placeDayWord, placeHour12, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 
 const TONE: Record<HourStatus, string> = {
   GO: 'var(--color-system-green)',
@@ -12,16 +14,12 @@ const TONE: Record<HourStatus, string> = {
   'NO-GO': 'var(--color-system-red)',
 };
 
-// Device's local time, like the wind table.
-const hourLabel = (iso: string) => {
-  const h = new Date(iso).getHours();
-  return `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
-};
-
 export default function BestHours({ lat, lon, droneName }: { lat: number; lon: number; droneName: string | null }) {
   const data = useStore(s => s.telemetryData);
   const { tr, locale } = useTranslation();
   const [sel, setSel] = useState<number | null>(null);
+  const clock = usePlaceClock();
+  const hourLabel = (t: string | number) => placeHour12(t, clock);
 
   const WORD_LOC: Record<HourStatus, string> = {
     GO: tr('Apto', 'Go', 'Apto'),
@@ -39,7 +37,7 @@ export default function BestHours({ lat, lon, droneName }: { lat: number; lon: n
 
   const win = bestWindow(verdicts);
   // e.g. MET Norway gives no hourly visibility: say so instead of "no hours".
-  const gap = verdicts.find(v => v.dataGap && !v.night);
+  const gap = verdicts.find(v => v.dataGap && v.daylight);
   const pick = sel !== null && sel < verdicts.length ? verdicts[sel] : null;
   const custom = data?.limits && (data.limits.gustsKmh !== DRONE_LIMITS.gustsKmh || data.limits.wind120mKmh !== DRONE_LIMITS.wind120mKmh);
 
@@ -49,7 +47,7 @@ export default function BestHours({ lat, lon, droneName }: { lat: number; lon: n
         <h3 className="text-sm font-medium" style={{ color: 'var(--z-text)' }}>{tr('Mejores horas para volar', 'Best hours to fly', 'Melhores horários para voar')}</h3>
         <p className="text-xs mt-0.5" style={{ color: 'var(--z-muted)' }}>
           {win
-            ? `${tr('Mejor tramo con luz:', 'Best daylight window:', 'Melhor janela com luz:')} ${new Date(verdicts[win.start].time).getDate() !== new Date().getDate() ? tr('mañana, ', 'tomorrow, ', 'amanhã, ') : tr('hoy, ', 'today, ', 'hoje, ')}${hourLabel(verdicts[win.start].time)} ${tr('a', 'to', 'às')} ${hourLabel(new Date(Date.parse(verdicts[win.end].time) + 3_600_000).toISOString())}`
+            ? `${tr('Mejor tramo con luz:', 'Best daylight window:', 'Melhor janela com luz:')} ${placeDayWord(verdicts[win.start].time, clock, locale).toLowerCase()}, ${hourLabel(verdicts[win.start].time)} ${tr('a', 'to', 'às')} ${hourLabel(Date.parse(verdicts[win.end].time) + 3_600_000)} (${zoneLabel(clock)})`
             : gap
               ? tr(`No podemos marcar horas aptas: el pronóstico por horas no trae ${gap.reason.replace('Sin dato de ', '')}.`, 'Cannot highlight safe hours: hourly forecast is missing data.', 'Não é possível marcar horários aptos: faltam dados na previsão por hora.')
               : tr('En las próximas 24 horas no hay horas aptas con luz de día.', 'No safe daylight hours in the next 24 hours.', 'Nas próximas 24 horas não há horários aptos com luz do dia.')}
@@ -64,7 +62,7 @@ export default function BestHours({ lat, lon, droneName }: { lat: number; lon: n
               type="button"
               onClick={() => setSel(sel === i ? null : i)}
               aria-pressed={sel === i}
-              aria-label={`${hourLabel(v.time)}: ${WORD_LOC[v.status]}${v.night ? tr(', de noche', ', night', ', noite') : ''}. ${v.reason}`}
+              aria-label={`${hourLabel(v.time)}: ${WORD_LOC[v.status]}${v.night ? tr(', de noche', ', night', ', noite') : ''}. ${localizeText(v.reason, locale)}`}
               className="w-9 min-h-11 shrink-0 flex flex-col items-center justify-end gap-1 rounded-md pb-1 pt-1"
               style={{ outline: sel === i ? '2px solid var(--z-text)' : 'none', outlineOffset: -2 }}
             >
@@ -85,6 +83,7 @@ export default function BestHours({ lat, lon, droneName }: { lat: number; lon: n
         {custom && droneName
           ? tr(`Con los límites de viento de tu ${droneName}.`, `Using wind limits for your ${droneName}.`, `Usando os limites de vento do seu ${droneName}.`)
           : tr('Con los límites de viento de la app.', 'Using default app wind limits.', 'Usando os limites de vento do app.')}{' '}
+        {tr(`Horas del lugar (${zoneLabel(clock)}).`, `Local time of the place (${zoneLabel(clock)}).`, `Horário do local (${zoneLabel(clock)}).`)}{' '}
         {tr('Solo mira el clima: las zonas restringidas siguen aplicando.', 'Weather only: restricted airspace still applies.', 'Apenas clima: áreas restritas continuam valendo.')}
       </p>
     </section>

@@ -7,8 +7,10 @@ import { useMemo, useState } from 'react';
 import {
   BatteryCharging, Plus, Minus, AlertTriangle, CheckCircle2, Trash2, Wrench, Zap, History,
 } from 'lucide-react';
-import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
-import { droneLabel, saveProfile } from '@/lib/api/pilot';
+import { usePilotData, usePilotSettings, savePilotSettings } from './usePilotData';
+import { droneLabel } from '@/lib/api/pilot';
+import ConfirmDelete from '@/components/ui/ConfirmDelete';
+import { toast } from '@/lib/toast';
 import {
   batteryAssessment, defaultTasksForDrone, localizeTaskTitle, maintenanceTargetLabel,
   type DroneBattery, type MaintenanceTask, type MaintenanceLogEntry, type MaintenanceTargetType,
@@ -34,13 +36,14 @@ function fmtDate(iso: string | null, locale: Locale, emptyLabel: string): string
 
 export default function BatteryManager() {
   const { tr, locale } = useTranslation();
-  const { drones, profile, profileState } = usePilotData();
+  const { drones } = usePilotData();
   const settings = usePilotSettings();
   const activeDrones = useMemo(() => drones.filter((d) => !d.retired), [drones]);
   const [selectedDroneId, setSelectedDroneId] = useState<string>(() => activeDrones[0]?.id ?? 'general');
 
   const batteries: DroneBattery[] = settings.batteries ?? [];
   const savedTasks: MaintenanceTask[] = settings.maintenanceTasks ?? [];
+  const configuredTaskDrones = settings.maintenanceTaskDroneIds ?? [];
   const maintLog: MaintenanceLogEntry[] = settings.maintenanceLog ?? [];
   const legacyMaint = settings.maintenance ?? [];
 
@@ -76,21 +79,17 @@ export default function BatteryManager() {
     maintenanceTasks: MaintenanceTask[];
     maintenanceLog: MaintenanceLogEntry[];
   }>) => {
-    const nextSettings = { ...settings, ...patch };
-    patchPilotData({ localSettings: nextSettings });
-    if (profile && profileState === 'live') {
-      void saveProfile({ ...profile, settings: nextSettings }).then((res) => {
-        if (res.data) patchPilotData({ profile: res.data });
-      }).catch(() => {});
-    }
+    void savePilotSettings({ ...patch, ...(patch.maintenanceTasks ? { maintenanceTaskDroneIds: [...new Set([...configuredTaskDrones, selectedDroneId])] } : {}) }).then((ok) => {
+      if (!ok) toast(tr('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.', 'Could not save. Check your connection and try again.', 'Não foi possível salvar. Verifique sua conexão e tente novamente.'), 'error');
+    });
   };
 
   // Tasks for currently selected drone (seeds defaults cleanly if none customized yet)
   const droneTasks = useMemo(() => {
     const existing = savedTasks.filter((t) => t.droneId === selectedDroneId);
-    if (existing.length > 0) return existing;
+    if (existing.length > 0 || configuredTaskDrones.includes(selectedDroneId)) return existing;
     return defaultTasksForDrone(selectedDroneId, legacyMaint.find((m) => m.droneId === selectedDroneId), locale);
-  }, [savedTasks, selectedDroneId, legacyMaint, locale]);
+  }, [savedTasks, configuredTaskDrones, selectedDroneId, legacyMaint, locale]);
 
   const ensureDroneTasksInStore = (updatedDroneTasks: MaintenanceTask[]) => {
     const others = savedTasks.filter((t) => t.droneId !== selectedDroneId);
@@ -147,11 +146,6 @@ export default function BatteryManager() {
       };
     });
     persist({ batteries: next });
-  };
-
-  const removeBattery = (id: string) => {
-    if (!window.confirm(tr('¿Eliminar esta batería del registro?', 'Remove this battery from the log?', 'Excluir esta bateria do registro?'))) return;
-    persist({ batteries: batteries.filter((b) => b.id !== id) });
   };
 
   const selectedDrone = activeDrones.find((d) => d.id === selectedDroneId) ?? null;
@@ -227,12 +221,6 @@ export default function BatteryManager() {
     setTaskBatteryId('');
     setTaskCustomTarget('');
     setAddingTask(false);
-  };
-
-  const deleteTask = (taskId: string) => {
-    if (!window.confirm(tr('¿Eliminar esta tarea de mantenimiento?', 'Delete this maintenance task?', 'Excluir esta tarefa de manutenção?'))) return;
-    const nextForDrone = droneTasks.filter((t) => t.id !== taskId);
-    persist({ maintenanceTasks: ensureDroneTasksInStore(nextForDrone) });
   };
 
   const openLogTask = (task: MaintenanceTask) => {
@@ -408,15 +396,12 @@ export default function BatteryManager() {
                       {b.serial ? ` · ${b.serial}` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeBattery(b.id)}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center"
-                    style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-system-red)' }}
-                    aria-label={`${tr('Eliminar', 'Delete', 'Excluir')} ${b.label}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <ConfirmDelete
+                    label={`${tr('Eliminar', 'Delete', 'Excluir')} ${b.label}`}
+                    question={tr(`¿Eliminar la batería «${b.label}» del registro?`, `Remove battery “${b.label}” from the log?`, `Excluir a bateria «${b.label}» do registro?`)}
+                    onDelete={() => savePilotSettings({ batteries: batteries.filter((x) => x.id !== b.id) })}
+                    done={tr('Batería eliminada.', 'Battery deleted.', 'Bateria excluída.')}
+                  />
                 </div>
 
                 {/* Health bar */}
@@ -568,15 +553,12 @@ export default function BatteryManager() {
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="font-data font-bold" style={{ color }}>{since.toFixed(1)} / {task.intervalHours} h</span>
-                    <button
-                      type="button"
-                      onClick={() => deleteTask(task.id)}
-                      className="w-6 h-6 rounded-md flex items-center justify-center"
-                      style={{ color: 'var(--z-muted)' }}
-                      aria-label={`${tr('Eliminar tarea', 'Delete task', 'Excluir tarefa')} ${title}`}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    <ConfirmDelete
+                      label={`${tr('Eliminar tarea', 'Delete task', 'Excluir tarefa')} ${title}`}
+                      question={tr(`¿Eliminar la tarea «${title}»?`, `Delete the task “${title}”?`, `Excluir a tarefa «${title}»?`)}
+                      onDelete={() => savePilotSettings({ maintenanceTasks: ensureDroneTasksInStore(droneTasks.filter((x) => x.id !== task.id)), maintenanceTaskDroneIds: [...new Set([...configuredTaskDrones, selectedDroneId])] })}
+                      done={tr('Tarea eliminada.', 'Task deleted.', 'Tarefa excluída.')}
+                    />
                   </div>
                 </div>
 

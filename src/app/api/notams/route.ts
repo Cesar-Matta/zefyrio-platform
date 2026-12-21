@@ -83,17 +83,29 @@ async function fetchFaaArcGisZones(lat: number, lon: number, radiusNm: number): 
       spatialReference: { wkid: 4326 },
     }));
     const baseUrl = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services';
-    const params = `f=geojson&geometryType=esriGeometryEnvelope&geometry=${geom}&inSR=4326&outSR=4326&outFields=CLASS,NAME,IDENT,TYPE_CODE,LOWER_VAL,UPPER_VAL`;
+    const params = `f=geojson&geometryType=esriGeometryEnvelope&geometry=${geom}&inSR=4326&outSR=4326&geometryPrecision=5`;
+    // Each layer has its own fields: asking the special-use layer for CLASS made
+    // it answer an error, so restricted and prohibited areas were never read.
+    // Class E is never a drone limit here and made the answer several MB.
+    const classQuery = `&where=${encodeURIComponent("CLASS IN ('B','C','D')")}&outFields=CLASS,NAME,IDENT,LOWER_VAL,UPPER_VAL`;
+    const suaQuery = '&where=1%3D1&outFields=NAME,TYPE_CODE,LOWER_VAL,UPPER_VAL';
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6500);
     const [classRes, suaRes] = await Promise.all([
-      fetch(`${baseUrl}/Class_Airspace/FeatureServer/0/query?${params}`, { signal: ctrl.signal }).catch(() => null),
-      fetch(`${baseUrl}/Special_Use_Airspace/FeatureServer/0/query?${params}`, { signal: ctrl.signal }).catch(() => null),
+      fetch(`${baseUrl}/Class_Airspace/FeatureServer/0/query?${params}${classQuery}`, { signal: ctrl.signal }).catch(() => null),
+      fetch(`${baseUrl}/Special_Use_Airspace/FeatureServer/0/query?${params}${suaQuery}`, { signal: ctrl.signal }).catch(() => null),
+    ]);
+    // Both lists or none: with only one, a restricted zone could be missing
+    // from an answer marked as verified.
+    if (!classRes?.ok || !suaRes?.ok) { clearTimeout(timer); return null; }
+    const [classJson, suaJson] = await Promise.all([
+      classRes.json() as Promise<{ features?: FaaArcGisFeature[] }>,
+      suaRes.json() as Promise<{ features?: FaaArcGisFeature[] }>,
     ]);
     clearTimeout(timer);
-
-    if ((!classRes || !classRes.ok) && (!suaRes || !suaRes.ok)) return null;
+    // ArcGIS answers errors with status 200 and no feature list.
+    if (!Array.isArray(classJson.features) || !Array.isArray(suaJson.features)) return null;
 
     const out: AirspaceFeature[] = [];
     const parseFeet = (v: unknown): number | undefined => {
@@ -105,9 +117,8 @@ async function fetchFaaArcGisZones(lat: number, lon: number, radiusNm: number): 
       return undefined;
     };
 
-    if (classRes && classRes.ok) {
-      const json = await classRes.json() as { features?: FaaArcGisFeature[] };
-      for (const f of json.features ?? []) {
+    {
+      for (const f of classJson.features) {
         const cls = f.properties?.CLASS;
         const type = cls === 'B' || cls === 'C' ? 7 : cls === 'D' ? 4 : null;
         if (!type || !f.geometry) continue;
@@ -125,9 +136,8 @@ async function fetchFaaArcGisZones(lat: number, lon: number, radiusNm: number): 
       }
     }
 
-    if (suaRes && suaRes.ok) {
-      const json = await suaRes.json() as { features?: FaaArcGisFeature[] };
-      for (const f of json.features ?? []) {
+    {
+      for (const f of suaJson.features) {
         const tc = f.properties?.TYPE_CODE;
         const type = tc === 'P' ? 3 : tc === 'R' ? 1 : (tc === 'D' || tc === 'W' || tc === 'A') ? 2 : null;
         if (!type || !f.geometry) continue;

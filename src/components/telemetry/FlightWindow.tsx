@@ -11,7 +11,8 @@ interface FlightWindowProps {
     sunset: string | null;
     progressPercent: number | null;
   };
-  className?: string;
+  /** Time zone of the hours shown, e.g. "UTC−5". */
+  zone: string;
 }
 
 function parseHm(hm: string | null): number | null {
@@ -31,7 +32,7 @@ function fmtHm(totalMin: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export default function FlightWindow({ sun, className = "" }: FlightWindowProps) {
+export default function FlightWindow({ sun, zone }: FlightWindowProps) {
   const { t, tr } = useTranslation();
   const [selectedWindow, setSelectedWindow] = useState<string | null>(null);
   const known = sun.progressPercent !== null && sun.sunrise !== null && sun.sunset !== null;
@@ -147,7 +148,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
     : [];
 
   return (
-    <div className={`flex flex-col gap-4 ${className}`}>
+    <div className="flex flex-col gap-4">
       {/* Hero Animated Solar Arc Card */}
       <section
         className="rounded-[26px] p-5 flex flex-col gap-4 relative overflow-hidden theme-transition"
@@ -162,7 +163,7 @@ export default function FlightWindow({ sun, className = "" }: FlightWindowProps)
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--z-muted)' }}>
-              {t('telem_flight_window')}
+              {t('telem_flight_window')} · {zone}
             </p>
             <p className="text-[26px] font-extrabold tracking-tight leading-tight mt-1 tabular-nums" style={{ color: 'var(--z-text)' }}>
               {daylightMin !== null

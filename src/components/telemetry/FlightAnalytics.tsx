@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import {
-  TrendingUp, Printer, Share2, Check, Award, Clock, MapPin, BatteryCharging,
+  TrendingUp, Printer, Share2, Award, Clock, MapPin, BatteryCharging,
   Wind, Thermometer, Zap,
 } from "lucide-react";
 import DroneIcon from "@/components/ui/DroneIcon";
@@ -18,6 +18,8 @@ import { computeTotals, formatHours, type TotalsRow, type PeriodBucket } from "@
 import { fromFt } from "@/lib/flightForm";
 import { printPilotCard, buildPilotShareText } from "@/lib/pilotCardPrint";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { shareText } from '@/lib/shareText';
+import { toast } from '@/lib/toast';
 
 const MILESTONES_H = [5, 10, 25, 50, 100, 250, 500, 1000];
 
@@ -154,11 +156,11 @@ function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMont
 
       {picked && (
         <div className="flex items-center justify-between text-[12px] pt-2 border-t" style={{ borderColor: 'var(--z-border)' }}>
-          <span className="capitalize font-medium" style={{ color: 'var(--z-text)' }}>{picked.label}</span>
+          <span className="inline-block first-letter:uppercase font-medium" style={{ color: 'var(--z-text)' }}>{picked.label}</span>
           <span className="font-data font-semibold" style={{ color: 'var(--z-cyan)' }}>
             {picked.flights > 0
-              ? `${formatHours(picked.seconds)} · ${picked.flights} ${picked.flights === 1 ? 'vuelo' : 'vuelos'}`
-              : 'Sin vuelos'}
+              ? `${formatHours(picked.seconds)} · ${picked.flights} ${picked.flights === 1 ? tr('vuelo', 'flight', 'voo') : tr('vuelos', 'flights', 'voos')}`
+              : tr('Sin vuelos', 'No flights', 'Sem voos')}
           </span>
         </div>
       )}
@@ -169,7 +171,6 @@ function PeriodChart({ byDay, byMonth, byYear }: { byDay: PeriodBucket[]; byMont
 export default function FlightAnalytics() {
   const { tr, locale } = useTranslation();
   const [sessions, setSessions] = useState<FlightSessionRow[]>(loadCachedSessions);
-  const [copied, setCopied] = useState(false);
   const { drones, profile, documents } = usePilotData();
   const pilotSettings = usePilotSettings();
   const income = useMemo(() => computeMonthlyIncome(pilotSettings.quotes ?? []), [pilotSettings.quotes]);
@@ -180,7 +181,8 @@ export default function FlightAnalytics() {
   const totals = useMemo(() => computeTotals(sessions, {
     priorHours: profile?.prior_hours ?? 0,
     droneNames: Object.fromEntries(drones.map((d) => [d.id, droneLabel(d)])),
-  }), [sessions, drones, profile?.prior_hours]);
+    locale,
+  }), [sessions, drones, profile?.prior_hours, locale]);
 
   useEffect(() => {
     fetchSessions().then(({ rows }) => setSessions(rows));
@@ -191,15 +193,10 @@ export default function FlightAnalytics() {
 
   const handleShare = async () => {
     const text = buildPilotShareText(profile?.full_name || tr('Piloto', 'Pilot', 'Piloto'), totals, locale);
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: tr('Resumen de vuelos con dron · Zefyrio', 'Drone flight summary · Zefyrio', 'Resumo de voos com drone · Zefyrio'), text });
-        return;
-      }
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    const how = await shareText(tr('Resumen de vuelos con dron · Zefyrio', 'Drone flight summary · Zefyrio', 'Resumo de voos com drone · Zefyrio'), text);
+    if (how === 'cancelled') return;
+    if (how === 'failed') { toast(tr('Este navegador no permite compartir ni copiar. Usa el botón PDF.', 'This browser cannot share or copy. Use the PDF button.', 'Este navegador não permite compartilhar nem copiar. Use o botão PDF.'), 'error'); return; }
+    toast(how === 'shared' ? tr('Compartido.', 'Shared.', 'Compartilhado.') : tr('Resumen copiado: pégalo donde quieras.', 'Summary copied: paste it anywhere.', 'Resumo copiado: cole onde quiser.'));
   };
 
   const handlePrint = () => {
@@ -243,7 +240,7 @@ export default function FlightAnalytics() {
         <div className="flex items-center gap-2">
           <TrendingUp className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
           <span className="text-[15px] font-bold tracking-tight" style={{ color: 'var(--z-text)' }}>
-            Analítica de vuelo
+            {tr('Analítica de vuelo', 'Flight analytics', 'Análise de voo')}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -253,8 +250,8 @@ export default function FlightAnalytics() {
             className="flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold"
             style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-text)' }}
           >
-            {copied ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--color-system-green)' }} /> : <Share2 className="w-3.5 h-3.5" />}
-            {copied ? tr('Copiado', 'Copied', 'Copiado') : tr('Compartir', 'Share', 'Compartilhar')}
+            <Share2 className="w-3.5 h-3.5" />
+            {tr('Compartir', 'Share', 'Compartilhar')}
           </button>
           <button
             type="button"
@@ -286,7 +283,7 @@ export default function FlightAnalytics() {
             </p>
             {totals.priorHours > 0 && (
               <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
-                {formatHours(totals.seconds)} {tr('en Zefyrio', 'in Zefyrio', 'no Zefyrio')} + {totals.priorHours} h {tr('previas', 'prior', 'anteriores')}
+                {formatHours(totals.seconds)} {tr('en Zefyrio', 'in Zefyrio', 'no Zefyrio')} + {totals.priorHours} h {tr('previas anotadas en tu perfil (no están en la lista)', 'prior, entered in your profile (not in the list)', 'anteriores, anotadas no seu perfil (não estão na lista)')}
               </p>
             )}
           </div>
@@ -323,12 +320,12 @@ export default function FlightAnalytics() {
         <div className="rounded-[22px] p-3.5 flex flex-col justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <div className="flex items-center gap-1.5">
             <DroneIcon className="w-4 h-4" style={{ color: 'var(--z-cyan)' }} />
-            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Operaciones</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Operaciones', 'Operations', 'Operações')}</span>
           </div>
           <div>
             <p className="text-[28px] font-bold leading-none tabular-nums" style={{ color: 'var(--z-text)' }}>{totals.flights}</p>
             <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
-              vuelos · {totals.activeDays} {totals.activeDays === 1 ? 'día activo' : 'días activos'}
+              {tr('vuelos en Zefyrio', 'flights in Zefyrio', 'voos no Zefyrio')} · {totals.activeDays} {totals.activeDays === 1 ? tr('día activo', 'active day', 'dia ativo') : tr('días activos', 'active days', 'dias ativos')}
             </p>
           </div>
         </div>
@@ -336,12 +333,12 @@ export default function FlightAnalytics() {
         <div className="rounded-[22px] p-3.5 flex flex-col justify-between gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>
           <div className="flex items-center gap-1.5">
             <MapPin className="w-4 h-4" style={{ color: 'var(--color-system-green)' }} />
-            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>Territorio</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>{tr('Territorio', 'Territory', 'Território')}</span>
           </div>
           <div>
             <p className="text-[28px] font-bold leading-none tabular-nums" style={{ color: 'var(--z-text)' }}>{totals.places}</p>
             <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
-              {totals.places === 1 ? 'lugar volado' : 'lugares volados'}
+              {totals.places === 1 ? tr('lugar volado', 'place flown', 'local voado') : tr('lugares volados', 'places flown', 'locais voados')}
             </p>
           </div>
         </div>
@@ -433,17 +430,17 @@ export default function FlightAnalytics() {
       {income.totalQuotes > 0 && (
         <div className="rounded-[22px] p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', boxShadow: 'var(--z-shadow)' }}>
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-bold" style={{ color: 'var(--z-text)' }}>Ingresos del mes (Cotizador)</p>
-            <span className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>{income.totalPaidCount} pagadas</span>
+            <p className="text-[13px] font-bold" style={{ color: 'var(--z-text)' }}>{tr('Ingresos del mes (Cotizador)', 'Monthly income (Quotes)', 'Receita do mês (Orçamentos)')}</p>
+            <span className="text-[11px] font-data" style={{ color: 'var(--z-muted)' }}>{income.totalPaidCount} {tr('pagadas', 'paid', 'pagas')}</span>
           </div>
           <p className="text-[20px] font-extrabold font-data" style={{ color: 'var(--color-system-green)' }}>
             {paidMonthEntries.length > 0
               ? paidMonthEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')
-              : 'Sin cobros este mes'}
+              : tr('Sin cobros este mes', 'No payments this month', 'Sem recebimentos neste mês')}
           </p>
           {pendingMonthEntries.length > 0 && (
             <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
-              En curso / por cobrar: <b className="font-data">{pendingMonthEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
+              {tr('En curso / por cobrar:', 'In progress / pending:', 'Em andamento / a receber:')} <b className="font-data">{pendingMonthEntries.map(([cur, amt]) => formatMoney(amt, cur)).join(' · ')}</b>
             </p>
           )}
         </div>
@@ -452,7 +449,7 @@ export default function FlightAnalytics() {
       {totals.flights === 0 && (
         <div className="rounded-[20px] p-3.5 flex items-center gap-2.5 text-[12px]" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)', color: 'var(--z-muted)' }}>
           <Clock className="w-4 h-4 shrink-0" style={{ color: 'var(--z-cyan)' }} />
-          Registra tu primer vuelo en la pestaña Vuelos para llenar tus gráficas, récords y promedio de condiciones.
+          {tr('Registra tu primer vuelo en la pestaña Vuelos para llenar tus gráficas, récords y promedio de condiciones.', 'Log your first flight in Flights to populate charts, records and average conditions.', 'Registre seu primeiro voo em Voos para preencher gráficos, recordes e condições médias.')}
         </div>
       )}
     </div>

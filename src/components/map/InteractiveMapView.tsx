@@ -341,6 +341,9 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
   const [airspaces, setAirspaces] = useState<{ k: string; f: AirspaceFeature }[]>([]);
   // Colombia without the Aerocivil's zones (zoomed too far out, or the viewer failed).
   const [acMissing, setAcMissing] = useState<'zoom' | 'unavailable' | null>(null);
+  const [zonesLoading, setZonesLoading] = useState(true);
+  // Zones the app counts for this place; the map must draw them or say it can't.
+  const countedZones = useStore(s => s.nearbyZones);
   // OpenAIP points per layer; `v` changes with each answer so <GeoJSON> redraws.
   const [points, setPoints] = useState<Partial<Record<PointKind, PointsResponse & { v: number }>>>({});
   // RealEarth satellite layers (both hemispheres: GeoColor, Global IR, Global Visible)
@@ -355,6 +358,21 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     lat: initialLat, lon: initialLon, zoom: 9,
     bbox: `${initialLat-1},${initialLon-1},${initialLat+1},${initialLon+1}`
   });
+
+  // A new place was chosen: nothing of the previous one may stay on the map.
+  const [place, setPlace] = useState({ lat: initialLat, lon: initialLon });
+  if (Math.abs(place.lat - initialLat) > 0.02 || Math.abs(place.lon - initialLon) > 0.02) {
+    setPlace({ lat: initialLat, lon: initialLon });
+    setAirspaces([]);
+    setZonesLoading(true);
+    setAcMissing(null);
+    setAircrafts([]);
+    setPoints({});
+    // Reports are fetched again only after a move of 0.4° (see the aero effect).
+    if (Math.abs(place.lat - initialLat) >= 0.4 || Math.abs(place.lon - initialLon) >= 0.4) {
+      setMetars([]); setTafs([]); setNotams([]);
+    }
+  }
 
   useEffect(() => {
     // Load local airports (Colombia + Honduras + Mexico + Brazil) for markers & enriched popups
@@ -559,17 +577,19 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     // OpenAIP is queried by country (the map centre's), not by area.
     countryCodeAt(mapState.lat, mapState.lon)
       .then(cc => fetch(`/api/airspaces?south=${south}&west=${west}&north=${north}&east=${east}${cc ? `&country=${cc}` : ''}`)
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then(d => {
           if (cancelled) return;
-          if (!d.features) { setAcMissing(cc === 'CO' ? 'unavailable' : null); return; }
+          setZonesLoading(false);
+          if (!d.features) { setAcMissing('unavailable'); return; }
           setAirspaces((d.features as AirspaceFeature[]).map((f, i) => ({ f, k: `${f.properties._id || f.properties.name || i}-${JSON.stringify(f.geometry ?? null).length}` })));
           setAcMissing(cc === 'CO' && (d.aerocivilError === 'zoom' || d.aerocivilError === 'unavailable') ? d.aerocivilError : null);
         })
-        .catch(() => { if (!cancelled) setAcMissing(cc === 'CO' ? 'unavailable' : null); }))
+        .catch(() => { if (!cancelled) { setZonesLoading(false); setAcMissing('unavailable'); } }))
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [mapState.bbox, mapState.lat, mapState.lon]);
+    // place: a new place clears the zones, so they are asked for again even if the view did not move.
+  }, [mapState.bbox, mapState.lat, mapState.lon, place]);
 
   // Obstacles, free-flight sites and navaids: only for the layers that are on.
   const pointKindsOn = POINT_LAYERS.filter(l => layers[l.id]).map(l => l.kind).join(',');
@@ -610,6 +630,11 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
     return () => clearTimeout(t);
   }, [acMissing]);
   const showPoints = pointsKey !== '' && closed.points !== pointsKey;
+  // Only where the counted zones are: the view is still on the chosen place.
+  const atPlace = Math.abs(mapState.lat - initialLat) < 0.1 && Math.abs(mapState.lon - initialLon) < 0.1;
+  const countedNotDrawn = !zonesLoading && !acMissing && airspaces.length === 0 && atPlace && (countedZones ?? 0) > 0;
+  const legend = LAYER_DEFS.filter(l => l.filter && layers[l.id] && airspaces.some(({ f }) => LAYER_DEFS.find(d => d.filter?.(f.properties))?.id === l.id));
+  const [legendOpen, setLegendOpen] = useState(false);
   const showZones = !!acMissing && closed.zones !== acMissing;
 
   // Base map URLs
@@ -949,6 +974,42 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
         </div>
       )}
 
+      {/* Legend: only what is drawn now */}
+      {(legend.length > 0 || layers.rain) && (
+        <div className="absolute bottom-4 right-3 z-[950] flex flex-col items-end gap-1.5">
+          {legendOpen && (
+            <div className="rounded-2xl border p-3 flex flex-col gap-1.5 max-h-[40vh] overflow-y-auto"
+              style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)', color: 'var(--z-text)' }}>
+              {legend.map(l => (
+                <span key={l.id} className="flex items-center gap-2 text-[12px]">
+                  <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: l.color }} />{layerLabel[l.id] ?? l.label}
+                </span>
+              ))}
+              {layers.rain && (
+                <span className="flex flex-col gap-1 text-[12px]">
+                  {tr('Lluvia: débil a fuerte', 'Rain: light to heavy', 'Chuva: fraca a forte')}
+                  <span className="h-2 rounded-full" style={{ background: 'linear-gradient(90deg, #88ddee, #0077aa, #ffee00, #ff4400, #aa0000)' }} />
+                </span>
+              )}
+            </div>
+          )}
+          <button type="button" onClick={() => setLegendOpen(o => !o)} aria-expanded={legendOpen}
+            className="h-9 px-3 rounded-full text-[12px] font-semibold border shadow-lg"
+            style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)', color: 'var(--z-text)' }}>
+            {tr('Leyenda', 'Legend', 'Legenda')}
+          </button>
+        </div>
+      )}
+
+      {(zonesLoading || countedNotDrawn) && (
+        <div role="status" className="absolute top-[7.5rem] left-3 z-[1000] max-w-[70%] px-3 py-2 rounded-xl border text-[12px] font-semibold"
+          style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)', color: 'var(--z-text)' }}>
+          {zonesLoading
+            ? tr('Cargando zonas…', 'Loading zones…', 'Carregando zonas…')
+            : tr(`Hay ${countedZones} zonas cerca, pero no tenemos su dibujo para este lugar. Revísalas en Vuelo.`, `There are ${countedZones} zones nearby, but we have no outlines for this place. Check them in Flight.`, `Há ${countedZones} zonas próximas, mas não temos o desenho para este lugar. Confira em Voo.`)}
+        </div>
+      )}
+
       {showPoints && (
         <div className="absolute bottom-24 left-3 z-[1000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border backdrop-blur-md"
           style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
@@ -964,7 +1025,7 @@ export default function InteractiveMapView({ initialLat, initialLon, drone = nul
 
       {(layers.openaipChart || (layers.znvd && airspaces.some(({ f }) => f.properties.type === 'HN_SENS'))) && (
         <div
-          className="absolute bottom-2.5 right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
+          className="absolute bottom-0.5 right-3 z-[900] flex items-center gap-2 text-[9px] font-medium opacity-70"
           style={{ color: 'var(--z-text)', textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
         >
           {layers.znvd && airspaces.some(({ f }) => f.properties.type === 'HN_SENS') && (

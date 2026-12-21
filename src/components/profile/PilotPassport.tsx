@@ -14,6 +14,8 @@ import {
 import { formatHours } from '@/lib/flightTotals';
 import { printReportHtml } from '@/lib/printHtml';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { shareText } from '@/lib/shareText';
+import { toast } from '@/lib/toast';
 
 const CATEGORIES: BadgeCategory[] = ['vuelos', 'horas', 'exploracion', 'maestria'];
 type PassportTab = 'achievements' | 'ranks' | 'places';
@@ -25,7 +27,6 @@ function esc(s: string): string {
 export default function PilotPassport() {
   const { tr, locale } = useTranslation();
   const { profile } = usePilotData();
-  const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<PassportTab>('achievements');
   const [activeCat, setActiveCat] = useState<BadgeCategory | 'all'>('all');
 
@@ -41,19 +42,10 @@ export default function PilotPassport() {
 
   const handleShare = async () => {
     const text = buildPassportShareText(pilotName, stats, locale);
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: `${tr('Pasaporte de Piloto', 'Pilot Passport', 'Passaporte de Piloto')} · ${pilotName}`, text });
-        return;
-      } catch {
-        // Fallback to clipboard
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    const how = await shareText(`${tr('Pasaporte de Piloto', 'Pilot Passport', 'Passaporte de Piloto')} · ${pilotName}`, text);
+    if (how === 'cancelled') return;
+    if (how === 'failed') { toast(tr('Este navegador no permite compartir ni copiar. Usa el botón PDF.', 'This browser cannot share or copy. Use the PDF button.', 'Este navegador não permite compartilhar nem copiar. Use o botão PDF.'), 'error'); return; }
+    toast(how === 'shared' ? tr('Compartido.', 'Shared.', 'Compartilhado.') : tr('Resumen copiado: pégalo donde quieras.', 'Summary copied: paste it anywhere.', 'Resumo copiado: cole onde quiser.'));
   };
 
   const handlePrint = () => {
@@ -177,10 +169,8 @@ export default function PilotPassport() {
               onClick={handleShare}
               className="flex-1 sm:flex-initial px-4 h-10 rounded-xl text-[12px] font-bold bg-white text-[#0B1324] flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
-              {copied
-                ? tr('Copiado para compartir', 'Copied to share', 'Copiado para compartilhar')
-                : tr('Compartir tarjeta', 'Share card', 'Compartilhar cartão')}
+              <Share2 className="w-4 h-4" />
+              {tr('Compartir tarjeta', 'Share card', 'Compartilhar cartão')}
             </button>
             <button
               type="button"
@@ -201,7 +191,7 @@ export default function PilotPassport() {
             </span>
             <span className="text-white/80">
               {stats.nextRank
-                ? `${tr('Siguiente:', 'Next:', 'Próximo:')} ${stats.nextRank.title} (-${stats.xpToNext.toLocaleString(intlLocale)} XP)`
+                ? `${tr('Siguiente:', 'Next:', 'Próximo:')} ${stats.nextRank.title} · ${tr('faltan', 'to go:', 'faltam')} ${stats.xpToNext.toLocaleString(intlLocale)} XP`
                 : tr('¡Rango máximo alcanzado!', 'Max rank reached!', 'Patente máxima alcançada!')}
             </span>
           </div>

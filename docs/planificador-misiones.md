@@ -153,7 +153,8 @@ en `node scripts/validate-core.cjs`, junto con las dos rondas de TypeScript,
 ESLint, auditoría de traducciones, regresiones existentes y build con webpack.
 
 Las pruebas de navegador y la consulta real de fuentes se registran en el informe
-de cierre de esta sesión. No se ha autorizado una publicación a producción.
+de cierre de esta sesión. César autorizó posteriormente la publicación de la
+entrega aislada; véase el cierre actualizado en CHANGELOG.md y HANDOFF.md.
 
 ### Resultado de la validación local
 
@@ -185,4 +186,7 @@ de cierre de esta sesión. No se ha autorizado una publicación a producción.
 La aplicación de prueba conserva avisos HTTP 401 de comprobación de sesión en
 modo dev sin cuenta y fallos puntuales de servicios externos. Estos resultados
 no certifican disponibilidad permanente de los proveedores ni operación real
-de una aeronave. No se compraron suscripciones, no hubo commit/push ni publicación.
+de una aeronave. No se compraron suscripciones. La publicación posterior
+autorizada está en `master` en `9d421b0`, despliegue READY
+`dpl_6VpAeyfBcVHrgGfr18uvKrrFLbfK`; los cambios pendientes de otros módulos
+quedaron fuera. El análisis integral de terreno, cámara y 3D sigue propuesto.

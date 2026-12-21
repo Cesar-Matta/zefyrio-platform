@@ -3,11 +3,11 @@
 // Combines instant flight verdict, real drone selector, embedded compact map,
 // best daylight window, airspace & solar Kp shortcuts, GNSS detail sheet, and Logbook access.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   MapPin, Search, ShieldCheck, ShieldAlert, ShieldX, Wind, Eye,
-  Sun, CloudSun, CloudRain, AlertTriangle, ChevronRight, Satellite, Plus,
+  Sun, Moon, CloudSun, CloudRain, AlertTriangle, ChevronRight, Satellite, Plus,
 } from 'lucide-react';
 import { useStore, type FlightStatus, type TelemetryData } from '@/store/useStore';
 import { useTheme } from '@/components/providers/ThemeProvider';
@@ -15,12 +15,14 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeText } from '@/lib/i18n/localizeDynamic';
 import { usePilotData, usePilotSettings, patchPilotData } from '@/components/profile/usePilotData';
 import { droneLabel, saveProfile } from '@/lib/api/pilot';
-import { fromKmh, WIND_UNIT_LABEL, formatDistKm, type WindUnit } from '@/lib/units';
+import { fromKmh, WIND_UNIT_LABEL, formatVisibility, type WindUnit } from '@/lib/units';
 import { DRONE_LIMITS } from '@/lib/limits';
 import { judgeHours, bestWindow } from '@/lib/bestHours';
 import { useAirspaceSummary } from '@/components/vuelo/useNearby';
 import { airspaceVerdict, worseStatus, type AirspaceInput } from '@/lib/airspaceDecision';
 import { formatKpBlock } from '@/lib/kpFormat';
+import { placeDayWord, placeHm, placeHour, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { matchCatalogDrone } from '@/lib/droneCatalog';
 import { getDronePhoto } from '@/lib/dronePhotos';
 import Sheet from '@/components/ui/Sheet';
@@ -47,18 +49,6 @@ interface InicioHomeProps {
   onNavigate: (tab: TabId) => void;
 }
 
-function fmtHour24(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return `${String(d.getHours()).padStart(2, '0')}h`;
-}
-
-function fmtHourClock(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return `${String(d.getHours()).padStart(2, '0')}:00`;
-}
-
 export default function InicioHome({
   data,
   lat,
@@ -71,7 +61,8 @@ export default function InicioHome({
   const { isDark } = useTheme();
   const { drones, profile, profileState } = usePilotData();
   const settings = usePilotSettings();
-  const nearbyZones = useStore((s) => s.nearbyZones);
+  const setNearbyZones = useStore((s) => s.setNearbyZones);
+  const clock = usePlaceClock();
   const isLoadingTelemetry = useStore((s) => s.isLoadingTelemetry);
 
   const [gnssOpen, setGnssOpen] = useState(false);
@@ -97,6 +88,10 @@ export default function InicioHome({
   const distUnit = settings.distanceUnit ?? 'km';
   const airspace = useAirspaceSummary(lat, lon);
   const sample = Boolean(data.isSample);
+  // A place is chosen and its weather has not arrived yet.
+  const loadingPlace = isLoadingTelemetry && sample;
+  const zoneCount = airspace.summary?.count ?? null;
+  useEffect(() => { setNearbyZones(zoneCount); }, [zoneCount, setNearbyZones]);
 
   // Exact same airspace + weather verdict logic as FlightHome
   const as = airspace.summary;
@@ -130,9 +125,9 @@ export default function InicioHome({
     return data.windForecast.slice(adjustedStart, endIdx).map((slot, offset) => {
       const realIdx = adjustedStart + offset;
       const inBest = win ? realIdx >= win.start && realIdx <= win.end : false;
-      return { slot, inBest };
+      return { slot, inBest, night: hourVerdicts[realIdx]?.night ?? false };
     });
-  }, [data.windForecast, win]);
+  }, [data.windForecast, win, hourVerdicts]);
 
   const exactReason =
     airVerdict.level !== 'GO' && airVerdict.message
@@ -142,8 +137,37 @@ export default function InicioHome({
         : null;
 
   // Status hero styling — faithful to PLAN_INICIO_VISUAL.md in both Dark Navy and Light mode
+  const checking = loadingPlace || (airVerdict.pending && data.status !== 'NO-GO');
   const heroTone =
-    combinedStatus === 'GO'
+    checking
+      ? {
+          title: loadingPlace
+            ? tr('ACTUALIZANDO UBICACIÓN…', 'UPDATING LOCATION…', 'ATUALIZANDO LOCALIZAÇÃO…')
+            : tr('REVISANDO EL ESPACIO AÉREO…', 'CHECKING AIRSPACE…', 'VERIFICANDO O ESPAÇO AÉREO…'),
+          sub: tr('Consultando clima y espacio aéreo para este punto…', 'Fetching weather and airspace for this location…', 'Consultando clima e espaço aéreo para este ponto…'),
+          bg: 'var(--z-card)',
+          border: 'var(--z-border)',
+          accent: '#0A84FF',
+          textPrimary: 'var(--z-text)',
+          textSecondary: 'var(--z-muted)',
+          textMuted: 'var(--z-muted)',
+          divider: 'var(--z-border)',
+          Icon: ShieldAlert,
+        }
+    : sample
+      ? {
+          title: tr('SIN DATOS DEL CLIMA', 'NO WEATHER DATA', 'SEM DADOS DO CLIMA'),
+          sub: localizeText(data.aiMessage, locale),
+          bg: 'var(--z-card)',
+          border: 'rgba(255, 159, 10, 0.5)',
+          accent: '#D97706',
+          textPrimary: 'var(--z-text)',
+          textSecondary: 'var(--z-muted)',
+          textMuted: 'var(--z-muted)',
+          divider: 'var(--z-border)',
+          Icon: ShieldAlert,
+        }
+    : combinedStatus === 'GO'
       ? {
           title: tr('CONDICIONES FAVORABLES', 'FAVORABLE CONDITIONS', 'CONDIÇÕES FAVORÁVEIS'),
           sub: tr('Viento y visibilidad dentro de tus límites', 'Wind & visibility within your limits', 'Vento e visibilidade dentro dos seus limites'),
@@ -195,13 +219,13 @@ export default function InicioHome({
   const StatusIcon = heroTone.Icon;
   const kp = data.kpIndex;
   const kpLabel = kp === null
-    ? tr('Sin dato', 'N/A', 'Sem dado')
+    ? loadingPlace ? '…' : tr('Sin dato', 'N/A', 'Sem dado')
     : kp >= 5
       ? tr(`Kp ${kp.toFixed(1)} · Tormenta`, `Kp ${kp.toFixed(1)} · Storm`, `Kp ${kp.toFixed(1)} · Tempestade`)
       : kp >= 4
         ? tr(`Kp ${kp.toFixed(1)} · Moderada`, `Kp ${kp.toFixed(1)} · Moderate`, `Kp ${kp.toFixed(1)} · Moderada`)
         : tr(`Kp ${kp.toFixed(1)} · Baja`, `Kp ${kp.toFixed(1)} · Low`, `Kp ${kp.toFixed(1)} · Baixa`);
-  const kpBlockNote = data.kpTime ? formatKpBlock(data.kpTime) : '';
+  const kpBlockNote = data.kpTime ? formatKpBlock(data.kpTime, clock, locale) : '';
 
   const windKmh = parseFloat(data.surfaceWind.speedStr);
   const gustKmh = data.maxGusts === null ? null : parseFloat(data.maxGusts);
@@ -214,13 +238,18 @@ export default function InicioHome({
     ? `${Math.round(fromKmh(gustKmh, windUnit))} ${WIND_UNIT_LABEL[windUnit]}`
     : '—';
   const visVal = !sample && visKm !== null && Number.isFinite(visKm)
-    ? formatDistKm(visKm, distUnit)
+    ? formatVisibility(visKm, distUnit)
     : '—';
+  // Every number on this card comes from the weather model (or a METAR when it
+  // was the only source); the aerodrome reports are in Vuelo → METAR.
+  const sourceLine = !sample && data.observedAt
+    ? `${data.weatherSource === 'METAR' ? tr('Reporte METAR', 'METAR report', 'Reporte METAR') : tr('Modelo del tiempo', 'Weather model', 'Modelo do tempo')} · ${tr('dato de las', 'as of', 'dado das')} ${placeHm(data.observedAt, clock)} ${zoneLabel(clock)}`
+    : '';
 
   const airSubtitle = airspace.loading
     ? tr('Verificando zonas…', 'Checking zones…', 'Verificando zonas…')
     : airspace.error
-      ? tr('Sin conexión · Revisar', 'Offline · Check', 'Sem conexão · Revisar')
+      ? tr('Sin verificar · reintentar', 'Unverified · retry', 'Não verificado · repetir')
       : airspace.summary && airspace.summary.count > 0
         ? tr(
             `${airspace.summary.count} zonas cercanas`,
@@ -228,8 +257,6 @@ export default function InicioHome({
             `${airspace.summary.count} zonas próximas`
           )
         : tr('Revisar zonas', 'Review zones', 'Revisar zonas');
-
-  const zoneBadge = sample || airspace.loading || airspace.error ? nearbyZones : airspace.summary?.count ?? nearbyZones;
 
   return (
     <div className="w-full max-w-[560px] mx-auto flex flex-col gap-3 pb-8">
@@ -313,7 +340,6 @@ export default function InicioHome({
           background: heroTone.bg,
           border: `1px solid ${heroTone.border}`,
           boxShadow: 'var(--z-shadow)',
-          opacity: isLoadingTelemetry && !sample ? 0.75 : 1,
         }}
       >
         <div className="flex items-start gap-3">
@@ -369,13 +395,14 @@ export default function InicioHome({
             borderColor={heroTone.divider}
           />
         </div>
+        {sourceLine && <p className="text-[11px] -mt-1" style={{ color: heroTone.textMuted }}>{sourceLine}</p>}
       </button>
 
       {/* 4. Mapa compacto */}
       <CompactFlightMap
         lat={lat}
         lon={lon}
-        nearbyZones={zoneBadge}
+        nearbyZones={zoneCount}
         onOpenFullMap={() => onNavigate('mapa')}
       />
 
@@ -389,27 +416,33 @@ export default function InicioHome({
         <div className="col-span-5 flex items-start gap-2 min-w-0">
           <Sun className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#FFD60A' }} />
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: 'var(--z-muted)' }}>
-              {tr('Mejor ventana hoy', 'Best window today', 'Melhor janela hoje')}
+            <p className="text-[10px] font-bold uppercase tracking-wider leading-tight" style={{ color: 'var(--z-muted)' }}>
+              {win && hourVerdicts[win.start]
+                ? `${tr('Mejor ventana', 'Best window', 'Melhor janela')} · ${placeDayWord(hourVerdicts[win.start].time, clock, locale)}`
+                : tr('Mejor ventana', 'Best window', 'Melhor janela')}
             </p>
-            <p className="text-[17px] sm:text-[19px] font-extrabold font-data leading-tight mt-0.5 truncate" style={{ color: 'var(--z-text)' }}>
+            <p className="text-[15px] min-[400px]:text-[17px] sm:text-[19px] font-extrabold font-data leading-tight mt-0.5 whitespace-nowrap" style={{ color: 'var(--z-text)' }}>
               {win && hourVerdicts[win.start] && hourVerdicts[win.end]
-                ? `${fmtHourClock(hourVerdicts[win.start].time)} – ${fmtHourClock(new Date(Date.parse(hourVerdicts[win.end].time) + 3_600_000).toISOString())}`
-                : tr('Ver pronóstico', 'See forecast', 'Ver previsão')}
+                ? `${placeHm(hourVerdicts[win.start].time, clock)} – ${placeHm(Date.parse(hourVerdicts[win.end].time) + 3_600_000, clock)}`
+                : hourVerdicts.length > 0
+                  ? tr('Ninguna apta', 'None suitable', 'Nenhuma apta')
+                  : tr('Ver pronóstico', 'See forecast', 'Ver previsão')}
             </p>
-            <p className="text-[10px] sm:text-[11px] mt-0.5 truncate" style={{ color: 'var(--z-muted)' }}>
+            <p className="text-[10px] sm:text-[11px] mt-0.5 leading-tight" style={{ color: 'var(--z-muted)' }}>
               {win
-                ? tr('Menos viento · Sin lluvia', 'Less wind · No rain', 'Menos vento · Sem chuva')
-                : tr('Detalle por hora', 'Hourly detail', 'Detalhe por hora')}
+                ? `${tr('Con luz de día', 'In daylight', 'Com luz do dia')} · ${zoneLabel(clock)}`
+                : hourVerdicts.length > 0
+                  ? tr('Sin horas aptas con luz de día en 24 h', 'No suitable daylight hours in 24 h', 'Sem horas aptas com luz do dia em 24 h')
+                  : tr('Detalle por hora', 'Hourly detail', 'Detalhe por hora')}
             </p>
           </div>
         </div>
 
         <div className="col-span-7 grid grid-cols-5 gap-1">
-          {stripHours.map(({ slot, inBest }) => {
+          {stripHours.map(({ slot, inBest, night }) => {
             const rain = (slot.precipProb ?? 0) >= 35 || (slot.precipMm ?? 0) > 0.2;
             const gusty = (slot.gusts ?? 0) >= 28;
-            const Icon = rain ? CloudRain : gusty ? CloudSun : Sun;
+            const Icon = rain ? CloudRain : night ? Moon : gusty ? CloudSun : Sun;
             return (
               <div
                 key={slot.time}
@@ -420,9 +453,9 @@ export default function InicioHome({
                 }}
               >
                 <span className="text-[10px] font-data font-semibold" style={{ color: inBest ? '#20DCEB' : 'var(--z-muted)' }}>
-                  {fmtHour24(slot.time)}
+                  {String(placeHour(slot.time, clock)).padStart(2, '0')}h
                 </span>
-                <Icon className="w-3.5 h-3.5" style={{ color: rain ? '#64D2FF' : '#FFD60A' }} />
+                <Icon className="w-3.5 h-3.5" style={{ color: rain ? '#64D2FF' : night ? '#8E8EF5' : '#FFD60A' }} />
                 <span className="text-[12px] font-bold font-data leading-tight" style={{ color: 'var(--z-text)' }}>
                   {Math.round(fromKmh(slot.speed10m, windUnit))}
                 </span>
@@ -439,7 +472,7 @@ export default function InicioHome({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={() => onNavigate('mapa')}
+          onClick={() => (airspace.error ? airspace.retry() : onNavigate('mapa'))}
           className="rounded-[18px] p-3.5 text-left flex items-center justify-between gap-2 transition active:scale-[0.98]"
           style={cardSurface}
         >
@@ -487,9 +520,10 @@ export default function InicioHome({
               <p className="text-[13px] font-bold truncate" style={{ color: 'var(--z-text)' }}>
                 {tr('Actividad solar', 'Solar activity', 'Atividade solar')}
               </p>
-              <p className="text-[11px] font-data truncate" style={{ color: 'var(--z-muted)' }} title={kpBlockNote}>
+              <p className="text-[11px] font-data truncate" style={{ color: 'var(--z-muted)' }}>
                 {kpLabel}
               </p>
+              {kpBlockNote && <p className="text-[10px] font-data leading-tight" style={{ color: 'var(--z-muted)' }}>{kpBlockNote}</p>}
             </div>
           </div>
           <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--z-muted)' }} />

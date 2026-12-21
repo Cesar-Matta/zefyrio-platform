@@ -9,14 +9,35 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
-### 20 de diciembre de 2026 — Publicado — Planificador, METAR militares y fichas de aeródromos
+### 21 de diciembre de 2026 — Entrega preparada — Correcciones de Claude e informe numerado
 
-- Plan en el menú, pantalla completa en móvil y vistas Ruta/Mapa/Resumen. Edición DD/DMS de puntos, reordenación, deshacer, importación KML/KMZ/GPX y exportación GeoJSON.
-- Estimación de viento por tramo, duración, batería de aterrizaje y reserva para regreso a partir del dron seleccionado y la carga inicial.
-- Ocho estaciones militares de Colombia con prioridad SIMFAC y respaldo NOAA/AviationWeather. Rechazo de reportes antiguos.
-- Clasificación militar, normalización de pistas y dibujo de su orientación en la rosa de vientos. Traducciones de restricciones ES/EN/PT. Tráfico ADS-B desactivado por defecto y ubicación como punto luminoso.
-- La entrega excluye cambios pendientes de otros módulos. Dos rondas de tipos, ESLint, auditoría i18n y regresiones de núcleo/misión/administración aprobadas sobre la entrega aislada. La compilación local aislada quedó bloqueada por DNS de Google Fonts; se comprueba la compilación con webpack en Vercel antes de verificar la publicación. No se realizaron vuelos reales ni cambios de base de datos.
+- Revisión de los 21 tickets con escenarios funcionales aislados y regresiones. Se completaron referencias modelo/METAR, traducciones y límites de espera, incluido el cuerpo de las respuestas. Corregida reaparición de tareas al borrar la última.
+- Informe con identidad del piloto, consecutivos anuales OP/IPV, snapshots e idempotencia; validación del dron y aislamiento por cuenta. Migración 0016 aplicada y probada con ROLLBACK.
+- PDF con logo, páginas, tablas continuadas, descargo y declaración/espacio de firma para la operación. Revisados casos de 3 y70 puntos; sin vuelo real ni calibración energética.
+- Dos rondas completas sobre el workspace aprobadas. Copia aislada: tipos/lint/i18n/regresiones aprobados; compilación local de esa copia bloqueada exclusivamente por DNS de Google Fonts. Pendiente confirmar compilación Vercel y promoción.
+- Matriz y límites de verificación en docs/estado-correcciones-claude-20dic.md. Priorización de expediente, terreno/3D, cámara y offline en docs/estrategia-operaciones-y-terreno.md.
+- La entrega no incorpora cambios administrativos ni eliminación automática de cuentas ajenos a estos tickets; las páginas públicas indican la solicitud de eliminación por soporte.
 
+
+### 21 de diciembre de 2026 — En copia local — Informe de planificación y revisión del trabajo de Claude
+
+- Informe del planificador con dron seleccionado, consumo por fase, batería por punto y al aterrizar, reserva, viento y tiempos por tramo, regresos directos, coordenadas, restricciones consultadas e hipótesis. Vista imprimible/PDF usa la misma revisión de datos; GeoJSON añade fases, trayectoria de batería e informe.
+- Los regresos anticipados omiten trabajo aún no empezado. Si falta viento de un regreso, su margen permanece desconocido y se conservan los cálculos disponibles de la ruta. La ausencia de un tramo impide calcular falsa batería acumulada después. Se conservan valores negativos para advertir de insuficiencia; no se recortan a cero silenciosamente.
+- Referencias guardadas del equipo tienen prioridad sobre catálogo. El informe explica que el consumo es una aproximación por tiempo, para salida inmediata, sin terreno/obstáculos/RTH verificados ni modelo energético calibrado.
+- Dos rondas completas de `node scripts/validate-core.cjs` aprobadas: tipos, ESLint, i18n, regresiones de núcleo/misión/administración y compilación webpack. Nuevas pruebas de suma de fases, batería final, retornos parciales, viento vencido, referencia del dron, idiomas y escape HTML.
+- Navegador aislado con cuenta/servicios simulados y escrituras externas bloqueadas: seleccionó el dron predeterminado entre dos, respetó carga 65 %, calculó consumo 9,7 % y llegada 55,3 %, mostró advertencia con carga 26 %, ES/EN/PT y mismo resultado en PDF. PDF de tres páginas revisado; no son datos de un vuelo real.
+- Revisión de los 21 tickets de Claude en `docs/estado-correcciones-claude-20dic.md`: 17 con implementación encontrada y 4 parciales, sin dar por cerradas las pruebas funcionales pendientes. No se borraron registros de prueba ni se publicaron esas correcciones generales. No hubo nueva publicación en esta entrega.
+
+### 20 de diciembre de 2026 — Publicado — Planificador a pantalla completa y editor de puntos
+
+- **Publicado:** Plan abre una pantalla dedicada con vistas Ruta, Mapa y Resumen, cabecera y acciones fijas, desplazamiento independiente y márgenes seguros en móvil.
+- **Editor visual:** secuencia de inicio, intermedios y destino, tarjetas redondeadas, coordenadas decimales/sexagesimales, edición, reordenación, eliminación, localización en mapa y deshacer. La ruta y la batería se conservan entre vistas y al cerrar sin abandonar el mapa.
+- **Idiomas y accesibilidad:** ES/EN/PT-BR, controles táctiles de al menos 44 px, navegación por teclado y foco contenido en las vistas de edición/resumen.
+- **Navegador:** importación GPX, edición DD/DMS, reordenación, eliminación/deshacer, colocación de un punto en el mapa y batería al 65 % comprobadas. Revisado a 390×600, 390×844, 844×390 y 1440×900 sin desbordamiento horizontal del planificador.
+- **Validación automática de la copia completa:** dos rondas aprobadas con `node scripts/validate-core.cjs`. La entrega se separó después en 29 archivos para excluir trabajo previo de otros módulos: dos rondas de tipos, ESLint, i18n y regresiones sobre esa entrega. Su build local quedó bloqueado por DNS de Google Fonts; Vercel compiló correctamente la versión de prueba y producción. `npm run build` usa ahora webpack explícitamente.
+- **También publicado:** ocho estaciones militares con prioridad SIMFAC y respaldo NOAA/AviationWeather, frescura de METAR, orientación de pistas, clasificación militar, traducciones de restricciones, tráfico ADS-B apagado por defecto y punto luminoso de ubicación. Publicación autorizada por César mediante la conexión GitHub, sin modificar la base de datos. Los cambios previos de otros módulos permanecen locales.
+- **Ampliación pendiente:** el análisis de terreno, obstáculos por corredor, cámara, cobertura y 3D está propuesto en `docs/plan-analisis-integral-vuelo.md`; no forma parte de esta publicación.
+- **Cierre verificado:** GitHub `master` en `9d421b0`; Vercel READY `dpl_6VpAeyfBcVHrgGfr18uvKrrFLbfK` con alias `zefyrio.nodyt.com`. Preview y producción finales compilaron con webpack. Salud y ficha SKPQ HTTP 200; la consulta de viento de misión también respondió HTTP 200. HEAD local permanece en `ab677ae` con trabajo previo pendiente, sin sobrescribirlo.
 
 ### 16 de diciembre de 2026 — Corrección de botón Atrás en Android y caché de `/login`
 

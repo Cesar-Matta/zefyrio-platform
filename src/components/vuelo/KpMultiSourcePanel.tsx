@@ -1,13 +1,15 @@
 "use client";
-// KpMultiSourcePanel — Apple-style full-screen geomagnetic Kp detail view.
-// Compares 3 independent real-time Kp readings side-by-side so the pilot can
-// confirm reliability before flying, plus 0–9 scale gauge and forecast timeline.
+// KpMultiSourcePanel — full-screen Kp detail. It lists the readings the current
+// value was chosen from (the highest one wins), so this screen, the home card
+// and the GO / NO-GO decision always use the same number.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Activity, CheckCircle2, AlertTriangle, RefreshCw, Compass } from 'lucide-react';
-import type { KpForecastHour } from '@/store/useStore';
-import type { KpMultiSourcePayload } from '@/app/api/kp-sources/route';
+import type { TelemetryData } from '@/store/useStore';
+import type { KpSourceId } from '@/lib/api/kp';
 import { formatKpBlock } from '@/lib/kpFormat';
+import { placeHm, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import KpTimelineScrubber from '@/components/weather/KpTimelineScrubber';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 
@@ -22,51 +24,32 @@ function kpTone(kp: number | null, limits: { kpStorm: number; kpWarn: number }):
   return { color: 'var(--color-system-green)', label: 'Tranquilo', advice: 'Campo geomagnético estable. Señal GNSS y brújula confiables para operar.' };
 }
 
-function fmtIsoShort(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return '—';
-  return d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-}
-
-export default function KpMultiSourcePanel({
-  kpIndex,
-  kpTime,
-  kpSource,
-  kpForecast,
-  limits,
-}: {
+export default function KpMultiSourcePanel({ data, limits, onRefresh }: {
+  data: TelemetryData;
   limits: { kpStorm: number; kpWarn: number };
-  kpIndex: number | null;
-  kpTime?: string | null;
-  kpSource?: string | null;
-  kpForecast?: KpForecastHour[];
+  /** Reads everything again for this place; resolves to false when no source answered. */
+  onRefresh: () => Promise<boolean>;
 }) {
-  const { tr } = useTranslation();
-  const [multi, setMulti] = useState<KpMultiSourcePayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { tr, locale } = useTranslation();
+  const clock = usePlaceClock();
+  const [refresh, setRefresh] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const readings = data.kpReadings ?? [];
+  const spread = data.kpSpread ?? null;
 
-  const load = () => {
-    setLoading(true);
-    fetch('/api/kp-sources', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: KpMultiSourcePayload | null) => setMulti(d))
-      .catch(() => setMulti(null))
-      .finally(() => setLoading(false));
+  const reload = async () => {
+    setRefresh('loading');
+    const ok = await onRefresh().catch(() => false);
+    setRefresh(ok ? 'idle' : 'failed');
   };
 
-  useEffect(() => {
-    let alive = true;
-    fetch('/api/kp-sources', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: KpMultiSourcePayload | null) => { if (alive) setMulti(d); })
-      .catch(() => { if (alive) setMulti(null); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, []);
+  const SOURCE: Record<KpSourceId, { label: string; note: string }> = {
+    'noaa-1m': { label: tr('Tiempo real (1 min)', 'Real-time (1 min)', 'Tempo real (1 min)'), note: tr('Estimado minuto a minuto', 'Estimated minute by minute', 'Estimado minuto a minuto') },
+    'noaa-now': { label: tr('Bloque en curso (3 h)', 'Current 3-hour block', 'Bloco em curso (3 h)'), note: tr('Estimado o pronóstico oficial', 'Official estimate or forecast', 'Estimativa ou previsão oficial') },
+    'noaa-3h': { label: tr('Último bloque medido (3 h)', 'Last measured 3-hour block', 'Último bloco medido (3 h)'), note: tr('Medición oficial', 'Official measurement', 'Medição oficial') },
+    'gfz-kp': { label: tr('Referencia planetaria (3 h)', 'Planetary reference (3 h)', 'Referência planetária (3 h)'), note: tr('Red global de magnetómetros', 'Global magnetometer network', 'Rede global de magnetômetros') },
+  };
 
-  // The verdict's Kp, so the big number matches the home card; the other readings are listed below.
-  const displayKp = kpIndex ?? multi?.consensusKp ?? null;
+  const displayKp = data.kpIndex;
   const toneRaw = kpTone(displayKp, limits);
   const tone = {
     color: toneRaw.color,
@@ -88,7 +71,7 @@ export default function KpMultiSourcePanel({
           : tr('Campo geomagnético estable. Señal GNSS y brújula confiables para operar.', 'Stable geomagnetic field. Reliable GNSS signal and compass.', 'Campo geomagnético estável. Sinal GNSS e bússola confiáveis.'),
   };
   const pct = displayKp != null ? Math.max(0, Math.min(100, (displayKp / 9) * 100)) : 0;
-  const activeCount = multi?.sources.filter((s) => s.available).length ?? 0;
+  const activeCount = readings.filter((x) => x.kp !== null).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -122,12 +105,12 @@ export default function KpMultiSourcePanel({
             </span>
             <button
               type="button"
-              onClick={load}
-              disabled={loading}
+              onClick={reload}
+              disabled={refresh === 'loading'}
               className="flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full"
               style={{ color: 'var(--z-muted)', background: 'var(--z-surface)' }}
             >
-              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> {tr('Actualizar', 'Refresh', 'Atualizar')}
+              <RefreshCw className={`w-3 h-3 ${refresh === 'loading' ? 'animate-spin' : ''}`} /> {refresh === 'loading' ? tr('Actualizando…', 'Refreshing…', 'Atualizando…') : tr('Actualizar', 'Refresh', 'Atualizar')}
             </button>
           </div>
         </div>
@@ -153,9 +136,14 @@ export default function KpMultiSourcePanel({
         <p className="text-[13px] leading-snug" style={{ color: 'var(--z-text)' }}>
           {tone.advice}
         </p>
-        {kpSource?.includes('guardada') && kpTime && (
-          <p className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
-            {tr('Lectura base guardada', 'Saved base reading', 'Leitura base salva')} · {formatKpBlock(kpTime)}
+        {displayKp !== null && data.kpTime && (
+          <p className="text-[11px]" style={{ color: data.kpSaved ? 'var(--color-system-orange)' : 'var(--z-muted)' }}>
+            {data.kpSaved ? `${tr('Última lectura guardada', 'Last saved reading', 'Última leitura salva')} · ` : ''}{formatKpBlock(data.kpTime, clock, locale)}
+          </p>
+        )}
+        {refresh === 'failed' && (
+          <p role="status" className="text-[11px]" style={{ color: 'var(--color-system-orange)' }}>
+            {tr('No se pudo actualizar. Inténtalo de nuevo en unos minutos.', 'Could not refresh. Try again in a few minutes.', 'Não foi possível atualizar. Tente novamente em alguns minutos.')}
           </p>
         )}
       </section>
@@ -164,38 +152,30 @@ export default function KpMultiSourcePanel({
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
           <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: 'var(--z-muted)' }}>
-            {tr(`Verificación cruzada (${activeCount}/3 redes)`, `Cross-check (${activeCount}/3 networks)`, `Verificação cruzada (${activeCount}/3 redes)`)}
+            {tr(`Verificación cruzada (${activeCount} de ${readings.length} lecturas)`, `Cross-check (${activeCount} of ${readings.length} readings)`, `Verificação cruzada (${activeCount} de ${readings.length} leituras)`)}
           </p>
-          {multi?.spread != null && (
-            <span className="flex items-center gap-1 text-[11px] font-medium" style={{ color: multi.spread <= 1.2 ? 'var(--color-system-green)' : 'var(--color-system-orange)' }}>
-              {multi.spread <= 1.2 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-              {multi.spread <= 1.2 ? tr('Lecturas consistentes', 'Consistent readings', 'Leituras consistentes') : `${tr('Diferencia', 'Spread', 'Diferença')} ±${multi.spread.toFixed(1)}`}
+          {spread !== null && (
+            <span className="flex items-center gap-1 text-[11px] font-medium" style={{ color: spread <= 1.2 ? 'var(--color-system-green)' : 'var(--color-system-orange)' }}>
+              {spread <= 1.2 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+              {spread <= 1.2 ? tr('Lecturas consistentes', 'Consistent readings', 'Leituras consistentes') : `${tr('Diferencia', 'Spread', 'Diferença')} ${spread.toFixed(1)}`}
             </span>
           )}
         </div>
 
+        <p className="text-[11px] px-1 leading-snug" style={{ color: 'var(--z-muted)' }}>
+          {readings.length === 0
+            ? tr('No hay lecturas para comparar ahora.', 'No readings to compare right now.', 'Sem leituras para comparar agora.')
+            : tr('Usamos la lectura reciente más alta para decidir si puedes volar.', 'The highest recent reading is the one used to decide if you can fly.', 'Usamos a leitura recente mais alta para decidir se você pode voar.')}
+        </p>
         <div className="grid grid-cols-1 gap-2.5">
-          {loading && !multi ? (
-            [0, 1, 2].map((i) => (
-              <div key={i} className="h-[70px] rounded-[20px] animate-pulse" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }} />
-            ))
-          ) : (
-            (multi?.sources ?? []).map((src) => {
+            {readings.map((src) => {
               const t = kpTone(src.kp, limits);
-              const localizedLabel =
-                src.label.includes('Tiempo real') ? tr('Tiempo real (1 min)', 'Real-time (1 min)', 'Tempo real (1 min)')
-                : src.label.includes('Referencia planetaria') ? tr('Referencia planetaria (3 h)', 'Planetary reference (3 h)', 'Referência planetária (3 h)')
-                : src.label.includes('Bloque oficial') ? tr('Bloque oficial (3 h)', 'Official 3-hour block', 'Bloco oficial (3 h)')
-                : src.label;
-              const localizedCadence =
-                src.cadence.includes('minuto') ? tr('Estimado minuto a minuto', 'Estimated minute-by-minute', 'Estimado minuto a minuto')
-                : src.cadence.includes('magnetómetros') ? tr('Red global de magnetómetros', 'Global magnetometer network', 'Rede global de magnetômetros')
-                : src.cadence.includes('sinóptico') ? tr('Índice sinóptico y escala G', 'Synoptic index & G-scale', 'Índice sinótico e escala G')
-                : src.cadence;
+              const used = src.kp !== null && src.kp === displayKp;
               const localizedToneLabel =
-                src.kp === null ? tr('Sin dato', 'No data', 'Sem dado')
-                : src.kp > limits.kpStorm ? tr('Tormenta geomagnética', 'Geomagnetic storm', 'Tempestade geomagnética')
-                : src.kp > limits.kpWarn ? tr('Actividad moderada', 'Moderate activity', 'Atividade moderada')
+                src.kp === null ? tr('Sin dato reciente', 'No recent data', 'Sem dado recente')
+                : used ? tr('En uso', 'In use', 'Em uso')
+                : src.kp > limits.kpStorm ? tr('Sobre tu límite', 'Above your limit', 'Acima do seu limite')
+                : src.kp > limits.kpWarn ? tr('Moderada', 'Moderate', 'Moderada')
                 : tr('Tranquilo', 'Calm', 'Calmo');
               return (
                 <div
@@ -205,33 +185,32 @@ export default function KpMultiSourcePanel({
                 >
                   <div
                     className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                    style={{ background: src.available ? `${t.color}1c` : 'var(--z-surface)', color: src.available ? t.color : 'var(--z-muted)' }}
+                    style={{ background: src.kp !== null ? `${t.color}1c` : 'var(--z-surface)', color: src.kp !== null ? t.color : 'var(--z-muted)' }}
                   >
                     <Activity className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{localizedLabel}</p>
+                    <p className="text-[14px] font-semibold truncate" style={{ color: 'var(--z-text)' }}>{SOURCE[src.id].label}</p>
                     <p className="text-[11px] truncate" style={{ color: 'var(--z-muted)' }}>
-                      {localizedCadence}{src.time ? ` · ${fmtIsoShort(src.time)}` : ''}
+                      {SOURCE[src.id].note}{src.time ? ` · ${placeHm(src.time, clock)} ${zoneLabel(clock)}` : ''}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-[22px] font-bold tabular-nums leading-none" style={{ color: src.available ? t.color : 'var(--z-muted)' }}>
-                      {src.available && src.kp !== null ? src.kp.toFixed(1) : '—'}
+                    <p className="text-[22px] font-bold tabular-nums leading-none" style={{ color: src.kp !== null ? t.color : 'var(--z-muted)' }}>
+                      {src.kp !== null ? src.kp.toFixed(1) : '—'}
                     </p>
-                    <p className="text-[10px] font-semibold mt-0.5" style={{ color: src.available ? t.color : 'var(--z-muted)' }}>
-                      {src.scale ? src.scale : src.available ? localizedToneLabel : tr('Sin respuesta', 'No response', 'Sem resposta')}
+                    <p className="text-[10px] font-semibold mt-0.5" style={{ color: src.kp !== null ? t.color : 'var(--z-muted)' }}>
+                      {localizedToneLabel}
                     </p>
                   </div>
                 </div>
               );
-            })
-          )}
+            })}
         </div>
       </section>
 
       {/* Forecast timeline */}
-      {kpForecast && kpForecast.length > 0 && <KpTimelineScrubber kpForecast={kpForecast} />}
+      {data.kpForecast && data.kpForecast.length > 0 && <KpTimelineScrubber kpForecast={data.kpForecast} />}
 
       {/* Practical reference for drone pilots */}
       <section className="rounded-[20px] p-4 flex flex-col gap-2" style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}>

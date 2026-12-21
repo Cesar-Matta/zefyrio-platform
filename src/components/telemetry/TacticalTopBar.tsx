@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldAlert, ShieldCheck, Shield, Navigation, Satellite, Wind } from 'lucide-react';
 import { SurfaceWind } from '@/store/useStore';
 import { formatKpBlock } from '@/lib/kpFormat';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { kt } from '@/lib/units';
 import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 import { useTranslation } from '@/lib/i18n/useTranslation';
@@ -11,7 +12,6 @@ interface TacticalTopBarProps {
   gpsAccuracyM: number | null;
   kpIndex: number | null;
   kpTime?: string | null;
-  kpSource?: string | null;
   surfaceWind: SurfaceWind;
   maxGusts: string | null;   // km/h
   // False when the last weather update failed: the values shown are not current.
@@ -20,8 +20,9 @@ interface TacticalTopBarProps {
   limits?: DroneLimits;
 }
 
-export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource, surfaceWind, maxGusts, online = true, limits: L = DRONE_LIMITS }: TacticalTopBarProps) {
-  const { tr } = useTranslation();
+export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, surfaceWind, maxGusts, online = true, limits: L = DRONE_LIMITS }: TacticalTopBarProps) {
+  const { tr, locale } = useTranslation();
+  const clock = usePlaceClock();
   // Determine Kp status
   let kpStatus = 'OK';
   let kpColor = 'text-green-500';
@@ -140,7 +141,7 @@ export default function TacticalTopBar({ gpsAccuracyM, kpIndex, kpTime, kpSource
           </div>
           {kpIndex !== null && kpTime && (
             <span className="text-[7px] text-[var(--z-muted)] uppercase tracking-wider leading-tight" >
-              Est. {formatKpBlock(kpTime).replace(/^Hoy /, '')}
+              {formatKpBlock(kpTime, clock, locale)}
             </span>
           )}
         </div>

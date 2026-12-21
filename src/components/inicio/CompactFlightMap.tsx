@@ -25,7 +25,11 @@ const TONE_HEX: Record<string, string> = {
   yellow: '#EAB308',
 };
 
+// The FAA layers name the type instead of numbering it.
+const TEXT_TYPE_HEX: Record<string, string> = { P: TONE_HEX.red, R: TONE_HEX.red, D: TONE_HEX.orange, SUA: TONE_HEX.orange, CTR: TONE_HEX.orange, TMA: TONE_HEX.amber };
+
 function colorForAirspaceType(typeCode: unknown): string {
+  if (typeof typeCode === 'string' && TEXT_TYPE_HEX[typeCode]) return TEXT_TYPE_HEX[typeCode];
   const n = typeof typeCode === 'number' ? typeCode : Number(typeCode);
   const sev = AIRSPACE_SEVERITY[n];
   return sev ? (TONE_HEX[sev.tone] ?? '#38BDF8') : '#38BDF8';
@@ -43,11 +47,15 @@ export default function CompactFlightMap({
   const baseLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const dataLayerGroupRef = useRef<L.LayerGroup | null>(null);
 
-  const [renderedZones, setRenderedZones] = useState<number | null>(null);
-  const [renderedAirports, setRenderedAirports] = useState<number>(0);
+  // What was drawn and for which place; another place's counts are never shown.
+  const [drawn, setDrawn] = useState<{ key: string; zones: number; airports: number } | null>(null);
+  const key = `${lat},${lon}`;
+  const here = drawn?.key === key ? drawn : null;
 
+  // The map needs a center before the place is known; no marker is drawn then.
   const safeLat = lat ?? 4.711;
   const safeLon = lon ?? -74.0721;
+  const hasPlace = lat !== null && lon !== null;
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -94,6 +102,7 @@ export default function CompactFlightMap({
 
     map.setView([safeLat, safeLon], 11, { animate: false });
     baseGroup.clearLayers();
+    if (!hasPlace) return;
 
     // Clearly labeled 500 m VLOS reference circle
     L.circle([safeLat, safeLon], {
@@ -112,7 +121,7 @@ export default function CompactFlightMap({
       fillColor: '#0A84FF',
       fillOpacity: 1,
     }).addTo(baseGroup);
-  }, [safeLat, safeLon]);
+  }, [safeLat, safeLon, hasPlace]);
 
   // Load real airspace polygons + nearby airports around (lat, lon)
   useEffect(() => {
@@ -164,7 +173,6 @@ export default function CompactFlightMap({
           },
         ).addTo(targetGroup);
       }
-      setRenderedZones(features.length);
 
       // 2. Draw nearby airport ICAO badges (max 8 closest)
       const metars = Array.isArray(aeroRes?.metar) ? aeroRes.metar : [];
@@ -185,7 +193,7 @@ export default function CompactFlightMap({
         });
         L.marker([m.lat, m.lon], { icon, interactive: false }).addTo(targetGroup);
       }
-      setRenderedAirports(airportCount);
+      setDrawn({ key: `${lat},${lon}`, zones: features.length, airports: Math.min(airportCount, 8) });
     })();
 
     return () => {
@@ -194,13 +202,18 @@ export default function CompactFlightMap({
     };
   }, [lat, lon]);
 
-  const badgeZones = renderedZones !== null ? renderedZones : nearbyZones;
+  // The number is the app's single zone count, not the polygons drawn (one zone
+  // can have several). Counted but not drawn is said, never left to guess.
+  const badgeZones = nearbyZones;
+  const notDrawn = badgeZones !== null && badgeZones > 0 && here !== null && here.zones === 0;
   const topLabel =
-    badgeZones !== null && (badgeZones > 0 || renderedAirports > 0)
-      ? tr(
-          `${badgeZones} zonas · ${renderedAirports} aeródromos`,
-          `${badgeZones} zones · ${renderedAirports} airports`,
-          `${badgeZones} zonas · ${renderedAirports} aeródromos`
+    badgeZones !== null && (badgeZones > 0 || (here?.airports ?? 0) > 0)
+      ? notDrawn
+        ? tr(`${badgeZones} zonas · sin dibujar aquí`, `${badgeZones} zones · not drawn here`, `${badgeZones} zonas · não desenhadas aqui`)
+        : tr(
+          `${badgeZones} zonas · ${here?.airports ?? 0} aeródromos`,
+          `${badgeZones} zones · ${here?.airports ?? 0} airports`,
+          `${badgeZones} zonas · ${here?.airports ?? 0} aeródromos`
         )
       : tr('Tu zona · 500 m VLOS', 'Your zone · 500 m VLOS', 'Sua zona · 500 m VLOS');
 

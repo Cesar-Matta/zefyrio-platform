@@ -5,6 +5,12 @@ import L from 'leaflet';
 import { CloudRain, Wind, AlertTriangle, FileText, Radio, RadioTower, MapPin, ShieldAlert, Copy, Check } from 'lucide-react';
 import Sheet from '@/components/ui/Sheet';
 import { notamsUrl } from '@/lib/countryCode';
+import { realNotices, uniqueZones } from '@/lib/airspace';
+import { formatVisibility } from '@/lib/units';
+import type { NotamItem } from '@/lib/types/api';
+import { placeDayWord, placeHm, zoneLabel } from '@/lib/placeTime';
+import { metarVisKm } from '@/lib/weather/metarView';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
 import { localizeNotamText } from '@/lib/i18n/localizeDynamic';
@@ -89,6 +95,7 @@ function toDms(val: number, pos: string, neg: string): string {
 
 interface TafShape { rawTAF?: string }
 interface NotamShape { id?: string; content?: string }
+interface NearZones { items: NotamItem[]; notices: NotamShape[]; failed: boolean; fetchedAt: number | null }
 
 export default function SmartAirportMarker({
   metar, taf, notams, airportInfo
@@ -99,13 +106,16 @@ export default function SmartAirportMarker({
   airportInfo?: AirportInfo;
 }) {
   const { tr, locale } = useTranslation();
+  const clock = usePlaceClock();
   const [open, setOpen] = useState(false);
-  const [liveNotams, setLiveNotams] = useState<NotamShape[] | null>(null);
+  const [near, setNear] = useState<NearZones | null>(null);
   const [liveAirport, setLiveAirport] = useState<{
     name?: string;
     elevation?: number;
     runways?: RunwayAxis[];
     military?: boolean | null;
+    runwaySource?: string;
+    runwaySourceDate?: string;
   } | null>(null);
   const [liveMetar, setLiveMetar] = useState<MetarData | null>(null);
   const [liveTaf, setLiveTaf] = useState<TafShape | null>(null);
@@ -150,33 +160,33 @@ export default function SmartAirportMarker({
 
   const handleOpen = useCallback(() => {
     setOpen(true);
-    if (liveNotams !== null || loadingDetails) return;
+    if ((near !== null && !near.failed) || loadingDetails) return;
     setLoadingDetails(true);
     const reqs: Promise<void>[] = [];
 
-    // Fetch live NOTAMs / airspace restrictions right around this airport.
+    // Zones and real NOTAMs right around this airport: two different lists.
     reqs.push(
       notamsUrl(metar.lat, metar.lon, 3)
         .then((u) => fetch(u))
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { items?: Array<{ properties?: { notamNumber?: string; notamEvent?: { id?: string; text?: string } } }> } | null) => {
-          const mapped = (d?.items ?? [])
-            .slice(0, 8)
-            .map((it) => ({
-              id: it.properties?.notamNumber || it.properties?.notamEvent?.id || 'AVISO',
-              content: it.properties?.notamEvent?.text || '',
-            }))
-            .filter((x) => x.content);
-          setLiveNotams(mapped);
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((d: { items?: NotamItem[]; fetchedAt?: number; source?: string }) => {
+          if (!Array.isArray(d.items) || d.source === 'error-fallback') throw new Error('Invalid airspace response');
+          setNear({
+            items: uniqueZones(d.items),
+            notices: realNotices(d.items)
+              .map((it) => ({ id: it.properties.notamNumber || 'NOTAM', content: it.properties.notamEvent.text })),
+            failed: false,
+            fetchedAt: d.fetchedAt ?? null,
+          });
         })
-        .catch(() => setLiveNotams([]))
+        .catch(() => setNear({ items: [], notices: [], failed: true, fetchedAt: null }))
     );
 
     if (!liveAirport) {
       reqs.push(
         fetch(`/api/airport?icao=${encodeURIComponent(metar.icaoId)}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((d: { name?: string; elevation?: number; runways?: RunwayAxis[]; military?: boolean | null } | null) => {
+          .then((d: { name?: string; elevation?: number; runways?: RunwayAxis[]; military?: boolean | null; runwaySource?: string; runwaySourceDate?: string } | null) => {
             if (d) setLiveAirport(d);
           })
           .catch(() => {})
@@ -213,14 +223,24 @@ export default function SmartAirportMarker({
     }
 
     Promise.all(reqs).finally(() => setLoadingDetails(false));
-  }, [liveNotams, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, airportInfo?.runways?.length, liveAirport, hasMetar, localWx]);
+  }, [near, loadingDetails, metar, activeTaf?.rawTAF, airportInfo?.elevation, airportInfo?.runways?.length, liveAirport, hasMetar, localWx]);
 
   const displayName = airportInfo?.name || liveAirport?.name || activeMetar.name || activeMetar.icaoId;
   const military = airportInfo?.military ?? liveAirport?.military;
   const militaryLabel = military === true ? tr('Aeródromo militar', 'Military aerodrome', 'Aeródromo militar') : military === false ? tr('Aeródromo civil', 'Civil aerodrome', 'Aeródromo civil') : tr('Uso militar sin confirmar', 'Military use unconfirmed', 'Uso militar não confirmado');
-  const runways = liveAirport?.runways?.length ? liveAirport.runways : normalizeRunways(airportInfo?.runways ?? []);
+  // The live list has the right headings but often no sizes; the directory has them.
+  const runways = (() => {
+    const known = normalizeRunways(airportInfo?.runways ?? []);
+    if (!liveAirport?.runways?.length) return known;
+    const key = (d: string) => d.split('/').sort().join('/');
+    const sized = new Map(known.map((r) => [key(r.designator), r]));
+    return liveAirport.runways.map((r) => {
+      const k = sized.get(key(r.designator));
+      return k ? { ...r, lengthM: r.lengthM ?? k.lengthM, widthM: r.widthM ?? k.widthM, surface: r.surface ?? k.surface } : r;
+    });
+  })();
   const elevationM = liveAirport?.elevation ?? airportInfo?.elevation?.value ?? localWx?.elevation ?? null;
-  const activeNotams = (notams && notams.length > 0) ? notams : (liveNotams ?? []);
+  const activeNotams = [...(notams ?? []), ...(near?.notices ?? [])];
   const arpDms = `${toDms(metar.lat, 'N', 'S')} ${toDms(metar.lon, 'E', 'W')}`;
   const arpDec = `${metar.lat.toFixed(5)}, ${metar.lon.toFixed(5)}`;
 
@@ -238,9 +258,9 @@ export default function SmartAirportMarker({
       : (loadingDetails ? '…' : '—');
 
   const visDisplay = hasMetar
-    ? (activeMetar.visib ? `${activeMetar.visib} SM` : '—')
+    ? (metarVisKm(activeMetar) != null ? formatVisibility(metarVisKm(activeMetar)!) : '—')
     : localWx?.visM != null
-      ? `${(localWx.visM / 1000).toFixed(1)} km`
+      ? `${formatVisibility(localWx.visM / 1000)}`
       : (loadingDetails ? '…' : '—');
 
   const tempDisplay = hasMetar
@@ -473,15 +493,40 @@ export default function SmartAirportMarker({
           </div>
         )}
 
-        {/* NOTAMs & active restrictions */}
+        {/* Zones around the aerodrome: the same list as in Vuelo, for 3 nm */}
+        <div className="rounded-2xl border p-4 flex flex-col gap-2.5" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
+          <div className="text-[12px] font-bold flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
+            <ShieldAlert className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} />
+            {tr('Zonas a menos de 3 nm del aeropuerto', 'Zones within 3 nm of the airport', 'Zonas a menos de 3 nm do aeroporto')}{near && !near.failed ? ` · ${near.items.length}` : ''}
+          </div>
+          {near?.failed ? (
+            <p className="text-[12px]" style={{ color: 'var(--color-system-orange)' }}>{tr('No se pudieron consultar. Cierra la ficha y ábrela de nuevo.', 'Could not be checked. Close this sheet and open it again.', 'Não foi possível consultar. Feche a ficha e abra novamente.')}</p>
+          ) : !near ? (
+            <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>{tr('Consultando zonas…', 'Checking zones…', 'Consultando zonas…')}</p>
+          ) : near.items.length === 0 ? (
+            <p className="text-[12px]" style={{ color: 'var(--z-muted)' }}>{tr('Ninguna zona registrada en nuestra fuente.', 'No zones on record in our source.', 'Nenhuma zona registrada em nossa fonte.')}</p>
+          ) : near.items.map((z, i) => (
+            <div key={i} className="text-[13px] leading-snug" style={{ color: 'var(--z-text)' }}>
+              <span className="font-semibold">{localizeNotamText(z.properties.notamNumber, locale)}</span>
+              {z.properties.notamEvent?.text && <span className="block text-[12px]" style={{ color: 'var(--z-muted)' }}>{localizeNotamText(z.properties.notamEvent.text, locale)}</span>}
+            </div>
+          ))}
+          {near?.fetchedAt && (
+            <p className="text-[11px]" style={{ color: 'var(--z-muted)' }}>
+              {tr('Consultado', 'Checked', 'Consultado')}: {placeDayWord(near.fetchedAt, clock, locale)} {placeHm(near.fetchedAt, clock)} {zoneLabel(clock)}
+            </p>
+          )}
+        </div>
+
+        {/* Real NOTAMs only */}
         <div className="rounded-2xl border p-4 flex flex-col gap-2.5" style={{ background: 'var(--z-card)', borderColor: 'var(--z-border)' }}>
           <div className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--z-muted)' }}>
-            <AlertTriangle className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} /> {tr('NOTAMs y restricciones cercanas', 'Nearby NOTAMs & restrictions', 'NOTAMs e restrições próximas')}
+            <AlertTriangle className="w-4 h-4" style={{ color: 'var(--color-system-orange)' }} /> {'NOTAM'}
           </div>
           {loadingDetails && activeNotams.length === 0 ? (
             <div className="p-3 rounded-xl text-[12px] animate-pulse"
               style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
-              {tr('Consultando NOTAMs y zonas activas…', 'Checking active NOTAMs and zones…', 'Consultando NOTAMs e zonas ativas…')}
+              {tr('Consultando NOTAM…', 'Checking NOTAMs…', 'Consultando NOTAM…')}
             </div>
           ) : activeNotams.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -496,7 +541,7 @@ export default function SmartAirportMarker({
           ) : (
             <div className="p-3 rounded-xl text-[12px]"
               style={{ background: 'var(--z-surface)', color: 'var(--z-muted)' }}>
-              {tr('Sin NOTAMs activos reportados aquí.', 'No active NOTAMs reported here.', 'Nenhum NOTAM ativo reportado aqui.')}
+              {tr('No tenemos NOTAM publicados para este aeropuerto. Consulta la fuente oficial antes de volar.', 'We have no published NOTAMs for this airport. Check the official source before flying.', 'Não temos NOTAM publicados para este aeroporto. Consulte a fonte oficial antes de voar.')}
             </div>
           )}
         </div>

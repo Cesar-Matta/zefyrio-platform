@@ -3,6 +3,11 @@
 
 import type { SavedAirspace } from '@/lib/airspaceDecision';
 import type { MissionData } from '@/lib/mission';
+import { fetchWithTimeout } from '@/lib/api/fetchWithTimeout';
+
+/** Longest wait for the server; then the flight stays on this device and is sent later. */
+const SAVE_TIMEOUT_MS = 12_000;
+const send = (url: string, init: RequestInit) => fetchWithTimeout(url, init, SAVE_TIMEOUT_MS);
 
 export type FlightStatus = 'GO' | 'CAUTION' | 'NO-GO';
 
@@ -185,7 +190,7 @@ async function retryPending(pending: FlightSessionRow[]): Promise<{ synced: Flig
   const still: FlightSessionRow[] = [];
   for (const row of pending) {
     try {
-      const res = await fetch('/api/sessions', {
+      const res = await send('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toInput(row)),
@@ -209,7 +214,7 @@ export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state
   await ensureUid();
   let res: Response;
   try {
-    res = await fetch('/api/sessions', { cache: 'no-store' });
+    res = await send('/api/sessions', { cache: 'no-store' });
   } catch {
     return { rows: readLocal(), state: 'offline' };
   }
@@ -236,7 +241,7 @@ export async function fetchSessions(): Promise<{ rows: FlightSessionRow[]; state
   const editedNow = new Map<string, FlightSessionRow>();
   for (const row of limited ? [] : edited) {
     try {
-      const res = await fetch(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
+      const res = await send(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toInput(row)),
@@ -295,7 +300,7 @@ export async function createSession(input: NewSessionInput): Promise<FlightSessi
   };
 
   try {
-    const res = await fetch('/api/sessions', {
+    const res = await send('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...input, id }),
@@ -327,7 +332,7 @@ export async function updateSession(row: FlightSessionRow, changes: NewSessionIn
     return local;
   }
   try {
-    const res = await fetch(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
+    const res = await send(`/api/sessions?id=${encodeURIComponent(row.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(changes),
@@ -349,7 +354,7 @@ export async function updateSession(row: FlightSessionRow, changes: NewSessionIn
 export async function deleteSession(id: string): Promise<boolean> {
   await ensureUid();
   try {
-    const res = await fetch(`/api/sessions?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const res = await send(`/api/sessions?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (!res.ok) return false;
     writeLocal(readLocal().filter(r => r.id !== id));
     return true;

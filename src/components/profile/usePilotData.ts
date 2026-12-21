@@ -11,6 +11,7 @@ import {
   type Drone, type PilotDocument, type PilotProfile, type PilotSettings, type DataState,
 } from '@/lib/api/pilot';
 import { createClient } from '@/lib/supabase/client';
+import { useStore } from '@/store/useStore';
 
 interface PilotSnapshot {
   drones: Drone[];
@@ -91,6 +92,39 @@ export function patchPilotData(next: Partial<Pick<PilotSnapshot, 'drones' | 'pro
   set(next);
 }
 
+// One save at a time, in order, so a slow one never undoes the next.
+const waiting: Partial<PilotSettings>[] = [];
+let lastSave: Promise<unknown> = Promise.resolve();
+
+/**
+ * Save part of the settings. Shown at once, and put back if the account does
+ * not take it, so the screen never shows as saved (or deleted) what is not.
+ */
+export async function savePilotSettings(patch: Partial<PilotSettings>): Promise<boolean> {
+  patchPilotData({ localSettings: { ...(snap.profile?.settings ?? {}), ...snap.localSettings, ...patch } });
+  // No account, offline, table not set up or still loading: kept on this
+  // device, as before. Only a save the account refused is undone.
+  if (!snap.profile || snap.profileState !== 'live') return true;
+  const owner = snap.userId;
+  waiting.push(patch);
+  const run = lastSave.then(async () => {
+    const profile = snap.userId === owner ? snap.profile : null;
+    const res = profile
+      ? await saveProfile({ ...profile, settings: { ...(profile.settings ?? {}), ...patch } }).catch(() => null)
+      : null;
+    waiting.splice(waiting.indexOf(patch), 1);
+    if (snap.userId !== owner) return false; // another pilot signed in meanwhile
+    if (res?.data) patchPilotData({ profile: res.data });
+    // On screen: what the account confirmed plus the changes still on their way.
+    if (!res?.data || waiting.length > 0) {
+      patchPilotData({ localSettings: Object.assign({}, snap.profile?.settings, ...waiting) });
+    }
+    return !!res?.data;
+  });
+  lastSave = run.catch(() => false);
+  return run;
+}
+
 function subscribe(cb: () => void) {
   listeners.add(cb);
   if (!primed && typeof window !== 'undefined') {
@@ -162,11 +196,13 @@ export function usePilotSettings(): PilotSettings {
 
 /** One line telling the pilot why saving won't work, or null when it does. */
 export function stateMessage(state: DataState | 'loading'): string | null {
+  const locale = useStore.getState().locale;
+  const tr = (es: string, en: string, pt: string) => (locale === 'en' ? en : locale === 'pt' ? pt : es);
   switch (state) {
-    case 'needs-setup': return 'Falta activar esta parte en la base de datos. Hasta entonces no se guarda nada aquí.';
-    case 'signed-out': return 'Inicia sesión para guardar tu perfil y tus drones.';
-    case 'offline': return 'Sin conexión. Ves lo último guardado en este equipo; para guardar cambios hace falta conexión.';
-    case 'error': return 'La base de datos respondió con un error. Ves lo último guardado en este equipo.';
+    case 'needs-setup': return tr('Falta activar esta parte en la base de datos. Hasta entonces no se guarda nada aquí.', 'This part is not set up in the database yet. Until then nothing is saved here.', 'Falta ativar esta parte no banco de dados. Até lá nada é salvo aqui.');
+    case 'signed-out': return tr('Inicia sesión para guardar tu perfil y tus drones.', 'Sign in to save your profile and drones.', 'Entre para salvar seu perfil e seus drones.');
+    case 'offline': return tr('Sin conexión. Ves lo último guardado en este equipo; para guardar cambios hace falta conexión.', 'No connection. You see the last copy on this device; saving changes needs a connection.', 'Sem conexão. Você vê a última cópia deste aparelho; para salvar alterações é preciso conexão.');
+    case 'error': return tr('La base de datos respondió con un error. Ves lo último guardado en este equipo.', 'The database returned an error. You see the last copy on this device.', 'O banco de dados respondeu com erro. Você vê a última cópia deste aparelho.');
     default: return null;
   }
 }

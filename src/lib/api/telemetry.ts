@@ -3,6 +3,9 @@ import { fetchWithTimeout } from "./fetchWithTimeout";
 import { openMeteoUrl, parseOpenMeteo, type WeatherNow } from "@/lib/weather/sources";
 import { DRONE_LIMITS, type DroneLimits } from '@/lib/limits';
 import { kt } from "@/lib/units";
+import { placeClock, placeHm } from "@/lib/placeTime";
+import type { KpNow } from "./kp";
+import { describePlace } from "./place";
 import { lastReading, saveReading, fillFromLast } from "@/lib/weather/lastReading";
 import { feelsLike, sunTimes, windAtHeight, densityAltitudeFt } from "@/lib/weather/derive";
 
@@ -96,29 +99,46 @@ export async function fetchLiveTelemetry(
       aloftEstimated = true;
     }
 
-    // 2. Fetch NOAA Kp Index and Forecast through our backend proxy to avoid CORS
-    // No invented fallback: when no source answers, Kp stays null and the
-    // UI says so.
-    let kp: number | null = null;
-    let kpTime: string | null = null;
-    let kpSource: string | null = null;
-    let kpForecast: KpForecastHour[] = [];
-    try {
-        const kpReq = await fetchWithTimeout('/api/telemetry/kp', {}, 8000);
-        if (kpReq.ok) {
-          const d = await kpReq.json() as { kp?: number | null; time?: string | null; source?: string | null };
-          if (typeof d.kp === 'number' && Number.isFinite(d.kp)) {
-            kp = d.kp;
-            kpTime = d.time ?? null;
-            kpSource = d.source ?? null;
-          }
-        }
-    } catch {
-        console.warn("Kp unavailable");
+    // The place's name is asked for now (it does not depend on the weather); it
+    // also brings the time zone when the weather source has none.
+    const placePromise = describePlace(lat, lon);
+
+    // 2. Kp index and forecast through our own routes. No invented fallback:
+    // when no source answers, Kp stays null and the UI says so.
+    const getJson = async <T,>(url: string): Promise<T | null> => {
+      try {
+        const r = await fetchWithTimeout(url, {}, 8000);
+        return r.ok ? await r.json() as T : null;
+      } catch {
+        console.warn(`${url} unavailable`);
+        return null;
+      }
+    };
+    const [kpNow, kpFcst] = await Promise.all([
+      getJson<KpNow>('/api/telemetry/kp'),
+      getJson<{ blocks?: KpForecastHour[] }>('/api/telemetry/kp-forecast'),
+    ]);
+    let kp: number | null = typeof kpNow?.kp === 'number' && Number.isFinite(kpNow.kp) ? kpNow.kp : null;
+    let kpTime: string | null = kp !== null ? kpNow?.time ?? null : null;
+    let kpSource: string | null = kp !== null ? kpNow?.source ?? null : null;
+
+    // Current 3-hour block plus the next 8, so the hourly strip's last hours
+    // (up to now + 24 h) still have a Kp.
+    const blockMs = 3 * 3_600_000;
+    const nowUtc = Date.now();
+    let kpForecast: KpForecastHour[] = (Array.isArray(kpFcst?.blocks) ? kpFcst.blocks : [])
+      .filter(b => Date.parse(b.time) + blockMs > nowUtc)
+      .slice(0, 9);
+    const current = kpForecast[0] && Date.parse(kpForecast[0].time) <= nowUtc ? kpForecast[0] : null;
+    if (current && (kp === null || current.kp > kp)) {
+      kp = current.kp;
+      kpTime = current.time;
+      kpSource = 'NOAA SWPC';
     }
-    // Kp moves in 3-hour blocks: keep the last real value on the device and
-    // fall back to it (up to 6 h old, with its time) when NOAA and GFZ fail.
-    let kpFromSaved = false;
+
+    // Keep the last real value on the device and fall back to it (up to 6 h
+    // old, with its time) when every source fails.
+    let kpSaved = false;
     try {
       if (kp !== null) {
         localStorage.setItem('zefyrio:lastKp:v1', JSON.stringify({ kp, time: kpTime, source: kpSource }));
@@ -128,28 +148,17 @@ export async function fetchLiveTelemetry(
         if (s && typeof s.kp === 'number' && Number.isFinite(t) && Date.now() - t <= 6 * 3_600_000) {
           kp = s.kp;
           kpTime = s.time ?? null;
-          kpSource = `${s.source ?? 'NOAA'} (última lectura guardada)`;
-          kpFromSaved = true;
+          kpSource = s.source ?? null;
+          kpSaved = true;
         }
       }
     } catch {
       // storage blocked: nothing to do
     }
-    try {
-        const fcstReq = await fetchWithTimeout('/api/telemetry/kp-forecast', {}, 8000);
-        if (fcstReq.ok) {
-          const d = await fcstReq.json() as { blocks?: KpForecastHour[] };
-          if (Array.isArray(d.blocks)) {
-            // Current 3-hour block plus the next 8, so the hourly strip's
-            // last hours (up to now + 24 h) still have a Kp.
-            const nowUTC = Date.now();
-            kpForecast = d.blocks
-              .filter(b => new Date(b.time).getTime() + 3 * 3600 * 1000 > nowUTC)
-              .slice(0, 9);
-          }
-        }
-    } catch {
-        console.warn("Kp forecast unavailable");
+    // The block in progress shows the same Kp as the card, so the hourly view
+    // never looks calmer than "now".
+    if (current && kp !== null && kp > current.kp) {
+      kpForecast = [{ ...current, kp }, ...kpForecast.slice(1)];
     }
 
     const sfcWind = w.windKmh;
@@ -228,7 +237,7 @@ export async function fetchLiveTelemetry(
       wind80: 'Viento a 250 ft', wind120: 'Viento a 400 ft', feels: 'Sensación térmica', sun: 'Salida y puesta del sol',
     };
     const ago = (min: number) => (min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h ${min % 60} min`);
-    if (kpFromSaved && status === 'GO') {
+    if (kpSaved && status === 'GO') {
       status = 'CAUTION';
       message = "Condiciones en rango, pero el Kp es la última lectura guardada. Revisa la hora del Kp antes de volar.";
     }
@@ -251,16 +260,18 @@ export async function fetchLiveTelemetry(
     // Solar window. From the source when it gives sunrise/sunset (with the
     // place's UTC offset); otherwise calculated for the place.
     let solarProgress: number | null = null;
+    const place = await placePromise;
+    const utcOffsetSec = w.utcOffsetSec ?? place.utcOffsetSec;
     let sunriseStr = hhmm(w.sunrise);
     let sunsetStr = hhmm(w.sunset);
     if (!w.sunrise || !w.sunset || w.utcOffsetSec === null) {
-      // Calculated (NOAA solar equations); shown in this device's time zone.
+      // Calculated (NOAA solar equations), in the place's local time.
       // Date at the place's solar time, so the evening doesn't roll to tomorrow.
       const st = sunTimes(lat, lon, new Date(Date.now() + (lon / 15) * 3_600_000));
       if (st) {
-        const fmt = (ms: number) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
-        sunriseStr = fmt(st.rise);
-        sunsetStr = fmt(st.set);
+        const clock = placeClock(utcOffsetSec, lon);
+        sunriseStr = placeHm(st.rise, clock);
+        sunsetStr = placeHm(st.set, clock);
         solarProgress = Math.max(0, Math.min(100, Math.round(((Date.now() - st.rise) / (st.set - st.rise)) * 100)));
         w.fills.push({ field: 'sun', label: 'calculada para esta ubicación', blocksGo: false });
       }
@@ -286,42 +297,6 @@ export async function fetchLiveTelemetry(
     if (wind80 !== null) verticalProfile.push({ alt: '250ft', speed: Math.round(wind80), state: windState(wind80, 15, 20) });
     verticalProfile.push({ alt: 'SFC', speed: Math.round(sfcWind), state: sfcWind > 15 ? 'warn' : 'calm' });
 
-    // Reverse Geocoding — prefer real city/town names and reject macro-region labels
-    // like BigDataCloud's "Estados Unidos contiguos" / "Contiguous United States".
-    const isMacroRegion = (s?: string | null) =>
-      !s || !s.trim() || /estados unidos contiguos|contiguous united states|central america|américa central|north america|américa del norte|south america|américa del sur|latin america/i.test(s);
-
-    let locationName = "Mi ubicación";
-    try {
-      const geoReq = await fetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=es`, {}, 3000);
-      if (geoReq.ok) {
-        const geoData = await geoReq.json();
-        const picked = [geoData.city, geoData.locality, geoData.principalSubdivision, geoData.countryName]
-          .find((v: unknown) => typeof v === 'string' && !isMacroRegion(v));
-        if (picked) {
-          locationName = picked;
-        } else {
-          throw new Error("BigDataCloud returned generic macro-region");
-        }
-      } else {
-        throw new Error("BigDataCloud returned non-OK");
-      }
-    } catch (e) {
-      console.warn("Geocoding fallback to Nominatim", e);
-      try {
-        const nomReq = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=es`, {}, 3000);
-        if (nomReq.ok) {
-          const nomData = await nomReq.json();
-          const addr = nomData.address || {};
-          const picked = [addr.city, addr.town, addr.village, addr.municipality, addr.county, addr.state, addr.country]
-            .find((v: unknown) => typeof v === 'string' && !isMacroRegion(v));
-          locationName = picked || "Mi ubicación";
-        }
-      } catch (e2) {
-        console.warn("Nominatim fallback failed", e2);
-      }
-    }
-
     return {
       timestamp: new Date().toISOString(),
       gps: { lat, lon },
@@ -337,6 +312,11 @@ export async function fetchLiveTelemetry(
       kpIndex: kp,
       kpTime,
       kpSource,
+      kpSaved,
+      kpReadings: kpNow?.sources ?? [],
+      kpSpread: kpNow?.spread ?? null,
+      utcOffsetSec,
+      observedAt: w.observedAt,
       visibility: visM === null ? null : (visM / 1000).toFixed(1), // km
       temperature: w.tempC,
       feelsLike: w.feelsC,
@@ -361,7 +341,7 @@ export async function fetchLiveTelemetry(
       windForecast: w.hourly,
       limits,
       kpForecast,
-      locationName,
+      locationName: place.name,
     };
 
   } catch (error) {

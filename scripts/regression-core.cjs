@@ -99,7 +99,7 @@ async function main() {
   for (const response of [() => Response.json({ error: 'offline' }, { status: 503 }), () => Response.json({ items: [] }), () => Response.json({ items: [], verified: true }), () => Response.json({ verified: true })]) {
     let result;
     let effect;
-    const hooks = loader({ react: { useState: () => [{ key: '', data: null }, v => { result = v; }], useEffect: fn => { effect = fn; } }, '@/lib/countryCode': { notamsUrl: async () => '/test' } })('src/components/vuelo/useNearby.ts');
+    const hooks = loader({ react: { useState: () => [{ key: '', data: null }, v => { result = v; }], useEffect: fn => { effect = fn; }, useCallback: fn => fn }, '@/lib/countryCode': { notamsUrl: async () => '/test' } })('src/components/vuelo/useNearby.ts');
     global.fetch = async () => response();
     hooks.useAirspaceSummary(4, -74);
     effect();
@@ -107,6 +107,67 @@ async function main() {
     if (result.data) assert.equal(result.data.verified, response().status === 200 && (await response().json()).verified === true);
     else assert.equal(result.error, true);
   }
+  // Local time of the place, whatever the computer's zone is.
+  const pt = load('src/lib/placeTime.ts');
+  const bogota = pt.placeClock(-18000, -74.08);
+  assert.equal(pt.placeHm('2026-12-20T11:05:00Z', bogota), '06:05');
+  assert.equal(pt.zoneLabel(bogota), 'UTC−5');
+  assert.equal(pt.zoneLabel(pt.placeClock(19800, 77)), 'UTC+5:30');
+  assert.equal(pt.zoneLabel(pt.placeClock(null, -74.08)), '≈UTC−5');
+  assert.equal(pt.placeDayWord('2026-12-21T03:00:00Z', bogota, 'es', Date.parse('2026-12-20T15:00:00Z')), 'Hoy');
+  // Best window: all hours calm, so only the sun limits it.
+  for (const [name, lat, lon, off] of [['Bogotá', 4.6097, -74.0817, -18000], ['Barichara', 6.634, -73.223, -18000], ['Los Ángeles', 34.05, -118.24, -28800]]) {
+    for (let first = 0; first < 24; first++) {
+      const t0 = Date.parse('2026-12-20T00:00:00Z') + first * 3600000;
+      const day = Array.from({ length: 24 }, (_, i) => ({ time: new Date(t0 + i * 3600000).toISOString(), speed10m: 5, speed120m: 5, direction: 0, gusts: 6, precipMm: 0, precipProb: 0, visM: 10000 }));
+      const blocks = Array.from({ length: 10 }, (_, i) => ({ time: new Date(Date.parse('2026-12-20T00:00:00Z') + i * 10800000 * 1).toISOString(), kp: 2 })).concat(Array.from({ length: 10 }, (_, i) => ({ time: new Date(Date.parse('2026-12-21T06:00:00Z') + i * 10800000).toISOString(), kp: 2 })));
+      const judged = hours.judgeHours(day, blocks, limits.DRONE_LIMITS, lat, lon);
+      const win = hours.bestWindow(judged);
+      assert.ok(win, name);
+      const c = pt.placeClock(off, lon);
+      assert.ok(pt.placeHour(judged[win.start].time, c) >= 6, `${name} starts before sunrise`);
+      assert.ok(pt.placeHour(judged[win.end].time, c) <= 17, `${name} ends after sunset`);
+      for (const j of judged) if (pt.placeHour(j.time, c) === 16 && off === -18000) assert.equal(j.night, false);
+    }
+  }
+  // One count of zones, and one reading of a METAR, for every screen.
+  const { uniqueZones } = load('src/lib/airspace.ts');
+  const zone = (name, distanceNm, airspaceType) => ({ properties: { notamNumber: name, zoneName: name, distanceNm, airspaceType } });
+  assert.equal(uniqueZones([zone('CTR', 2, 4), zone('CTR', 2, 4), zone('SKP1', 1, 3), zone('A1234/26', 1, undefined)]).length, 2);
+  const { realNotices } = load('src/lib/airspace.ts');
+  const notice = (n, type, text = 'TEXT') => ({ properties: { notamNumber: n, notamEvent: { type, text } } });
+  assert.equal(realNotices([notice('A1/26', 'N'), notice('A1/26', 'N'), notice('ZONA', 'AIP'), notice('V', 'AEROCIVIL'), zone('CTR', 2, 4)]).length, 1);
+  const metar = load('src/lib/weather/metarView.ts');
+  assert.equal(metar.metarVisKm({ visib: '6+' }), 10);
+  assert.equal(metar.metarVisKm({ visib: null, rawOb: 'SKBO 201200Z 9999 SCT017' }), 10);
+  assert.equal(metar.metarVisKm({}), null);
+  assert.equal(metar.metarCeilingFt({ clouds: [{ cover: 'SCT', base: 1700 }, { cover: 'BKN', base: 2500 }] }), 2500);
+  assert.equal(metar.metarCeilingFt({ clouds: [{ cover: 'FEW', base: 1700 }] }), 'none');
+  assert.equal(metar.metarCeilingFt({ clouds: [{ cover: 'VV', base: null }] }), null);
+  assert.equal(metar.metarCeilingFt({}), null);
+  // Settings saves that overlap: both refused leaves nothing, a late answer keeps the newer change.
+  for (const [answers, expected] of [[[false, false], {}], [[true, true], { batteries: [2], courses: [1] }], [[true, false], { batteries: [1] }]]) {
+    let n = 0, settings;
+    const account = { full_name: 'x', settings: {} };
+    const pilotApi = new Proxy({
+      loadDrones: async () => ({ data: [], state: 'live', userId: 'u' }), loadDocuments: async () => ({ data: [], state: 'live' }),
+      loadProfile: async () => ({ data: account, state: 'live', userId: 'u' }), readLocalSettings: () => ({}), cachedDrones: () => [], cachedDocuments: () => [], cachedProfile: () => null,
+      saveProfile: async (p) => { const ok = answers[n++]; await new Promise(r => setImmediate(r)); return ok ? { data: p } : { data: null }; },
+      writeLocalSettings: (s) => { settings = s; },
+    }, { get: (t, k) => t[k] ?? (() => undefined) });
+    const store = loader({ react: {}, '@/lib/api/pilot': pilotApi, '@/lib/supabase/client': { createClient: () => ({}) }, '@/store/useStore': { useStore: () => null } })('src/components/profile/usePilotData.ts');
+    await store.reloadPilotData();
+    const second = answers[0] && answers[1] ? { batteries: [2], courses: [1] } : { batteries: [2] };
+    const results = await Promise.all([store.savePilotSettings({ batteries: [1] }), store.savePilotSettings(second)]);
+    assert.deepEqual(results, answers);
+    assert.deepEqual(settings, expected);
+  }
+  // Paused time is not flight time.
+  const totals = load('src/lib/flightTotals.ts');
+  const flown = { ...row, ended_at: end.toISOString() };
+  assert.equal(totals.flightSeconds(flown), 353);
+  assert.equal(totals.flightSeconds({ ...flown, conditions: { mission: { pausedSeconds: 53 } } }), 300);
+  console.log('PASS place time, daylight window, zone count, METAR, paused time');
   console.log('PASS airspace failures, explicit verification, saved buffer, full CSV, seconds, sync deduplication, failed deletion, storage exhaustion, pending retention, hourly limits');
 }
 module.exports = { loader };

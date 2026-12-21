@@ -1,5 +1,7 @@
 // Rules for the flight form that don't need React, so they can be tested.
 
+import type { Locale } from '@/lib/i18n/useTranslation';
+
 /** Attach the weather on screen to a flight only when it is that flight's weather. */
 export const WEATHER_MAX_AGE_H = 3;
 export const WEATHER_MAX_KM = 25;
@@ -51,25 +53,33 @@ export const toFt = (v: number, unit: 'ft' | 'm') => Math.round(unit === 'm' ? v
 export const fromFt = (ft: number, unit: 'ft' | 'm') => Math.round(unit === 'm' ? ft / FT_PER_M : ft);
 
 export const OPERATION_TYPES = [
-  { value: 'recreativo', label: 'Recreativo' },
-  { value: 'foto_video', label: 'Foto o video' },
-  { value: 'inspeccion', label: 'Inspección' },
-  { value: 'mapeo', label: 'Mapeo o topografía' },
-  { value: 'agricola', label: 'Agrícola' },
-  { value: 'entrenamiento', label: 'Entrenamiento o instrucción' },
-  { value: 'busqueda', label: 'Búsqueda y rescate' },
-  { value: 'otro', label: 'Otro' },
+  { value: 'recreativo', label: 'Recreativo', en: 'Recreational', pt: 'Recreativo' },
+  { value: 'foto_video', label: 'Foto o video', en: 'Photo or video', pt: 'Foto ou vídeo' },
+  { value: 'inspeccion', label: 'Inspección', en: 'Inspection', pt: 'Inspeção' },
+  { value: 'mapeo', label: 'Mapeo o topografía', en: 'Mapping or surveying', pt: 'Mapeamento ou topografia' },
+  { value: 'agricola', label: 'Agrícola', en: 'Agricultural', pt: 'Agrícola' },
+  { value: 'entrenamiento', label: 'Entrenamiento o instrucción', en: 'Training or instruction', pt: 'Treinamento ou instrução' },
+  { value: 'busqueda', label: 'Búsqueda y rescate', en: 'Search and rescue', pt: 'Busca e resgate' },
+  { value: 'otro', label: 'Otro', en: 'Other', pt: 'Outro' },
 ] as const;
 
 export const CREW_ROLES = [
-  { value: 'piloto', label: 'Piloto al mando' },
-  { value: 'observador', label: 'Observador' },
-  { value: 'instructor', label: 'Instructor' },
-  { value: 'alumno', label: 'Alumno' },
+  { value: 'piloto', label: 'Piloto al mando', en: 'Pilot in command', pt: 'Piloto em comando' },
+  { value: 'observador', label: 'Observador', en: 'Observer', pt: 'Observador' },
+  { value: 'instructor', label: 'Instructor', en: 'Instructor', pt: 'Instrutor' },
+  { value: 'alumno', label: 'Alumno', en: 'Student', pt: 'Aluno' },
 ] as const;
 
 export const AUTHORITIES = ['Aerocivil (Colombia)', 'AHAC (Honduras)', 'FAA (Estados Unidos)', 'Otra autoridad'] as const;
 
-export function labelOf(list: readonly { value: string; label: string }[], v: string | null | undefined): string {
-  return list.find((x) => x.value === v)?.label ?? (v || '');
+interface ListItem { value: string; label: string; en: string; pt: string }
+const inLocale = (x: ListItem, locale: Locale) => (locale === 'en' ? x.en : locale === 'pt' ? x.pt : x.label);
+
+export function labelOf(list: readonly ListItem[], v: string | null | undefined, locale: Locale): string {
+  const item = list.find((x) => x.value === v);
+  return item ? inLocale(item, locale) : (v || '');
+}
+
+export function optionsOf(list: readonly ListItem[], locale: Locale): { value: string; label: string }[] {
+  return list.map((x) => ({ value: x.value, label: inLocale(x, locale) }));
 }

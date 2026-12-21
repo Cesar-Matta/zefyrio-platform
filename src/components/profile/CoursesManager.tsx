@@ -2,10 +2,12 @@
 // CoursesManager — Manage RPAS courses & specializations + 1-tap Pilot CV PDF export.
 
 import { useEffect, useMemo, useState } from 'react';
-import { GraduationCap, Plus, Trash2, Printer } from 'lucide-react';
-import { usePilotData, usePilotSettings, patchPilotData } from './usePilotData';
+import { GraduationCap, Plus, Printer } from 'lucide-react';
+import { usePilotData, usePilotSettings, savePilotSettings } from './usePilotData';
+import ConfirmDelete from '@/components/ui/ConfirmDelete';
+import { toast } from '@/lib/toast';
 import { createClient } from '@/lib/supabase/client';
-import { saveProfile, signedUrls } from '@/lib/api/pilot';
+import { signedUrls } from '@/lib/api/pilot';
 import { COURSE_CATEGORIES, localizeCourseCategory, printPilotCvPdf, type PilotCourse } from '@/lib/courses';
 import { loadCachedSessions } from '@/lib/api/sessions';
 import { computePassport } from '@/lib/passport';
@@ -14,7 +16,7 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export default function CoursesManager() {
   const { tr, locale } = useTranslation();
-  const { profile, documents, drones, profileState, state } = usePilotData();
+  const { profile, documents, drones, state } = usePilotData();
   const settings = usePilotSettings();
   const courses: PilotCourse[] = settings.courses ?? [];
 
@@ -59,17 +61,9 @@ export default function CoursesManager() {
     [profile?.prior_hours],
   );
 
-  const persist = (nextCourses: PilotCourse[]) => {
-    const nextSettings = { ...settings, courses: nextCourses };
-    patchPilotData({ localSettings: nextSettings });
-    if (profile && profileState === 'live') {
-      void saveProfile({ ...profile, settings: nextSettings }).then((res) => {
-        if (res.data) patchPilotData({ profile: res.data });
-      }).catch(() => {});
-    }
-  };
-
-  const addCourse = () => {
+  const [saving, setSaving] = useState(false);
+  const addCourse = async () => {
+    if (saving) return;
     const item: PilotCourse = {
       id: crypto.randomUUID(),
       category,
@@ -80,7 +74,14 @@ export default function CoursesManager() {
       certificateNumber: certNum.trim() || null,
       notes: notes.trim() || null,
     };
-    persist([item, ...courses]);
+    setSaving(true);
+    const ok = await savePilotSettings({ courses: [item, ...courses] });
+    setSaving(false);
+    if (!ok) {
+      toast(tr('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.', 'Could not save. Check your connection and try again.', 'Não foi possível salvar. Verifique sua conexão e tente novamente.'), 'error');
+      return;
+    }
+    toast(tr('Curso guardado.', 'Course saved.', 'Curso salvo.'));
     setTitle('');
     setInstitution('');
     setHours('');
@@ -88,11 +89,6 @@ export default function CoursesManager() {
     setCertNum('');
     setNotes('');
     setAdding(false);
-  };
-
-  const removeCourse = (id: string) => {
-    if (!window.confirm('¿Eliminar este curso de tu hoja de vida?')) return;
-    persist(courses.filter((c) => c.id !== id));
   };
 
   const handleExportCv = () => {
@@ -168,7 +164,7 @@ export default function CoursesManager() {
           <div className="flex gap-2 p-3">
             <Button tone="plain" onClick={() => setAdding(false)}>{tr('Cancelar', 'Cancel', 'Cancelar')}</Button>
             <div className="flex-1">
-              <Button full onClick={addCourse}>{tr('Guardar curso', 'Save course', 'Salvar curso')}</Button>
+              <Button full disabled={saving} onClick={addCourse}>{saving ? tr('Guardando…', 'Saving…', 'Salvando…') : tr('Guardar curso', 'Save course', 'Salvar curso')}</Button>
             </div>
           </div>
         </Group>
@@ -205,15 +201,12 @@ export default function CoursesManager() {
                 </p>
                 {c.notes && <p className="text-[12px] mt-1" style={{ color: 'var(--z-text)' }}>{c.notes}</p>}
               </div>
-              <button
-                type="button"
-                onClick={() => removeCourse(c.id)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-system-red)' }}
-                aria-label={`Eliminar curso ${c.title}`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <ConfirmDelete
+                label={`${tr('Eliminar curso', 'Delete course', 'Excluir curso')} ${c.title}`}
+                question={tr(`¿Eliminar el curso «${c.title}» de tu hoja de vida?`, `Delete the course “${c.title}” from your resume?`, `Excluir o curso «${c.title}» do seu currículo?`)}
+                onDelete={() => savePilotSettings({ courses: courses.filter((x) => x.id !== c.id) })}
+                done={tr('Curso eliminado.', 'Course deleted.', 'Curso excluído.')}
+              />
             </div>
           ))}
         </div>

@@ -11,6 +11,8 @@ export interface MissionData {
   flightMethod?: string;
 
   // Mission timing / stopwatch milestones
+  /** Seconds the stopwatch was paused; they are not flight time. */
+  pausedSeconds?: number;
   arrivedAt?: string;
   checklistStartedAt?: string;
   missionMinutes?: number;

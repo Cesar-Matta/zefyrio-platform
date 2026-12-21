@@ -102,33 +102,58 @@ export function evaluateMission(points: MissionPoint[], s: MissionSettings, wind
     const minutes = distanceKm < 0.001 ? 0 : components && components.groundKmh > 0.1 ? distanceKm / components.groundKmh * 60 : null;
     return { from, to, distanceKm, bearing, wind, ...components, minutes, returning: i === path.length - 2 };
   });
-  let prefixMin = 0;
+  let prefixMin: number | null = 0;
   let worstRequiredMin = 0;
   let returnBlocked = false;
   let missing = false;
   const returns = points.slice(1).map((p, i) => {
     const leg = legs[i];
-    if (leg?.minutes == null) { missing = true; } else { prefixMin += leg.minutes; }
-    const wind = winds[legs.length + i];
+    if (leg?.minutes == null) { prefixMin = null; } else if (prefixMin !== null) { prefixMin += leg.minutes; }
+    const sample = winds[legs.length + i];
+    const wind = usableWind(sample, now) ? sample : null;
     const distanceKm = missionDistance(p, points[0]);
-    const components = valid && usableWind(wind, now) ? windAlongTrack(s.airspeedKmh, missionBearing(p, points[0]), wind) : null;
+    const components = valid && wind ? windAlongTrack(s.airspeedKmh, missionBearing(p, points[0]), wind) : null;
     const minutes = distanceKm < 0.001 ? 0 : components && components.groundKmh > 0.1 ? distanceKm / components.groundKmh * 60 : null;
     if (!components) missing = true;
     else if (minutes === null) returnBlocked = true;
-    const requiredMin = minutes !== null && !missing ? prefixMin + minutes + s.workMin + s.overheadMin : null;
+    // Work is planned at the destination. An early return skips work not started.
+    const workMin = i === points.length - 2 ? s.workMin : 0;
+    const requiredMin = valid && minutes !== null && prefixMin !== null ? prefixMin + minutes + workMin + s.overheadMin : null;
     if (requiredMin !== null) worstRequiredMin = Math.max(worstRequiredMin, requiredMin);
-    return { waypoint: i + 1, minutes, requiredMin };
+    const remainingPct = requiredMin !== null ? s.batteryPct - requiredMin / s.enduranceMin * 100 : null;
+    return { waypoint: i + 1, minutes, requiredMin, distanceKm, wind, groundKmh: components?.groundKmh ?? null,
+      consumedPct: minutes !== null && valid ? minutes / s.enduranceMin * 100 : null,
+      remainingPct, marginPct: remainingPct !== null ? remainingPct - s.reservePct : null };
   });
   const blocked = returnBlocked || legs.some(l => l.wind && l.minutes === null && valid);
-  const dataComplete = valid && !missing && !blocked && legs.every(l => l.wind && l.minutes !== null);
-  const totalMin = dataComplete ? legs.reduce((sum, l) => sum + l.minutes!, 0) + s.workMin + s.overheadMin : null;
-  const complete = dataComplete && totalMin !== null && totalMin <= 60;
-  const requiredMin = totalMin !== null ? Math.max(totalMin, worstRequiredMin) : null;
+  const routeComplete = valid && legs.every(l => l.wind && l.minutes !== null);
+  const returnsComplete = valid && !missing && !returnBlocked && returns.every(r => r.requiredMin !== null);
+  const transitMin = routeComplete ? legs.reduce((sum, l) => sum + l.minutes!, 0) : null;
+  const totalMin = transitMin !== null ? transitMin + s.workMin + s.overheadMin : null;
+  const complete = routeComplete && returnsComplete && totalMin !== null && totalMin <= 60;
+  const requiredMin = totalMin !== null && returnsComplete ? Math.max(totalMin, worstRequiredMin) : null;
   const availableMin = valid ? s.enduranceMin * (s.batteryPct - s.reservePct) / 100 : null;
+  let elapsedMin: number | null = 0;
+  const timeline = legs.map((leg, i) => {
+    const extraMin = (i === 0 ? s.overheadMin / 2 : 0) + (leg.returning ? s.workMin + s.overheadMin / 2 : 0);
+    if (!valid || leg.minutes === null) elapsedMin = null;
+    else if (elapsedMin !== null) elapsedMin += leg.minutes + extraMin;
+    return { waypoint: leg.returning ? 0 : i + 1, elapsedMin,
+      consumedPct: leg.minutes !== null && valid ? (leg.minutes + extraMin) / s.enduranceMin * 100 : null,
+      remainingPct: elapsedMin !== null ? s.batteryPct - elapsedMin / s.enduranceMin * 100 : null };
+  });
+  const phases = [
+    { id: 'launch' as const, minutes: valid ? s.overheadMin / 2 : null },
+    { id: 'outbound' as const, minutes: valid && legs.filter(l => !l.returning).every(l => l.minutes !== null) ? legs.filter(l => !l.returning).reduce((sum, l) => sum + l.minutes!, 0) : null },
+    { id: 'work' as const, minutes: valid ? s.workMin : null },
+    { id: 'return' as const, minutes: valid ? legs.at(-1)?.minutes ?? null : null },
+    { id: 'landing' as const, minutes: valid ? s.overheadMin / 2 : null },
+  ].map(phase => ({ ...phase, consumedPct: phase.minutes !== null ? phase.minutes / s.enduranceMin * 100 : null }));
   return {
-    legs, returns, blocked, complete,
+    legs, returns, timeline, phases, blocked, complete, routeComplete, returnsComplete,
     distanceKm: legs.reduce((sum, l) => sum + l.distanceKm, 0),
-    totalMin, requiredMin, availableMin,
+    totalMin, requiredMin, availableMin, transitMin,
+    consumedPct: totalMin !== null ? totalMin / s.enduranceMin * 100 : null,
     remainingPct: totalMin !== null ? s.batteryPct - totalMin / s.enduranceMin * 100 : null,
     marginMin: requiredMin !== null && availableMin !== null ? availableMin - requiredMin : null,
   };

@@ -325,12 +325,16 @@ export default function LoginPage() {
 
           <p className="text-center text-gray-500 text-[10px] mt-8 leading-relaxed">
             {tr('Al continuar aceptas los ', 'By continuing you accept the ', 'Ao continuar você aceita os ')}
-            <a href="mailto:support@nodyt.com?subject=Terminos%20Zefyrio" className="underline hover:text-gray-300">
+            <a href="/terminos" className="underline hover:text-gray-300">
               {tr('términos', 'terms', 'termos')}
             </a>
             {tr(' y la ', ' and ', ' e a ')}
-            <a href="mailto:support@nodyt.com?subject=Privacidad%20Zefyrio" className="underline hover:text-gray-300">
+            <a href="/privacidad" className="underline hover:text-gray-300">
               {tr('política de privacidad', 'privacy policy', 'política de privacidade')}
+            </a>
+            {' · '}
+            <a href="/seguridad" className="underline hover:text-gray-300">
+              {tr('seguridad', 'security', 'segurança')}
             </a>.
           </p>
         </div>

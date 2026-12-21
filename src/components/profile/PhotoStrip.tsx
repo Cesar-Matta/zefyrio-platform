@@ -20,6 +20,7 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label, al
   const effectiveLabel = label ?? tr('Agregar foto', 'Add photo', 'Adicionar foto');
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const key = paths.join('|');
@@ -38,7 +39,9 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label, al
     setBusy(true);
     setError(null);
     const added: string[] = [];
-    for (const f of Array.from(files).slice(0, Math.max(0, max - paths.length))) {
+    const selected = Array.from(files).slice(0, Math.max(0, max - paths.length));
+    for (const [index, f] of selected.entries()) {
+      setProgress({ current: index + 1, total: selected.length });
       const res = await uploadFile(folder, f);
       if (res.path) added.push(res.path);
       else { setError(res.error ?? tr('No se pudo subir el archivo.', 'Could not upload file.', 'Não foi possível enviar o arquivo.')); break; }
@@ -50,6 +53,7 @@ export default function PhotoStrip({ paths, onChange, folder, max = 6, label, al
 
   return (
     <div className="flex flex-col gap-2 px-3.5 py-3">
+      {busy && <p role="status" className="text-xs text-[var(--z-muted)]">{tr(`Subiendo archivo ${progress.current} de ${progress.total}. Los archivos grandes pueden tardar hasta 90 segundos; si falla podrás reintentar.`, `Uploading file ${progress.current} of ${progress.total}. Large files may take up to 90 seconds; you can retry if it fails.`, `Enviando arquivo ${progress.current} de ${progress.total}. Arquivos grandes podem levar até 90 segundos; se falhar, você poderá tentar novamente.`)}</p>}
       <div className="flex gap-2 overflow-x-auto">
         {paths.map((p) => {
           const isPdf = p.toLowerCase().endsWith('.pdf');

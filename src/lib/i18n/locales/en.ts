@@ -104,7 +104,7 @@ const en = {
   push_active: 'Alerts Active',
   push_active_sub: 'Daily alert for your area. Tap to disable',
   push_unsupported: 'This browser does not allow alerts. On iPhone, add Zefyrio to the Home Screen.',
-  push_need_location: 'We need your location to alert you. Allow it and try again.',
+  push_need_location: 'Choose a place on Home first (search or your location) and try again.',
   push_error: 'Alerts could not be turned on. Please try again.',
   push_denied: 'Notifications blocked. Enable in browser settings.',
   push_not_configured: 'Alerts are not available yet.',

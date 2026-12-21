@@ -16,7 +16,7 @@ export async function GET() {
   try {
     const res = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json', {
       headers: { 'User-Agent': 'ZefyrioApp/1.0', Accept: 'application/json' },
-      next: { revalidate: 1800 },
+      next: { revalidate: 300 },
       signal: AbortSignal.timeout(6000),
     });
     if (res.ok) {
@@ -40,6 +40,6 @@ export async function GET() {
     console.error('Error fetching NOAA Kp Forecast:', error);
   }
   return NextResponse.json({ source: 'NOAA SWPC', blocks }, {
-    headers: { 'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=600' },
+    headers: { 'Cache-Control': blocks.length ? 'public, s-maxage=600, stale-while-revalidate=300' : 'no-store' },
   });
 }

@@ -10,6 +10,10 @@
 import { useState } from 'react';
 import { Info, Sun, Cloud } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { metarVisKm } from '@/lib/weather/metarView';
+import { formatVisibility } from '@/lib/units';
+import { placeHm, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { normalizeRunways } from '@/lib/airportRunways';
 
 export interface AvionicsCloudLayer {
@@ -93,6 +97,7 @@ export default function AirportAvionicsPanel({
   runways?: AvionicsRunwayInput[];
 }) {
   const { tr } = useTranslation();
+  const clock = usePlaceClock();
   const [rwyIdx, setRwyIdx] = useState(0);
 
   const safeRunways = normalizeRunways(runways ?? []);
@@ -122,14 +127,8 @@ export default function AirportAvionicsPanel({
     crosswindKt = Math.round(Math.abs(wspd * Math.sin(diffRad)));
   }
 
-  const visStr = (() => {
-    if (metar.visib == null || metar.visib === '') return '—';
-    const raw = String(metar.visib).trim();
-    if (raw === '10+' || Number(raw) >= 10) return '10+ km';
-    const num = parseFloat(raw);
-    if (Number.isFinite(num)) return `${(num * 1.609).toFixed(1)} km`;
-    return raw;
-  })();
+  const visKm = metarVisKm(metar);
+  const visStr = visKm === null ? '—' : formatVisibility(visKm);
 
   // Left-side avionics semicircle (0 kt at bottom 170° sweeping clockwise up to 45 kt at 10°)
   const gaugeAngle = (ktVal: number) => {
@@ -179,6 +178,12 @@ export default function AirportAvionicsPanel({
             )}
           </span>
         </div>
+      )}
+
+      {metar.obsTime && (
+        <p className="text-[12px] text-sky-100/85">
+          {tr('Observado a las', 'Observed at', 'Observado às')} {placeHm(metar.obsTime * 1000, clock)} {zoneLabel(clock)}
+        </p>
       )}
 
       {/* Compact 6-KPI Single Row on Desktop */}

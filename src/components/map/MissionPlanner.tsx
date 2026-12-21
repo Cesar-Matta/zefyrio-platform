@@ -12,6 +12,11 @@ import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
 import { formatCoordinate, parseCoordinate, type CoordinateFormat } from '@/lib/coordinates';
 import type { ImportedRoute } from '@/lib/missionRouteImport';
 import { missionDroneSettings } from '@/lib/missionDrone';
+import type { PlanningIssueDraft } from '@/lib/planningReport';
+import { buildMissionBriefing, type BriefingInput } from '@/lib/missionBriefing';
+import MissionBriefingPanel from './MissionBriefingPanel';
+import { usePilotSettings, usePilotData } from '@/components/profile/usePilotData';
+import { limitsFor } from '@/lib/limits';
 import MissionPointEditor from './MissionPointEditor';
 import {
   closedMission, evaluateMission, MAX_MISSION_POINTS,
@@ -35,6 +40,11 @@ const surface = { background: 'var(--z-card)', color: 'var(--z-text)', borderCol
 export default function MissionPlanner({ drone, openRequest = 0, onClose }: { drone: Drone | null; openRequest?: number; onClose?: () => void }) {
   const map = useMap();
   const { tr, locale } = useTranslation();
+  const pilotSettings = usePilotSettings();
+  const pilotName = usePilotData().profile?.full_name ?? '';
+  const [operationId, setOperationId] = useState(() => crypto.randomUUID());
+  const [issuance, setIssuance] = useState<PlanningIssueDraft | null>(null);
+  const limits = limitsFor(drone, pilotSettings);
   const [open, setOpen] = useState(openRequest > 0);
   const [handledRequest, setHandledRequest] = useState(openRequest);
   const [view, setView] = useState<'route' | 'map' | 'summary'>('route');
@@ -116,6 +126,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     setFinished(false);
     setPointHistory(history => [...history, points].slice(-30));
     setPoints(next);
+    if (next.length === 0) setOperationId(crypto.randomUUID());
     return true;
   }
   function addPoint(p: MissionPoint) {
@@ -123,7 +134,8 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     updatePoints(points.length < 2 ? [...points, p] : [...points.slice(0, -1), p, points[points.length - 1]]);
   }
   function applyImported(route: ImportedRoute) {
-    updatePoints(route.points);
+    if (!updatePoints(route.points)) return;
+    setOperationId(crypto.randomUUID());
     setRouteName(route.name);
     setImports([]);
     setDrawing(false);
@@ -214,7 +226,8 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     const data = {
       type: 'FeatureCollection', name: 'Zefyrio mission', exportedAt: new Date().toISOString(),
       settings, drone: drone ? { model: drone.model, nickname: drone.nickname } : null,
-      estimate: { distanceKm: estimate.distanceKm, totalMin: estimate.totalMin, remainingPct: estimate.remainingPct, marginMin: estimate.marginMin },
+      estimate: { distanceKm: estimate.distanceKm, totalMin: estimate.totalMin, consumedPct: estimate.consumedPct, remainingPct: estimate.remainingPct, marginMin: estimate.marginMin, timeline: estimate.timeline, phases: estimate.phases, returns: estimate.returns },
+      briefing,
       analysis: current ? { checkedAt: current.checkedAt, sources: current.sources, coverage: current.coverage, winds: current.winds, crossings: crossings.map(c => ({ name: c.zone.properties.name, legs: c.legs })) } : null,
       features: [
         { type: 'Feature', properties: { kind: 'planned-route', includesReturn: true }, geometry: { type: 'LineString', coordinates: path.map(p => [p.lon, p.lat]) } },
@@ -225,10 +238,13 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
     const a = document.createElement('a'); a.href = url; a.download = 'zefyrio-mission.geojson'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const windLimitExceeded = current?.winds.some(w => w && ((drone?.max_wind120_kmh != null && w.speedKmh > drone.max_wind120_kmh) || (drone?.max_gust_kmh != null && w.gustKmh != null && w.gustKmh > drone.max_gust_kmh)));
-  const radioExceeded = !!drone?.radio_range_km && points.some(p => missionDistance(points[0], p) > drone.radio_range_km!);
-  const batteryIssue = estimate.blocked || (estimate.marginMin !== null && estimate.marginMin < 0);
-  const statusColor = batteryIssue || windLimitExceeded ? 'var(--color-system-red)' : 'var(--color-system-orange)';
+  const briefingInput: BriefingInput = { points, settings, drone, winds: current?.winds ?? [], now: clock,
+    checkedAt: current?.checkedAt ?? null, coverage: current?.coverage ?? 'pending', routeName, pilotSettings,
+    windLimitKmh: settings.heightM === 10 ? limits.windSfcKmh : limits.wind120mKmh, gustLimitKmh: limits.gustsKmh,
+    restrictions: crossings.map(({ zone, legs }) => `${localizeMapText(zone.properties.name ?? '—', locale)} · ${tr('Tramos', 'Legs', 'Trechos')} ${legs.join(', ')} · ${zone.properties.aerocivil?.lower ?? zone.properties.aip?.lower ?? formatLimit(zone.properties.lowerLimit)} → ${zone.properties.aerocivil?.upper ?? zone.properties.aip?.upper ?? formatLimit(zone.properties.upperLimit)}. ${localizeMapRemark(zone.properties.aerocivil?.remarks ?? zone.properties.aip?.remarks ?? '', locale)}`),
+  };
+  const briefing = buildMissionBriefing(briefingInput, locale);
+  const briefingRevision = JSON.stringify([operationId, points, settings, drone?.id, current?.checkedAt, locale, routeName, pilotName]);
   const fmt = (v: number | null | undefined, digits = 1) => v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits);
   const fields: { name: keyof Pick<MissionSettings, 'enduranceMin' | 'airspeedKmh' | 'batteryPct' | 'reservePct' | 'workMin' | 'overheadMin'>; label: string; min: number; max: number }[] = [
     { name: 'enduranceMin', label: tr('Autonomía real al 100 % (min)', 'Actual endurance at 100% (min)', 'Autonomia real a 100% (min)'), min: 1, max: 180 },
@@ -364,49 +380,7 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
           </div>
 
 
-          <div aria-live="polite" className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <Metric label={tr('Distancia con regreso', 'Distance incl. return', 'Distância com retorno')} value={`${fmt(estimate.distanceKm, 2)} km`} />
-              <Metric label={tr('Duración con trabajo', 'Duration incl. work', 'Duração com trabalho')} value={`${fmt(estimate.totalMin)} min`} />
-              <Metric label={tr('Batería al aterrizar', 'Battery at landing', 'Bateria ao pousar')} value={`${fmt(estimate.remainingPct)} %`} />
-              <Metric label={tr('Margen sobre reserva', 'Margin above reserve', 'Margem sobre reserva')} value={`${fmt(estimate.marginMin)} min`} />
-            </div>
-            <p className="rounded-xl border p-3 font-semibold" style={{ borderColor: statusColor, color: statusColor }}>
-              {estimate.blocked ? tr('Hay un tramo o regreso sin avance posible con este viento.', 'A leg or return cannot make progress in this wind.', 'Há um trecho ou retorno sem avanço possível com este vento.')
-                : !estimate.complete ? tr('Estimación incompleta: analiza el recorrido con datos de viento recientes.', 'Incomplete estimate: analyze the route with recent wind data.', 'Estimativa incompleta: analise o percurso com dados recentes de vento.')
-                : batteryIssue ? tr('La misión o un regreso anticipado agotaría la reserva.', 'The mission or an early return would use the reserve.', 'A missão ou um retorno antecipado consumiria a reserva.')
-                : tr('La estimación de tiempo conserva la reserva indicada. Revisa los cruces y las condiciones.', 'The time estimate preserves the specified reserve. Review crossings and conditions.', 'A estimativa de tempo preserva a reserva indicada. Revise cruzamentos e condições.')}
-            </p>
-            {windLimitExceeded && <p role="alert">{tr('El viento o las ráfagas superan un límite configurado para tu dron.', 'Wind or gusts exceed a configured drone limit.', 'O vento ou as rajadas superam um limite configurado do drone.')}</p>}
-            {radioExceeded && <p role="alert">{tr('Hay puntos más allá del alcance de radio indicado para tu dron.', 'Some points exceed the stated radio range of your drone.', 'Há pontos além do alcance de rádio informado do drone.')}</p>}
-            {current && <p className="text-xs text-[var(--z-muted)]">{settings.heightM} m · {new Date(current.checkedAt).toISOString().slice(11, 16)} UTC. {tr('Viento estimado a lo largo del recorrido, muestreado en hasta 24 posiciones. Ráfagas a 10 m. Reanalizar tras 15 min. Para salida inmediata y duración máxima de 60 min.', 'Estimated route wind, sampled at up to 24 positions. Gusts at 10 m. Reanalyze after 15 min. For immediate departure and a maximum duration of 60 min.', 'Vento estimado no percurso, amostrado em até 24 posições. Rajadas a 10 m. Reanalisar após 15 min. Para saída imediata e duração máxima de 60 min.')}</p>}
-            {estimate.totalMin !== null && estimate.totalMin > 60 && <p role="alert">{tr('La misión supera 60 min: el viento de una sola hora no cubre toda su duración.', 'Mission exceeds 60 min: a single hour of wind does not cover the whole duration.', 'A missão supera 60 min: o vento de uma hora não cobre toda a duração.')}</p>}
-          </div>
-
-          {points.length >= 2 && <details>
-            <summary className="min-h-11 cursor-pointer py-3 font-semibold">{tr('Viento y regreso por tramo', 'Wind and return by leg', 'Vento e retorno por trecho')}</summary>
-            <ol className="space-y-2">{estimate.legs.map((leg, i) => <li key={i} className="rounded-xl border p-3" style={{ borderColor: 'var(--z-border)' }}>
-              <p className="font-semibold">{i === 0 ? tr('Despegue', 'Takeoff', 'Decolagem') : i} → {leg.returning ? tr('Despegue', 'Takeoff', 'Decolagem') : i + 1} · {fmt(leg.distanceKm, 2)} km · {fmt(leg.minutes)} min</p>
-              <p className="text-xs">{tr('Rumbo', 'Track', 'Rumo')} {fmt(leg.bearing, 0)}° · {tr('Velocidad sobre el suelo', 'Groundspeed', 'Velocidade no solo')} {fmt(leg.groundKmh)} km/h</p>
-              <p className="text-xs">{tr('Viento desde', 'Wind from', 'Vento de')} {fmt(leg.wind?.directionDeg, 0)}° / {fmt(leg.wind?.speedKmh)} km/h · {tr('de frente (+) / de cola (−)', 'headwind (+) / tailwind (−)', 'de frente (+) / de cauda (−)')} {fmt(leg.headwindKmh)} km/h · {tr('cruzado', 'crosswind', 'cruzado')} {fmt(leg.crosswindKmh == null ? null : Math.abs(leg.crosswindKmh))} km/h</p>
-              {!leg.returning && <p className="text-xs font-semibold">{tr('Regreso directo desde este punto', 'Direct return from this point', 'Retorno direto deste ponto')}: {fmt(estimate.returns[i]?.minutes)} min</p>}
-            </li>)}</ol>
-          </details>}
-          <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--z-border)' }}>
-            <h3 className="font-bold">{tr('Restricciones del recorrido', 'Route restrictions', 'Restrições do percurso')}</h3>
-            <p>{!current ? tr('Pendiente de consulta para este recorrido.', 'Pending lookup for this route.', 'Consulta pendente deste percurso.')
-              : current.coverage === 'unavailable' ? tr('No se pudieron consultar las zonas del recorrido.', 'Route zones could not be checked.', 'Não foi possível consultar as zonas do percurso.')
-              : current.coverage === 'partial' ? tr('No se pudieron revisar todas las zonas. Vuelve a consultar antes de decidir el vuelo.', 'Not all zones could be checked. Retry before deciding to fly.', 'Não foi possível revisar todas as zonas. Consulte novamente antes de decidir o voo.')
-              : tr('Cruces horizontales con las zonas consultadas.', 'Horizontal crossings with queried zones.', 'Cruzamentos horizontais com as zonas consultadas.')}</p>
-            {current && crossings.length === 0 && <p>{tr('Sin cruces detectados en los datos recibidos.', 'No crossings detected in received data.', 'Nenhum cruzamento detectado nos dados recebidos.')}</p>}
-            <p className="text-xs text-[var(--z-muted)]">{tr('Incluye la vuelta planeada. Comprueba alturas, horarios y permisos de cada zona. No incluye NOTAM operativos, obstáculos, terreno ni verifica las rutas de regreso anticipado.', 'Includes the planned return. Check heights, schedules and permissions for each zone. Does not include operational NOTAMs, obstacles or terrain, or check early-return routes.', 'Inclui o retorno planejado. Confira alturas, horários e permissões de cada zona. Não inclui NOTAM operacionais, obstáculos, terreno nem verifica as rotas de retorno antecipado.')}</p>
-            {crossings.map(({ zone, legs }, i) => <div key={i} className="rounded-xl border p-3" style={{ borderColor: 'var(--color-system-orange)' }}>
-              <p className="font-bold">{localizeMapText(zone.properties.name ?? '—', locale)}</p>
-              <p>{localizeMapText(zone.properties.typeLabel ?? String(zone.properties.type ?? ''), locale)} · {tr('Tramos', 'Legs', 'Trechos')}: {legs.join(', ')}</p>
-              <p className="text-xs">{localizeMapRemark(zone.properties.aerocivil?.remarks ?? zone.properties.aip?.remarks ?? '', locale)}</p>
-              <p className="text-xs">{zone.properties.aerocivil?.lower ?? zone.properties.aip?.lower ?? formatLimit(zone.properties.lowerLimit)} → {zone.properties.aerocivil?.upper ?? zone.properties.aip?.upper ?? formatLimit(zone.properties.upperLimit)}</p>
-            </div>)}
-          </div>
+          <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} />
           <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2} onClick={download}><Download size={16} />{tr('Descargar misión (GeoJSON)', 'Download mission (GeoJSON)', 'Baixar missão (GeoJSON)')}</button>
           <p className="text-xs text-[var(--z-muted)]">{tr('Plan orientativo: no envía órdenes al dron ni concede autorización de vuelo. Se conserva al cerrar este panel; descárgalo antes de salir del mapa.', 'Planning aid: does not send commands to the drone or authorize flight. Kept when closing this panel; download before leaving the map.', 'Plano orientativo: não envia comandos ao drone nem autoriza o voo. Mantido ao fechar este painel; baixe antes de sair do mapa.')}</p>
 
@@ -445,7 +419,4 @@ export default function MissionPlanner({ drone, openRequest = 0, onClose }: { dr
 function formatLimit(limit: MissionZone['properties']['lowerLimit']): string {
   if (!limit || limit.value == null) return '—';
   return `${limit.value} ${limit.unit === 0 ? 'm' : limit.unit === 1 ? 'ft' : limit.unit === 6 ? 'FL' : '?'} ${limit.referenceDatum === 0 ? 'MSL' : limit.referenceDatum === 1 ? 'AGL' : ''}`;
-}
-function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-[var(--z-surface)] p-3"><p className="text-xs text-[var(--z-muted)]">{label}</p><p className="text-lg font-bold tabular-nums">{value}</p></div>;
 }

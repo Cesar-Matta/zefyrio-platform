@@ -27,7 +27,7 @@ import PhotoStrip from './PhotoStrip';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useStore } from '@/store/useStore';
-import { OPERATION_TYPES, AUTHORITIES } from '@/lib/flightForm';
+import { OPERATION_TYPES, AUTHORITIES, optionsOf } from '@/lib/flightForm';
 import { computeTotals, formatHours } from '@/lib/flightTotals';
 import { loadCachedSessions } from '@/lib/api/sessions';
 
@@ -531,11 +531,11 @@ function ConfigForm() {
     const minT = Number(minTempText);
     const maxT = Number(maxTempText);
     if (!Number.isFinite(wN) || wN <= 0 || !Number.isFinite(gN) || gN <= 0 || !Number.isFinite(aN) || aN <= 0) {
-      setMsg({ tone: 'error', text: 'Revisa los valores de viento y ráfagas (deben ser mayores que 0).' });
+      setMsg({ tone: 'error', text: tr('Revisa los valores de viento y ráfagas (deben ser mayores que 0).', 'Check the wind and gust values (they must be above 0).', 'Verifique os valores de vento e rajadas (devem ser maiores que 0).') });
       return;
     }
     if (!Number.isFinite(minT) || !Number.isFinite(maxT) || minT >= maxT) {
-      setMsg({ tone: 'error', text: 'La temperatura mínima debe ser menor que la máxima.' });
+      setMsg({ tone: 'error', text: tr('La temperatura mínima debe ser menor que la máxima.', 'Minimum temperature must be below the maximum.', 'A temperatura mínima deve ser menor que a máxima.') });
       return;
     }
     const finalSettings: PilotSettings = {
@@ -563,7 +563,7 @@ function ConfigForm() {
         // The account can't store settings right now (not set up or failing):
         // apply them here so the GO / NO-GO uses them meanwhile.
         patchPilotData({ localSettings: finalSettings });
-        setMsg({ tone: 'error', text: `Aplicada solo en este equipo. ${stateMessage(profileState) ?? ''}`.trim() });
+        setMsg({ tone: 'error', text: `${tr('Aplicada solo en este equipo.', 'Applied on this device only.', 'Aplicada somente neste aparelho.')} ${stateMessage(profileState) ?? ''}`.trim() });
         return;
       }
       setSaving(true);
@@ -571,14 +571,14 @@ function ConfigForm() {
       setSaving(false);
       if (res.data) {
         patchPilotData({ profile: res.data });
-        setMsg({ tone: 'ok', text: 'Configuración guardada en tu cuenta.' });
+        setMsg({ tone: 'ok', text: tr('Configuración guardada en tu cuenta.', 'Settings saved to your account.', 'Configuração salva na sua conta.') });
       } else {
-        setMsg({ tone: 'error', text: 'No se pudo guardar en tu cuenta. Inténtalo de nuevo.' });
+        setMsg({ tone: 'error', text: tr('No se pudo guardar en tu cuenta. Inténtalo de nuevo.', 'Could not save to your account. Try again.', 'Não foi possível salvar na sua conta. Tente novamente.') });
       }
       return;
     }
     patchPilotData({ localSettings: finalSettings });
-    setMsg({ tone: 'ok', text: 'Configuración guardada en este equipo.' });
+    setMsg({ tone: 'ok', text: tr('Configuración guardada en este equipo.', 'Settings saved on this device.', 'Configuração salva neste aparelho.') });
   };
 
   return (
@@ -593,9 +593,9 @@ function ConfigForm() {
           value={locale}
           onChange={(v) => v && setLocale(v)}
           options={[
-            { value: 'es', label: '🇨🇴 Español' },
-            { value: 'en', label: '🇺🇸 English' },
-            { value: 'pt', label: '🇧🇷 Português (Brasil)' },
+            { value: 'es', label: 'Español' },
+            { value: 'en', label: 'English' },
+            { value: 'pt', label: 'Português (Brasil)' },
           ]}
         />
       </Group>
@@ -648,8 +648,8 @@ function ConfigForm() {
               className="rounded-2xl p-2.5 text-center transition active:scale-[0.97]"
               style={{ background: 'var(--z-card)', border: '1px solid var(--z-border)' }}
             >
-              <p className="text-[12px] font-bold leading-tight" style={{ color: 'var(--z-text)' }}>{preset.label}</p>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{preset.sub}</p>
+              <p className="text-[12px] font-bold leading-tight" style={{ color: 'var(--z-text)' }}>{preset.id === 'std' ? tr('Estándar', 'Standard', 'Padrão') : preset.label}</p>
+              <p className="text-[10px] mt-0.5" style={{ color: 'var(--z-muted)' }}>{preset.id === 'mini' ? tr('Conservador', 'Conservative', 'Conservador') : preset.sub}</p>
             </button>
           ))}
         </div>
@@ -824,7 +824,7 @@ function ConfigForm() {
           <SelectRow label={tr('Dron habitual', 'Default drone', 'Drone padrão')} value={draft.defaultDroneId ?? ''} onChange={(v) => upS({ defaultDroneId: v || null })}
             options={[{ value: '', label: tr('Ninguno', 'None', 'Nenhum') }, ...drones.filter((d) => !d.retired).map((d) => ({ value: d.id, label: droneLabel(d) }))]} />
           <SelectRow label={tr('Operación habitual', 'Default operation', 'Operação padrão')} value={draft.defaultOperation ?? ''} onChange={(v) => upS({ defaultOperation: v || undefined })}
-            options={[{ value: '', label: tr('Ninguna', 'None', 'Nenhuma') }, ...OPERATION_TYPES.map((o) => ({ value: o.value, label: o.label }))]} />
+            options={[{ value: '', label: tr('Ninguna', 'None', 'Nenhuma') }, ...optionsOf(OPERATION_TYPES, locale)]} />
           <SelectRow label={tr('Aviso de documentos', 'Document alert', 'Aviso de documentos')} value={String(draft.warnDays ?? 30)} onChange={(v) => upS({ warnDays: Number(v) || 30 })}
             options={[15, 30, 60, 90].map((n) => ({ value: String(n), label: tr(`${n} días antes`, `${n} days before`, `${n} dias antes`) }))} />
         </Group>

@@ -125,11 +125,15 @@ async function getFAAAirspaces(south: string, west: string, north: string, east:
     }));
     
     const baseUrl = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services';
-    const params = `f=geojson&geometryType=esriGeometryEnvelope&geometry=${geom}&inSR=4326&outSR=4326&outFields=*`;
-    
+    // Shapes simplified to ~50 m and without class E: the full answer for a big
+    // city weighs several MB and did not arrive in time, so nothing was drawn.
+    const params = `f=geojson&geometryType=esriGeometryEnvelope&geometry=${geom}&inSR=4326&outSR=4326&maxAllowableOffset=0.0005&geometryPrecision=5`;
+    const controlled = encodeURIComponent("CLASS IN ('B','C','D')");
+    const query = (url: string) => fetch(url, { signal: AbortSignal.timeout(12_000), cache: 'no-store' }).catch(() => null);
+
     const [classRes, suaRes] = await Promise.all([
-      fetch(`${baseUrl}/Class_Airspace/FeatureServer/0/query?${params}`).catch(() => null),
-      fetch(`${baseUrl}/Special_Use_Airspace/FeatureServer/0/query?${params}`).catch(() => null)
+      query(`${baseUrl}/Class_Airspace/FeatureServer/0/query?${params}&where=${controlled}&outFields=NAME,IDENT,CLASS,LOWER_VAL,UPPER_VAL`),
+      query(`${baseUrl}/Special_Use_Airspace/FeatureServer/0/query?${params}&where=1%3D1&outFields=NAME,TYPE_CODE,LOWER_VAL,UPPER_VAL`),
     ]);
     
     let features: AirspaceFeature[] = [];

@@ -24,6 +24,7 @@ import ForecastCards from "@/components/weather/ForecastCards";
 import BestHours from "@/components/weather/BestHours";
 import LocationSearchSheet from "@/components/ui/LocationSearchSheet";
 import Segmented from "@/components/ui/Segmented";
+import Toaster from "@/components/ui/Toaster";
 
 // FIX: Leaflet SSR Error - Import Map component ONLY on client
 const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMapView"), { 
@@ -34,6 +35,9 @@ const InteractiveMapView = dynamic(() => import("@/components/map/InteractiveMap
 import UserMenu, { type TabId } from "@/components/ui/UserMenu";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { trackFeature } from "@/lib/telemetry/trackFeature";
+import { loadChosenPlace, saveChosenPlace, type ChosenPlace } from "@/lib/chosenPlace";
+
+const NO_DATA_MESSAGE = 'No pudimos obtener el clima y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.';
 
 export default function Home() {
   const [activeTab, setActiveTabState] = useState<TabId>('inicio');
@@ -90,7 +94,7 @@ export default function Home() {
   const [gpsCoords, setGpsCoords] = useState<{lat: number, lon: number} | null>(null);
   // True when neither the IP lookup nor the browser GPS gave a position
   const [locationFailed, setLocationFailed] = useState(false);
-  const [viewingAirport, setViewingAirport] = useState<{icao: string; name: string; lat: number; lon: number} | null>(null);
+  const [viewingAirport, setViewingAirport] = useState<ChosenPlace | null>(null);
 
   const { activeProfile, telemetryData, setTelemetryData, setLoadingTelemetry, setOfflineMode, isOfflineMode, isLoadingTelemetry } = useStore();
   const { isDark } = useTheme();
@@ -124,6 +128,10 @@ export default function Home() {
   const lastFix = useRef<{ lat: number; lon: number; acc: number | null } | null>(null);
   // Bumped by every search and re-judge: an older request must not overwrite it.
   const gen = useRef(0);
+  // The pilot put a place on screen (search, saved spot, "Mi ubicación"): the
+  // boot's own GPS or IP answer must not replace it. A re-judge of the same
+  // place with new limits does not count, so it never throws the GPS fix away.
+  const placeChosen = useRef(false);
   const inFlight = useRef(0);
 
   // Fetch and judge one place. If the drone's limits change while it is
@@ -143,46 +151,80 @@ export default function Home() {
     }
   }, [activeProfile]);
 
+  // Put a place on screen. Its data has not arrived, so the previous place's
+  // is cleared at once: no number, zone or verdict may outlive a change of place.
+  const showPlace = useCallback((lat: number, lon: number) => {
+    setCoords({ lat, lon });
+    setLocationFailed(false);
+    const shown = useStore.getState().telemetryData;
+    const same = shown?.gps && Math.abs(shown.gps.lat - lat) < 0.005 && Math.abs(shown.gps.lon - lon) < 0.005;
+    if (!same) {
+      lastFix.current = null;
+      setTelemetryData(getMockTelemetry('dron', 'Consultando el clima de este lugar…'));
+      useStore.getState().setNearbyZones(null);
+    }
+  }, [setTelemetryData]);
+
+  const showNoData = useCallback(() => {
+    setTelemetryData(getMockTelemetry('dron', NO_DATA_MESSAGE));
+    setOfflineMode(true);
+  }, [setTelemetryData, setOfflineMode]);
+
   useEffect(() => {
     let cancelled = false;
+    // A place picked before the reload stays on screen; the GPS is then only
+    // kept for the "Mi ubicación" button.
+    const chosen = loadChosenPlace();
     // Tracks which source last wrote telemetry — GPS always wins over IP,
     // and once GPS has written we ignore any straggling IP response so the
     // user never sees their precise location replaced by their carrier's
     // IP-geo guess.
     let lastSource: 'none' | 'ip' | 'gps' = 'none';
+    let bootLoad = 0; // the newest boot load; an older one must not touch the screen
 
     const bootAvionics = async () => {
       // Mostrar skeleton inmediatamente, sin bloquear
       const mock = getMockTelemetry('dron');
       setTelemetryData(mock);
+      if (chosen) {
+        setViewingAirport(chosen);
+        void syncRef.current(chosen.lat, chosen.lon);
+      }
 
       const loadTelemetry = async (source: 'ip' | 'gps', lat: number, lon: number, acc: number | null) => {
         // GPS supersedes IP — drop late IP writes that arrive after a GPS fix.
         if (source === 'ip' && lastSource === 'gps') return;
-        setCoords({ lat, lon });
-        setLoadingTelemetry(true);
         const g = gen.current;
+        const mine = ++bootLoad;
+        const current = () => !cancelled && g === gen.current && mine === bootLoad;
+        // What the network position already showed, in case the GPS reading fails.
+        const shown = useStore.getState().telemetryData;
+        const back = shown?.gps && !shown.isSample ? { data: shown, fix: lastFix.current } : null;
+        const failed = () => {
+          if (!useStore.getState().telemetryData?.isSample) return; // same place: its data stays
+          if (!back?.data.gps) { showNoData(); return; }
+          setCoords({ lat: back.data.gps.lat, lon: back.data.gps.lon });
+          lastFix.current = back.fix;
+          setTelemetryData(back.data);
+        };
+        showPlace(lat, lon);
+        setLoadingTelemetry(true);
         try {
           const data = await judgeAt(lat, lon, acc);
-          // A search made meanwhile wins over the boot location.
-          if (cancelled || g !== gen.current) return;
-          // Re-check ordering after the await — GPS may have landed mid-flight.
-          if (source === 'ip' && lastSource === 'gps') return;
+          // A search, or the GPS fix, made meanwhile wins.
+          if (!current()) return;
           if (data) {
             lastSource = source;
             lastFix.current = { lat, lon, acc };
             setTelemetryData(data);
             setOfflineMode(false);
-          } else if (lastSource === 'none') {
-            // fetchLiveTelemetry returned null and we have no real data yet — surface as offline
-            setOfflineMode(true);
+          } else {
+            failed();
           }
         } catch {
-          // Only flag offline when nothing real is on screen yet; a failed GPS
-          // refresh must not mark valid IP-based data as offline.
-          if (!cancelled && lastSource === 'none') setOfflineMode(true);
+          if (current()) failed();
         } finally {
-          if (!cancelled) setLoadingTelemetry(false);
+          if (current()) setLoadingTelemetry(false);
         }
       };
 
@@ -241,8 +283,8 @@ export default function Home() {
         ipLoc = loc;
         if (loc && lastSource !== 'gps') {
           setGpsCoords({ lat: loc.lat, lon: loc.lon });
-          loadTelemetry('ip', loc.lat, loc.lon, null); // IP location: no GPS fix
-        } else if (gpsDone && !gpsLoc && !loc) {
+          if (!placeChosen.current) loadTelemetry('ip', loc.lat, loc.lon, null); // IP location: no GPS fix
+        } else if (!placeChosen.current && gpsDone && !gpsLoc && !loc) {
           // Both sources failed — keep mock, mark offline
           setLocationFailed(true);
           setOfflineMode(true);
@@ -256,8 +298,8 @@ export default function Home() {
         gpsLoc = loc;
         if (loc) {
           setGpsCoords({ lat: loc.lat, lon: loc.lon });
-          loadTelemetry('gps', loc.lat, loc.lon, loc.acc);
-        } else if (ipDone && !ipLoc) {
+          if (!placeChosen.current) loadTelemetry('gps', loc.lat, loc.lon, loc.acc);
+        } else if (!placeChosen.current && ipDone && !ipLoc) {
           // Both sources failed — keep mock, mark offline
           setLocationFailed(true);
           setOfflineMode(true);
@@ -287,11 +329,11 @@ export default function Home() {
 
   const handleSyncLocation = async (lat: number, lon: number) => {
     setSearchOpen(false);
-    setLoadingTelemetry(true);
+    placeChosen.current = true;
     const g = ++gen.current;
+    showPlace(lat, lon);
+    setLoadingTelemetry(true);
     try {
-      setCoords({ lat, lon });
-      setLocationFailed(false);
       const data = await judgeAt(lat, lon, null); // searched place: no GPS fix
       if (g !== gen.current) return; // a newer search is on its way
       if (data) {
@@ -303,12 +345,23 @@ export default function Home() {
       }
     } catch {
       if (g !== gen.current) return;
-      // The previous place's weather must not stay on screen for the new
-      // place, so switch to the explicit "no live data" state.
-      setTelemetryData(getMockTelemetry('dron', 'No pudimos obtener el clima y no hay una lectura reciente guardada en este equipo para este lugar. No decidas el vuelo con esta pantalla; intenta de nuevo en unos minutos.'));
-      setOfflineMode(true);
+      showNoData();
     }
     setLoadingTelemetry(false);
+  };
+  // The boot effect runs once and needs the current function.
+  const syncRef = useRef(handleSyncLocation);
+
+  // Read the same place again (the Kp screen's refresh button).
+  const refreshPlace = async (): Promise<boolean> => {
+    const fix = lastFix.current;
+    // A load already on its way brings fresh data and owns the loading flag.
+    if (!fix || inFlight.current > 0) return false;
+    const g = ++gen.current;
+    const data = await judgeAt(fix.lat, fix.lon, fix.acc);
+    if (g !== gen.current) return true; // something newer is on its way
+    if (data) setTelemetryData(data);
+    return !!data && !data.kpSaved && data.kpIndex !== null;
   };
 
   const profileLabel = t('profile_dron');
@@ -327,12 +380,23 @@ export default function Home() {
 
   const handleSelectSearchPlace = async (pick: { icao: string; name: string; lat: number; lon: number }) => {
     setViewingAirport(pick);
+    saveChosenPlace(pick);
     await handleSyncLocation(pick.lat, pick.lon);
   };
 
   const exitAirportView = async () => {
     setViewingAirport(null);
-    if (gpsCoords) await handleSyncLocation(gpsCoords.lat, gpsCoords.lon);
+    saveChosenPlace(null);
+    if (gpsCoords) { await handleSyncLocation(gpsCoords.lat, gpsCoords.lon); return; }
+    // No position from the GPS or the network: say so instead of keeping the old place.
+    placeChosen.current = false; // a GPS or IP answer still on its way may show itself
+    gen.current++;
+    setSearchOpen(false);
+    setCoords(null);
+    lastFix.current = null;
+    setTelemetryData(getMockTelemetry('dron'));
+    setLoadingTelemetry(false);
+    setLocationFailed(true);
   };
 
   if (!telemetryData) return null;
@@ -341,15 +405,15 @@ export default function Home() {
   // spread across six call sites and prevents location-dependent components
   // from firing with lat=0,lon=0 (an ocean tile off Africa) when neither
   // GPS nor IP geo have resolved yet.
-  const effectiveLat = telemetryData.gps?.lat ?? coords?.lat ?? null;
-  const effectiveLon = telemetryData.gps?.lon ?? coords?.lon ?? null;
+  const effectiveLat = coords?.lat ?? null;
+  const effectiveLon = coords?.lon ?? null;
   const hasLocation = effectiveLat !== null && effectiveLon !== null;
 
   // Demo mode banner (shown when no position came from GPS or IP)
-  const isDemo = !telemetryData.gps?.lat && !coords;
+  const isDemo = !coords;
 
   const placeTitle = viewingAirport
-    ? (viewingAirport.icao === 'MAPA' ? viewingAirport.name : `${viewingAirport.icao} · ${viewingAirport.name}`)
+    ? (viewingAirport.icao === 'MAPA' || viewingAirport.icao === 'SPOT' ? viewingAirport.name : `${viewingAirport.icao} · ${viewingAirport.name}`)
     : hasLocation
       ? (telemetryData.locationName || tr('Mi ubicación', 'My location', 'Minha localização'))
       : locationFailed ? tr('No pudimos saber dónde estás', 'Could not determine your location', 'Não conseguimos encontrar sua localização') : tr('Buscando tu ubicación…', 'Finding your location…', 'Buscando sua localização…');
@@ -363,11 +427,11 @@ export default function Home() {
     <div className="flex-1 w-full rounded-[22px] flex flex-col items-center justify-center gap-2 p-6 text-center z-card"
       style={{ border: '1px solid var(--z-border)' }}>
       <span className="text-[15px] font-semibold" style={{ color: 'var(--z-text)' }}>
-        {locationFailed ? 'No pudimos saber dónde estás' : 'Buscando tu ubicación…'}
+        {locationFailed ? tr('No pudimos saber dónde estás', 'Could not determine your location', 'Não conseguimos encontrar sua localização') : tr('Buscando tu ubicación…', 'Finding your location…', 'Buscando sua localização…')}
       </span>
       {locationFailed && (
         <span className="text-[13px] max-w-xs" style={{ color: 'var(--z-muted)' }}>
-          Permite la ubicación en el navegador y recarga la página, o busca tu ciudad o un código OACI con la lupa de arriba.
+          {tr('Permite la ubicación en el navegador y recarga la página, o busca tu ciudad o un código OACI con la lupa de arriba.', 'Allow location in your browser and reload, or search your city or an ICAO code above.', 'Permita a localização no navegador e recarregue, ou busque sua cidade ou um código ICAO acima.')}
         </span>
       )}
     </div>
@@ -380,7 +444,9 @@ export default function Home() {
     : null;
 
   const handleSelectSpot = async (spot: { name: string; lat: number; lon: number }, targetTab: 'vuelo' | 'mapa') => {
-    setViewingAirport({ icao: 'SPOT', name: spot.name, lat: spot.lat, lon: spot.lon });
+    const place = { icao: 'SPOT', name: spot.name, lat: spot.lat, lon: spot.lon };
+    setViewingAirport(place);
+    saveChosenPlace(place);
     setActiveTab(targetTab);
     if (targetTab === 'mapa') setShowWindy(false);
     await handleSyncLocation(spot.lat, spot.lon);
@@ -534,7 +600,7 @@ export default function Home() {
                       type="button"
                       onClick={() => setActiveTab('vuelo')}
                       className="flex items-center gap-1.5 shrink-0"
-                      aria-label="Ir al inicio de Zefyrio"
+                      aria-label={tr('Ir al inicio de Zefyrio', 'Go to Zefyrio home', 'Ir ao início do Zefyrio')}
                     >
                       <img
                         src={isDark ? "/logo-dark.png" : "/logo-light.png"}
@@ -786,6 +852,7 @@ export default function Home() {
                 lon={effectiveLon}
                 profileLabel={profileLabel}
                 online={!isOfflineMode}
+                onRefresh={refreshPlace}
               />
             )}
 
@@ -804,15 +871,16 @@ export default function Home() {
                   <div key={climaView} className="flex flex-col gap-4 animate-in fade-in duration-300">
                     {climaView === 'horas' && (
                       <>
-                        <ForecastCards lat={effectiveLat as number} lon={effectiveLon as number} />
+                        <ForecastCards key={`${effectiveLat},${effectiveLon}`} lat={effectiveLat as number} lon={effectiveLon as number} />
                         <BestHours lat={effectiveLat as number} lon={effectiveLon as number} droneName={activeDrone ? (activeDrone.nickname || activeDrone.model) : null} />
                       </>
                     )}
                     {climaView === 'dias' && (
                       <ForecastBar8Day
+                        key={`${effectiveLat},${effectiveLon}`}
                         lat={effectiveLat as number}
                         lon={effectiveLon as number}
-                        locationName={viewingAirport ? viewingAirport.name : (telemetryData.locationName || 'Mi ubicación')}
+                        locationName={viewingAirport ? viewingAirport.name : (telemetryData.locationName || tr('Mi ubicación', 'My location', 'Minha localização'))}
                       />
                     )}
                     {climaView === 'viento' && (
@@ -868,6 +936,7 @@ export default function Home() {
           onSelect={handleSelectSearchPlace}
           onReturnToMyLocation={exitAirportView}
         />
+        <Toaster />
       </main>
     </div>
   );

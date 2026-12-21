@@ -1,32 +1,19 @@
 "use client";
-// NoFlyZones — Restricted airspace dashboard for drone operations
-// Pulls nearby airspaces via /api/notams (OpenAIP, or the country's official
-// AIP when OpenAIP is down) and groups them by severity for the pilot.
+// NoFlyZones — the zones around the pilot, grouped by severity. It shows the
+// list the GO / NO-GO decision used (useAirspaceSummary), so its count is the
+// same one the home screen and the map give.
 
-import { useState, useEffect } from 'react';
-import { ShieldAlert, AlertOctagon, Ban, Lock, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { ShieldAlert, AlertOctagon, Ban, ChevronDown, RefreshCw } from 'lucide-react';
 import AlertDetailModal from '@/components/ui/AlertDetailModal';
-import { AIRSPACE_SEVERITY, DRONE_AIRSPACE_RADIUS_NM } from '@/lib/airspace';
-import { notamsUrl } from '@/lib/countryCode';
-import { aipLabel, formatAirac, type AipBackupInfo } from '@/lib/airac';
+import { AIRSPACE_SEVERITY, CRITICAL_PRIORITY } from '@/lib/airspace';
+import { formatAirac } from '@/lib/airac';
+import { placeDayWord, placeHm, zoneLabel } from '@/lib/placeTime';
+import { usePlaceClock } from '@/lib/usePlaceClock';
 import { useTranslation } from '@/lib/i18n/useTranslation';
-import { localizeText } from '@/lib/i18n/localizeDynamic';
-
-interface AirspaceItem {
-  properties: {
-    notamNumber: string;
-    airspaceType: number;
-    typeLabel: string;
-    distanceNm: number | null;
-    notamEvent: {
-      type?: string;
-      text: string;
-      effectiveStart: string;
-      effectiveEnd: string;
-      location: string;
-    };
-  };
-}
+import { localizeNotamText, localizeText } from '@/lib/i18n/localizeDynamic';
+import type { NotamItem } from '@/lib/types/api';
+import type { AirspaceSummary } from '@/components/vuelo/useNearby';
 
 const SEVERITY = AIRSPACE_SEVERITY;
 
@@ -37,18 +24,21 @@ const TONE_STYLES: Record<string, { border: string; bg: string; text: string; do
   yellow: { border: 'border-yellow-500/40', bg: 'bg-yellow-500/10', text: 'text-yellow-600 dark:text-yellow-400', dot: 'bg-yellow-500' },
 };
 
-export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
+const NO_ZONES: NotamItem[] = [];
+
+export default function NoFlyZones({ summary, loading, error, onRetry }: {
+  summary: AirspaceSummary | null;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+}) {
   const { tr, locale } = useTranslation();
-  const [zones, setZones] = useState<AirspaceItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // False when the server could not confirm the airspace for this spot
-  // (OpenAIP failed and no local data covers it).
-  const [verified, setVerified] = useState(true);
-  // Official AIP the server used as backup, if any.
-  const [backup, setBackup] = useState<AipBackupInfo | null>(null);
+  const clock = usePlaceClock();
+  const zones = summary?.items ?? NO_ZONES;
+  const verified = summary?.verified ?? false;
+  const backup = summary?.backup ?? null;
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<AirspaceItem | null>(null);
+  const [selected, setSelected] = useState<NotamItem | null>(null);
   const [query, setQuery] = useState('');
   const [filterTone, setFilterTone] = useState<'all' | 'critical' | 'caution'>('all');
   const [pageSize, setPageSize] = useState(20);
@@ -56,63 +46,17 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   const ACCENT: Record<string, string> = {
     red: 'var(--color-system-red)', orange: 'var(--color-system-orange)', amber: 'var(--color-system-orange)', yellow: '#eab308',
   };
+  const severity = (z: NotamItem) => SEVERITY[z.properties.airspaceType ?? -1] ?? { tone: 'amber', label: 'ZONA', priority: 99 };
 
-  const fmtDate = (iso?: string) => {
-    if (!iso) return null;
-    try { return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }); }
-    catch { return iso; }
-  };
-
-  useEffect(() => {
-    if (lat == null || lon == null) return;
-    const ctrl = new AbortController();
-
-    // Drone-relevant radius: 15 nm (~28 km).
-    // Consumer drones range 1-5 km, pro drones 10-30 km.
-    // Anything beyond 15 nm is informational noise for a drone pilot.
-    const DRONE_RADIUS_NM = DRONE_AIRSPACE_RADIUS_NM;
-
-    notamsUrl(lat, lon, DRONE_RADIUS_NM)
-      .then(url => fetch(url, { signal: ctrl.signal }))
-      .then(r => r.json())
-      .then((data: { items?: AirspaceItem[]; verified?: boolean; backup?: AipBackupInfo | null }) => {
-        setVerified(data.verified !== false);
-        setBackup(data.backup ?? null);
-        const rawItems: AirspaceItem[] = data.items ?? [];
-        // ZEF-04: Filter to radius, deduplicate identical zones, and sort monotonically
-        // by distance (inside first, then nearest to farthest) so helipads at 3.5 km
-        // never appear after items at 9.9 km.
-        const seen = new Set<string>();
-        const items = rawItems.filter(z => {
-          const d = z.properties.distanceNm;
-          if (d != null && d > DRONE_RADIUS_NM) return false;
-          const dedupKey = `${(z.properties.notamNumber || '').trim().toUpperCase()}|${z.properties.airspaceType}|${(z.properties.notamEvent?.location || '').trim().toUpperCase()}`;
-          if (seen.has(dedupKey)) return false;
-          seen.add(dedupKey);
-          return true;
-        });
-        items.sort((a, b) => {
-          const da = a.properties.distanceNm ?? 9999;
-          const db = b.properties.distanceNm ?? 9999;
-          if (da !== db) return da - db;
-          const pa = SEVERITY[a.properties.airspaceType]?.priority ?? 99;
-          const pb = SEVERITY[b.properties.airspaceType]?.priority ?? 99;
-          return pa - pb;
-        });
-        setZones(items);
-        setPageSize(20);
-      })
-      .catch((err: Error) => {
-        if (err.name !== 'AbortError') setError('No se pudo cargar el espacio aéreo');
-      })
-      .finally(() => setLoading(false));
-
-    return () => ctrl.abort();
-  }, [lat, lon]);
-
+  const checkedLine = summary?.fetchedAt ? (
+    <p className="text-[11px] px-1" style={{ color: 'var(--z-muted)' }}>
+      {tr('Consultado', 'Checked', 'Consultado')}: {placeDayWord(summary.fetchedAt, clock, locale)} {placeHm(summary.fetchedAt, clock)} {zoneLabel(clock)}
+      {backup?.airac ? ` · ${tr('datos oficiales del', 'official data from', 'dados oficiais de')} ${formatAirac(backup.airac)}` : ''}
+    </p>
+  ) : null;
 
   const sourceLine = backup && (
-    <p className="text-[9px] mt-1" style={{ color: 'var(--z-muted)' }}>
+    <p className="text-[11px] mt-1" style={{ color: 'var(--z-muted)' }}>
       {tr(`Solo cubre zonas de ${backup.countryName}.`, `Only covers ${backup.countryName} zones.`, `Cobre apenas zonas de ${backup.countryName}.`)}
       {backup.country === 'HN' && tr(' La cobertura de sitios sensibles puede estar incompleta: revisa siempre el entorno.', ' Sensitive sites coverage may be incomplete: always inspect surroundings.', ' A cobertura de locais sensíveis pode estar incompleta: sempre verifique o entorno.')}
     </p>
@@ -134,11 +78,18 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
   // ─── Error ──────────────────────────────────────────────────────────────────
   if (error) return (
     <div className="rounded-3xl p-4 border border-[var(--color-system-red)]/20 bg-[var(--color-system-red)]/10">
-      <span className="text-[10px] font-bold text-[var(--color-system-red)]">⚠ {tr('No se pudo cargar el espacio aéreo', 'Could not load airspace', 'Não foi possível carregar o espaço aéreo')}</span>
+      <p className="text-[13px] font-semibold text-[var(--color-system-red)]">
+        {tr('No se pudo verificar el espacio aéreo', 'Airspace could not be verified', 'Não foi possível verificar o espaço aéreo')}
+      </p>
+      <button type="button" onClick={onRetry} className="mt-2 inline-flex items-center gap-1.5 px-3 h-9 rounded-full text-[12px] font-semibold"
+        style={{ background: 'var(--z-card)', color: 'var(--z-text)', border: '1px solid var(--z-border)' }}>
+        <RefreshCw className="w-3.5 h-3.5" /> {tr('Inténtalo de nuevo', 'Try again', 'Tentar novamente')}
+      </button>
     </div>
   );
 
   // ─── Unknown: nothing found, but the source could not confirm it ─────────────
+  if (!summary) return null;
   if (zones.length === 0 && !verified) return (
     <div className="rounded-3xl p-4 border border-[var(--color-system-orange)]/30 bg-[var(--color-system-orange)]/10">
       <div className="flex items-center gap-3">
@@ -172,17 +123,18 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
             {tr('Sin restricciones activas en 15 nm para drones', 'No active drone restrictions within 15 nm', 'Sem restrições ativas em 15 nm para drones')}
           </p>
           {sourceLine}
+          {checkedLine}
         </div>
       </div>
     </div>
   );
 
   // ─── Group by severity ──────────────────────────────────────────────────────
-  const critical = zones.filter(z => (SEVERITY[z.properties.airspaceType]?.priority ?? 99) <= 3);
-  const caution = zones.filter(z => (SEVERITY[z.properties.airspaceType]?.priority ?? 99) > 3);
+  const critical = zones.filter(z => severity(z).priority <= CRITICAL_PRIORITY);
+  const caution = zones.filter(z => severity(z).priority > CRITICAL_PRIORITY);
   const qNorm = query.trim().toLowerCase();
   const filtered = zones.filter((z) => {
-    const isCrit = (SEVERITY[z.properties.airspaceType]?.priority ?? 99) <= 3;
+    const isCrit = severity(z).priority <= CRITICAL_PRIORITY;
     if (filterTone === 'critical' && !isCrit) return false;
     if (filterTone === 'caution' && isCrit) return false;
     if (!qNorm) return true;
@@ -219,12 +171,17 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
       {/* Legend + Search/Filter when expanded */}
       <div className="flex flex-wrap items-center gap-2 px-1 text-[10px]" style={{ color: 'var(--z-muted)' }}>
         <span className="inline-flex items-center gap-1">
-          <Lock className="w-3 h-3 text-[var(--color-system-red)]" />
+          <span className="w-2 h-2 rounded-full bg-[var(--color-system-red)]" />
           {tr('Rojo = prohibido / restringido', 'Red = prohibited / restricted', 'Vermelho = proibido / restrito')}
         </span>
         <span>·</span>
-        <span>{tr('Naranja = precaución / requiere coordinación', 'Orange = caution / coordination required', 'Laranja = atenção / requer coordenação')}</span>
+        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--color-system-orange)]" />{tr('Naranja = precaución / requiere coordinación', 'Orange = caution / coordination required', 'Laranja = atenção / requer coordenação')}</span>
       </div>
+
+      <p className="text-[12px] px-1 font-semibold" style={{ color: 'var(--z-text)' }}>
+        {tr(`${zones.length} zonas en total`, `${zones.length} zones in total`, `${zones.length} zonas no total`)}
+      </p>
+      {checkedLine}
 
       {expanded && zones.length > 5 && (
         <div className="flex flex-col gap-2">
@@ -262,7 +219,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
 
       {/* Zone cards */}
       {visible.map((zone, i) => {
-        const sev = SEVERITY[zone.properties.airspaceType] ?? { tone: 'amber', label: 'ZONA', priority: 99 };
+        const sev = severity(zone);
         const styles = TONE_STYLES[sev.tone];
         const dist = zone.properties.distanceNm;
         return (
@@ -288,7 +245,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between mb-1 gap-2">
                   <span className={`text-[10px] font-black  tracking-wider ${styles.text} truncate`}>
-                    {zone.properties.notamNumber}
+                    {localizeNotamText(zone.properties.notamNumber, locale)}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <span className={`w-1.5 h-1.5 rounded-full ${styles.dot} animate-pulse`} />
@@ -298,9 +255,9 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
 
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
-                    {localizeText(zone.properties.typeLabel, locale)}
+                    {localizeText(zone.properties.typeLabel ?? '', locale)}
                   </span>
-                  {dist !== null && (
+                  {dist != null && (
                     <>
                       <span className="text-[8px]" style={{ color: 'var(--z-text)' }}>•</span>
                       <span className="text-[9px] font-medium" style={{ color: 'var(--z-text)' }}>
@@ -311,11 +268,10 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
                 </div>
 
                 <p className={`text-[10px] leading-relaxed line-clamp-2 font-medium ${styles.text}/70`}>
-                  {zone.properties.notamEvent.text}
+                  {localizeNotamText(zone.properties.notamEvent.text, locale)}
                 </p>
               </div>
 
-              <Lock className={`w-3 h-3 ${styles.text}/40 mt-1 shrink-0`} />
             </div>
           </div>
         );
@@ -355,7 +311,7 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
       )}
 
       {selected && (() => {
-        const sev = SEVERITY[selected.properties.airspaceType] ?? { tone: 'amber', label: 'ZONA', priority: 99 };
+        const sev = severity(selected);
         const ev = selected.properties.notamEvent;
         return (
           <AlertDetailModal
@@ -363,19 +319,15 @@ export default function NoFlyZones({ lat, lon }: { lat: number, lon: number }) {
             onClose={() => setSelected(null)}
             icon={Ban}
             accent={ACCENT[sev.tone] || ACCENT.amber}
-            badge={sev.label}
-            title={selected.properties.notamNumber}
-            subtitle={`${selected.properties.typeLabel}${selected.properties.distanceNm != null ? `  ·  ${selected.properties.distanceNm === 0 ? 'estás dentro' : `${selected.properties.distanceNm} nm`}` : ''}`}
-            body={ev?.text || 'Sin descripción disponible.'}
-            fields={ev?.type === 'AIP' || ev?.type === 'AEROCIVIL' ? [
-              { label: 'País', value: ev?.location, mono: true },
-              { label: 'Distancia', value: selected.properties.distanceNm != null ? (selected.properties.distanceNm === 0 ? 'Dentro de la zona' : `${selected.properties.distanceNm} nm`) : null, mono: true },
-              { label: ev?.type === 'AIP' ? 'Edición AIRAC' : 'Actualizado', value: ev?.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
-            ] : [
-              { label: 'Ubicación', value: ev?.location, mono: true },
-              { label: 'Distancia', value: selected.properties.distanceNm != null ? `${selected.properties.distanceNm} nm` : null, mono: true },
-              { label: 'Vigente desde', value: fmtDate(ev?.effectiveStart), mono: true },
-              { label: 'Vigente hasta', value: fmtDate(ev?.effectiveEnd), mono: true },
+            badge={localizeText(sev.label, locale)}
+            title={localizeNotamText(selected.properties.notamNumber, locale)}
+            subtitle={localizeText(selected.properties.typeLabel ?? '', locale)}
+            body={localizeNotamText(ev?.text, locale) || tr('Sin descripción disponible.', 'No description available.', 'Sem descrição disponível.')}
+            fields={[
+              { label: tr('País', 'Country', 'País'), value: ev?.location, mono: true },
+              { label: tr('Distancia', 'Distance', 'Distância'), value: selected.properties.distanceNm == null ? null : selected.properties.distanceNm === 0 ? tr('Dentro de la zona', 'Inside the zone', 'Dentro da zona') : `${selected.properties.distanceNm} nm`, mono: true },
+              // Only official sources publish a date for the zone itself.
+              { label: ev?.type === 'AIP' ? tr('Edición AIRAC', 'AIRAC edition', 'Edição AIRAC') : tr('Actualizado', 'Updated', 'Atualizado'), value: (ev?.type === 'AIP' || ev?.type === 'AEROCIVIL') && ev.effectiveStart ? formatAirac(ev.effectiveStart) : null, mono: true },
             ]}
           />
         );
