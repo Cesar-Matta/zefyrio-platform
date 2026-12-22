@@ -1,6 +1,6 @@
 FROM python:3.11.10-slim-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends gcc python3.11-dev git ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 --branch 1.10.2 https://github.com/ajnisbet/opentopodata.git /src
+RUN git clone --depth 1 --branch v1.10.0 https://github.com/ajnisbet/opentopodata.git /src
 WORKDIR /src
 RUN pip wheel --no-cache-dir --wheel-dir=/wheels uwsgi==2.0.28 regex==2024.11.6 && pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt
 
