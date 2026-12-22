@@ -27,7 +27,23 @@ export async function POST(request: Request) {
 
   const checkedAt = Date.now();
   if (points.some(p => !inUsCoverage(p))) {
-    return NextResponse.json({ source: 'USGS 3DEP EPQS', checkedAt, coverage: 'unavailable', samples: points.map(point => ({ point, elevationM: null, resolutionM: null, dataSource: null, acquisitionDate: null })) });
+    try {
+      const url = new URL('https://api.opentopodata.org/v1/srtm30m');
+      url.searchParams.set('locations', points.map(point => `${point.lat},${point.lon}`).join('|'));
+      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      if (!response.ok) throw new Error('Global terrain request failed');
+      const data = await response.json() as { status?: string; results?: { elevation?: unknown; dataset?: unknown }[] };
+      if (data.status !== 'OK' || !Array.isArray(data.results) || data.results.length !== points.length) throw new Error('Invalid global terrain response');
+      const samples = points.map((point, i) => {
+        const elevationM = numeric(data.results![i]?.elevation);
+        return { point, elevationM, resolutionM: null, dataSource: elevationM === null ? null : 'SRTM (~30 m) · USGS · OpenTopoData', acquisitionDate: null };
+      });
+      const resolved = samples.filter(sample => sample.elevationM !== null).length;
+      const coverage = resolved === 0 ? 'unavailable' : resolved === samples.length ? 'available' : 'partial';
+      return NextResponse.json({ source: 'OpenTopoData · SRTM (~30 m)', checkedAt, coverage, samples }, { headers: { 'Cache-Control': 'no-store' } });
+    } catch {
+      return NextResponse.json({ source: 'OpenTopoData · SRTM (~30 m)', checkedAt, coverage: 'unavailable', samples: points.map(point => ({ point, elevationM: null, resolutionM: null, dataSource: null, acquisitionDate: null })) }, { headers: { 'Cache-Control': 'no-store' } });
+    }
   }
   const samples = await Promise.all(points.map(async point => {
     try {
