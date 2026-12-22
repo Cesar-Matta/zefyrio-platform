@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     if (!drone || drone.retired) return NextResponse.json({ error: 'drone' }, { status: 400 });
     if (!profileResult.data?.full_name?.trim()) return NextResponse.json({ error: 'pilot_name' }, { status: 400 });
     const p = input.settings;
-    const settings: MissionSettings = { ...missionDroneSettings(drone), batteryPct: p?.batteryPct ?? NaN, reservePct: p?.reservePct ?? NaN, workMin: p?.workMin ?? NaN, overheadMin: p?.overheadMin ?? NaN, heightM: p?.heightM as MissionSettings['heightM'] };
+    const settings: MissionSettings = { ...missionDroneSettings(drone), batteryPct: p?.batteryPct ?? NaN, reservePct: p?.reservePct ?? NaN, workMin: p?.workMin ?? NaN, overheadMin: p?.overheadMin ?? NaN, heightM: p?.heightM as MissionSettings['heightM'], rthHeightM: p?.rthHeightM ?? null };
     if (!settingsValid(settings)) return NextResponse.json({ error: 'input' }, { status: 400 });
     const winds = input.winds.map((w): MissionWind | null => {
       if (!w || ![w.speedKmh, w.directionDeg, w.time].every(Number.isFinite) || w.speedKmh < 0 || w.speedKmh > 400 || w.directionDeg < 0 || w.directionDeg > 360) return null;

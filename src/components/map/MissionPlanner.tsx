@@ -324,7 +324,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
       analysis: current ? { checkedAt: current.checkedAt, sources: current.sources, coverage: current.coverage, winds: current.winds, crossings: crossings.map(c => ({ name: c.zone.properties.name, legs: c.legs })) } : null,
       features: [
         { type: 'Feature', properties: { kind: 'planned-route', includesReturn: true }, geometry: { type: 'LineString', coordinates: path.map(p => [p.lon, p.lat]) } },
-        ...points.map((p, i) => ({ type: 'Feature', properties: { index: i, kind: i === 0 ? 'home' : 'waypoint' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })),
+        ...points.map((p, i) => ({ type: 'Feature', properties: { index: i, kind: i === 0 ? 'home' : 'waypoint', targetHeightAGLM: p.heightM ?? settings.heightM }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })),
       ],
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/geo+json' }));
@@ -384,7 +384,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     const defaults = missionDroneSettings(selected);
     setOperationId(reuse ? crypto.randomUUID() : row.id); setOperationRecord(reuse ? null : row); setCopiedFrom(reuse ? row.id : row.copiedFrom);
     setOperationMeta(metaFromDraft(d)); setPinnedDroneId(d.droneId); setProfileId(`${selected?.id ?? ''}|${defaults.enduranceMin}|${defaults.airspeedKmh}`);
-    setPoints(d.points); setSettings({ ...d.settings, enduranceMin: selected ? defaults.enduranceMin : d.settings.enduranceMin, airspeedKmh: selected ? defaults.airspeedKmh : d.settings.airspeedKmh }); setRouteName(d.name);
+    setPoints(d.points); setSettings({ ...d.settings, rthHeightM: d.settings.rthHeightM ?? null, enduranceMin: selected ? defaults.enduranceMin : d.settings.enduranceMin, airspeedKmh: selected ? defaults.airspeedKmh : d.settings.airspeedKmh }); setRouteName(d.name);
     setSavedToken(operationFingerprint(d)); setAnalysis(null); setPendingKey(null); abortRef.current?.abort(); requestId.current++;
     setIssuance(null); setPointHistory([]); setFinished(false); setDrawing(false); setError(null); setOperationError('');
     setOperationNotice(tr('Ruta recuperada. Revisa dron, permisos y checklist, y calcula de nuevo para actualizar las condiciones.', 'Route recovered. Review drone, permits and checklist, then recalculate to update conditions.', 'Rota recuperada. Revise drone, permissões e checklist e recalcule para atualizar as condições.'));
@@ -458,6 +458,10 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
       <h4 className="mb-2 font-bold">{drone ? `${drone.nickname || drone.model}` : tr('Selecciona tu dron en Mi perfil', 'Select your drone in My profile', 'Selecione seu drone em Meu perfil')}</h4>
       {drone && <p className="mb-3 text-xs text-[var(--z-muted)]">{fmt(settings.enduranceMin, 0)} min · {fmt(settings.airspeedKmh, 0)} km/h · {tr('Reserva', 'Reserve', 'Reserva')} {settings.reservePct} %</p>}
       <label className="block font-semibold">{tr('Carga actual de la batería (%)', 'Current battery charge (%)', 'Carga atual da bateria (%)')}<input className={inputClass} type="number" min="1" max="100" step="1" value={settings.batteryPct || ''} onChange={e => setSettings(s => ({ ...s, batteryPct: Number(e.target.value) }))} /></label>
+      <label className="block text-sm font-semibold">{tr('Altura RTH configurada en el dron (m)', 'RTH altitude configured on the drone (m)', 'Altura RTH configurada no drone (m)')}
+        <input className={inputClass} type="number" min="10" max="500" step="1" inputMode="numeric" value={settings.rthHeightM ?? ''} onChange={e => setSettings(s => ({ ...s, rthHeightM: e.target.value === '' ? null : Number(e.target.value) }))} aria-describedby="mission-rth-note" />
+      </label>
+      <p id="mission-rth-note" className="text-xs leading-relaxed text-[var(--z-muted)]">{tr('Debe coincidir con el ajuste del controlador. No verifica obstáculos ni calcula consumo vertical del RTH.', 'Must match the controller setting. This does not check obstacles or calculate vertical RTH energy.', 'Deve corresponder ao ajuste do controlador. Não verifica obstáculos nem calcula o consumo vertical do RTH.')}</p>
       <details className="mt-3">
         <summary className="min-h-11 cursor-pointer py-3 font-semibold">{tr('Ajustes opcionales', 'Optional adjustments', 'Ajustes opcionais')}</summary>
         <div className="grid grid-cols-2 gap-3">
@@ -529,7 +533,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
               </div>
             </div>
             {points.length === 0 && <div className="rounded-3xl border border-dashed p-6 text-center" style={{ borderColor: 'var(--z-border)' }}><MapIcon className="mx-auto mb-3 h-9 w-9 text-[var(--z-cyan)]" /><p className="font-semibold">{tr('Todo empieza con un punto', 'Every route starts with a point', 'Tudo começa com um ponto')}</p><p className="mt-2 text-sm text-[var(--z-muted)]">{tr('Márcalo en el mapa o carga una ruta que ya tengas.', 'Mark it on the map or load an existing route.', 'Marque no mapa ou carregue uma rota existente.')}</p></div>}
-            <MissionPointEditor points={points} format={coordFormat} onChange={updatePoints} onMap={index => { switchView('map'); map.setView([points[index].lat, points[index].lon], Math.max(map.getZoom(), 15)); }} />
+            <MissionPointEditor points={points} format={coordFormat} defaultHeightM={settings.heightM} onChange={updatePoints} onMap={index => { switchView('map'); map.setView([points[index].lat, points[index].lon], Math.max(map.getZoom(), 15)); }} />
             <div className="space-y-4 rounded-3xl border bg-[var(--z-card)] p-4" style={{ borderColor: 'var(--z-border)' }}>
               <label className="block text-sm font-semibold">{tr('Formato de coordenadas', 'Coordinate format', 'Formato das coordenadas')}
                 <select className={`${inputClass} mt-2`} value={coordFormat} onChange={e => {
@@ -613,7 +617,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   return <>
     {open && points.map((p, i) => <Marker key={i} position={[p.lat, p.lon]} draggable={!finished}
       icon={L.divIcon({ className: 'mission-waypoint', html: `<div style="width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--z-card);border:3px solid var(--z-cyan);color:var(--z-text);font-weight:800">${i === 0 ? 'H' : i}</div>`, iconSize: [32, 32], iconAnchor: [16, 16] })}
-      eventHandlers={{ dragend(e) { const p = (e.target as L.Marker).getLatLng(); const next = points.map((v, index) => index === i ? { lat: p.lat, lon: p.lng } : v); if (routeProblem(next)) (e.target as L.Marker).setLatLng([points[i].lat, points[i].lon]); updatePoints(next); } }}>
+      eventHandlers={{ dragend(e) { const p = (e.target as L.Marker).getLatLng(); const next = points.map((v, index) => index === i ? { ...v, lat: p.lat, lon: p.lng } : v); if (routeProblem(next)) (e.target as L.Marker).setLatLng([points[i].lat, points[i].lon]); updatePoints(next); } }}>
       <Tooltip>{i === 0 ? tr('Punto inicial · despegue y regreso', 'Starting point · takeoff and return', 'Ponto inicial · decolagem e retorno') : i === points.length - 1 ? tr('Punto final', 'Destination', 'Ponto final') : `${tr('Intermedio', 'Intermediate', 'Intermediário')} ${i}`}</Tooltip>
     </Marker>)}
     {open && path.length > 1 && <>

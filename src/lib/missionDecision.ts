@@ -27,6 +27,9 @@ export function missionDecision(input: BriefingInput, locale: Locale = 'es'): Mi
   if (!input.drone || !settingsValid(s) || input.points.length < 2) add('configuration', false,
     L('Faltan la ruta, el dron o ajustes válidos de batería y autonomía.', 'Route, drone or valid battery and endurance settings are missing.', 'Faltam rota, drone ou ajustes válidos de bateria e autonomia.'),
     L('Completa el recorrido y revisa el dron y la carga inicial.', 'Complete the route and review the drone and initial charge.', 'Complete o percurso e confira o drone e a carga inicial.'));
+  if (s.rthHeightM === null || s.rthHeightM === undefined) add('rth-height', false,
+    L('Falta confirmar la altura de retorno a casa (RTH).', 'Return-to-home (RTH) altitude has not been confirmed.', 'Falta confirmar a altura de retorno para casa (RTH).'),
+    L('Indica la altura RTH configurada en el dron y comprueba el manual del fabricante y el entorno.', 'Enter the RTH altitude configured on the drone and check the manufacturer instructions and surroundings.', 'Informe a altura RTH configurada no drone e confira o manual do fabricante e o entorno.'));
   if (e.blocked) add('progress', true,
     L('El viento impide mantener el avance en algún tramo o regreso.', 'Wind prevents forward progress on a leg or return.', 'O vento impede avançar em algum trecho ou retorno.'),
     L('Cambia la ruta o espera condiciones de viento dentro de los límites del dron.', 'Change the route or wait for wind within the drone limits.', 'Altere a rota ou aguarde vento dentro dos limites do drone.'));

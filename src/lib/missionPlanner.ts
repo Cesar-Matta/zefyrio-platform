@@ -1,4 +1,4 @@
-export interface MissionPoint { lat: number; lon: number }
+export interface MissionPoint { lat: number; lon: number; heightM?: number }
 export interface MissionWind {
   speedKmh: number;
   directionDeg: number;
@@ -13,18 +13,20 @@ export interface MissionSettings {
   workMin: number;
   overheadMin: number;
   heightM: 10 | 80 | 120;
+  rthHeightM: number | null;
 }
 export const MAX_MISSION_POINTS = 200;
 export const MAX_MISSION_RADIUS_KM = 20;
 export const DEFAULT_MISSION_SETTINGS: MissionSettings = {
   enduranceMin: 0, airspeedKmh: 0, batteryPct: 100, reservePct: 25,
-  workMin: 0, overheadMin: 2, heightM: 80,
+  workMin: 0, overheadMin: 2, heightM: 80, rthHeightM: null,
 };
 
 export function validPoint(p: unknown): p is MissionPoint {
   if (!p || typeof p !== 'object') return false;
   const v = p as MissionPoint;
-  return Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 85 && Math.abs(v.lon) <= 180;
+  return Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 85 && Math.abs(v.lon) <= 180
+    && (v.heightM === undefined || Number.isFinite(v.heightM) && v.heightM >= 10 && v.heightM <= 500);
 }
 export function missionDistance(a: MissionPoint, b: MissionPoint): number {
   const rad = Math.PI / 180;
@@ -73,7 +75,8 @@ export function settingsValid(s: MissionSettings): boolean {
     && s.enduranceMin > 0 && s.enduranceMin <= 180 && s.airspeedKmh > 0 && s.airspeedKmh <= 160
     && s.batteryPct > 0 && s.batteryPct <= 100 && s.reservePct >= 20 && s.reservePct < s.batteryPct
     && s.workMin >= 0 && s.workMin <= 180 && s.overheadMin >= 2 && s.overheadMin <= 60
-    && [10, 80, 120].includes(s.heightM);
+    && [10, 80, 120].includes(s.heightM)
+    && (s.rthHeightM === null || s.rthHeightM === undefined || Number.isFinite(s.rthHeightM) && s.rthHeightM >= 10 && s.rthHeightM <= 500);
 }
 
 export function windAlongTrack(airspeed: number, bearing: number, wind: MissionWind) {

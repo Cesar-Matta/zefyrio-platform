@@ -6,9 +6,10 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { formatCoordinate, parseCoordinate, type CoordinateFormat } from '@/lib/coordinates';
 import { validPoint, type MissionPoint } from '@/lib/missionPlanner';
 
-export default function MissionPointEditor({ points, format, onChange, onMap }: {
+export default function MissionPointEditor({ points, format, defaultHeightM, onChange, onMap }: {
   points: MissionPoint[];
   format: CoordinateFormat;
+  defaultHeightM: number;
   onChange: (points: MissionPoint[]) => boolean;
   onMap: (index: number) => void;
 }) {
@@ -30,6 +31,7 @@ export default function MissionPointEditor({ points, format, onChange, onMap }: 
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--z-text)]">{label(i)}</p>
           <p className="mt-0.5 break-words text-xs tabular-nums text-[var(--z-muted)]">{formatCoordinate(point.lat, 'lat', format)}<br />{formatCoordinate(point.lon, 'lon', format)}</p>
+          <p className="mt-1 text-xs text-[var(--z-muted)]">{tr('Altura objetivo', 'Target height', 'Altura-alvo')}: {point.heightM ?? defaultHeightM} m AGL{point.heightM === undefined ? ` · ${tr('general', 'plan default', 'padrão do plano')}` : ''}</p>
         </div>
         <button type="button" className={smallButton} style={{ background: editing === i ? 'var(--z-cyan)' : 'var(--z-surface)', color: editing === i ? '#fff' : 'var(--z-text)' }} aria-label={`${tr('Editar', 'Edit', 'Editar')} ${label(i)}`} aria-expanded={editing === i} onClick={() => { setEditing(editing === i ? null : i); setInvalid(false); }}>{editing === i ? <Check size={17} /> : <Pencil size={16} />}</button>
       </div>
@@ -47,7 +49,20 @@ export default function MissionPointEditor({ points, format, onChange, onMap }: 
               } else setInvalid(false);
             }} />
         </label>)}</div>
-        {invalid && <p role="alert" className="text-sm text-[var(--color-system-orange)]">{tr('Revisa las coordenadas. El punto conserva su posición anterior.', 'Check the coordinates. The point keeps its previous position.', 'Confira as coordenadas. O ponto mantém a posição anterior.')}</p>}
+        <label className="block text-xs font-medium text-[var(--z-muted)]">{tr('Altura sobre el terreno en este punto (AGL, m)', 'Height above ground at this point (AGL, m)', 'Altura acima do solo neste ponto (AGL, m)')}
+          <input key={`height-${i}-${point.heightM ?? 'default'}`} type="number" min="10" max="500" step="1" inputMode="numeric" defaultValue={point.heightM ?? ''} placeholder={`${tr('Usa altura general del plan', 'Uses the plan altitude', 'Usa a altura geral do plano')}: ${defaultHeightM} m`}
+            className="mt-1 min-h-12 w-full rounded-xl border border-[var(--z-border)] bg-[var(--z-surface)] px-3 text-base text-[var(--z-text)] focus-visible:outline-2 focus-visible:outline-[var(--z-cyan)]"
+            aria-label={`${tr('Altura AGL', 'AGL height', 'Altura AGL')} · ${label(i)}`}
+            onBlur={e => {
+              const raw = e.target.value;
+              const heightM = raw === '' ? undefined : Number(raw);
+              const nextPoint: MissionPoint = { ...point, ...(heightM === undefined ? {} : { heightM }) };
+              if (heightM === undefined) delete nextPoint.heightM;
+              if (heightM !== undefined && (!Number.isFinite(heightM) || heightM < 10 || heightM > 500)) { setInvalid(true); e.currentTarget.value = String(point.heightM ?? ''); return; }
+              if (onChange(points.map((p, index) => index === i ? nextPoint : p))) setInvalid(false);
+            }} />
+        </label>
+        {invalid && <p role="alert" className="text-sm text-[var(--color-system-orange)]">{tr('Revisa las coordenadas o la altura (10–500 m). Se conserva el valor anterior.', 'Check the coordinates or height (10–500 m). The previous value is kept.', 'Confira as coordenadas ou a altura (10–500 m). O valor anterior será mantido.')}</p>}
         <div className="flex items-center justify-between gap-2">
           <button type="button" className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[var(--z-cyan)]" onClick={() => onMap(i)}><MapPin size={16} />{tr('Ver en mapa', 'Show on map', 'Ver no mapa')}</button>
           <div className="flex gap-2">
