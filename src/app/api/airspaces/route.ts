@@ -226,8 +226,16 @@ export async function GET(req: NextRequest) {
     // With the Aerocivil's zones, drop the old local file's R/D/P copies.
     const baseFeatures = (base.features as AirspaceFeature[])
       .filter((f) => !aerocivil || !['R', 'D', 'P'].includes(String(f.properties?.type)));
-    const features = [...(aerocivil ?? []), ...(await adPromise), ...aip, ...baseFeatures];
-    return NextResponse.json({ ...base, features, total: features.length, aipZones: aip.length, openaip, aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
+    const droneZones = await adPromise;
+    const features = [...(aerocivil ?? []), ...droneZones, ...aip, ...baseFeatures];
+    const source = base.source !== 'unavailable'
+      ? base.source
+      : aerocivil
+        ? 'aerocivil'
+        : (aip.length > 0 || droneZones.length > 0)
+          ? 'aip-oficial'
+          : 'unavailable';
+    return NextResponse.json({ ...base, source, features, total: features.length, aipZones: aip.length, openaip, aerocivil: aerocivil ? aerocivil.length : null, aerocivilError: typeof ac === 'string' ? ac : undefined });
   };
 
   try {
