@@ -36,7 +36,7 @@ download_box() {
 
 mkdir -p /data/mapzen
 download_box -5 13 -83 -66
-download_box 12 16 -90 -84
+download_box 12 16 -90 -83
 find /data/mapzen -name '*.hgt' -size 0 -delete
 test -n "$(find /data/mapzen -name '*.hgt' -type f -print -quit)"
 echo "Terrain tiles ready: $(find /data/mapzen -name '*.hgt' -type f | wc -l)"
