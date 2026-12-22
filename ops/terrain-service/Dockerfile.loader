@@ -1,0 +1,5 @@
+FROM alpine:3.21
+RUN apk add --no-cache curl gzip findutils
+COPY download-region.sh /download-region.sh
+RUN chmod +x /download-region.sh
+ENTRYPOINT ["/download-region.sh"]

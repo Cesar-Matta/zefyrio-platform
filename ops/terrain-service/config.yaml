@@ -1,0 +1,5 @@
+max_locations_per_request: 100
+access_control_allow_origin: null
+datasets:
+  - name: mapzen
+    path: data/mapzen/

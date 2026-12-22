@@ -1,0 +1,44 @@
+services:
+  terrain-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH: /app/config.yaml
+      GDAL_CACHEMAX: "256"
+      N_UWSGI_THREADS: "2"
+    volumes:
+      - terrain-data:/app/data:ro
+    expose:
+      - "5000"
+    mem_limit: 768m
+    cpus: 0.75
+    depends_on:
+      terrain-loader:
+        condition: service_completed_successfully
+
+  terrain-gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      TERRAIN_API_TOKEN: ${TERRAIN_API_TOKEN:?set a strong token in Easypanel}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - "80"
+    mem_limit: 128m
+    cpus: 0.20
+    depends_on:
+      - terrain-api
+
+  terrain-loader:
+    build:
+      context: .
+      dockerfile: Dockerfile.loader
+    restart: "no"
+    volumes:
+      - terrain-data:/data
+
+volumes:
+  terrain-data:

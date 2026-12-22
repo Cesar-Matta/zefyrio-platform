@@ -30,21 +30,26 @@ export async function POST(request: Request) {
     try {
       if (!(await hitDurable(ipBucket(request, 'mission-terrain-global'), 1, 1))) return tooManyRequests(1);
       const apiBase = process.env.OPENTOPO_API_BASE_URL ?? 'https://api.opentopodata.org';
-      const url = new URL('/v1/srtm30m', apiBase);
+      const datasetId = process.env.OPENTOPO_DATASET_ID ?? 'srtm30m';
+      const url = new URL(`/v1/${datasetId}`, apiBase);
       url.searchParams.set('locations', points.map(point => `${point.lat},${point.lon}`).join('|'));
-      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      const headers = process.env.OPENTOPO_API_TOKEN ? { 'X-Terrain-Token': process.env.OPENTOPO_API_TOKEN } : undefined;
+      const response = await fetch(url, { cache: 'no-store', headers, signal: AbortSignal.timeout(8_000) });
       if (!response.ok) throw new Error('Global terrain request failed');
       const data = await response.json() as { status?: string; results?: { elevation?: unknown; dataset?: unknown }[] };
       if (data.status !== 'OK' || !Array.isArray(data.results) || data.results.length !== points.length) throw new Error('Invalid global terrain response');
       const samples = points.map((point, i) => {
         const elevationM = numeric(data.results![i]?.elevation);
-        return { point, elevationM, resolutionM: null, dataSource: elevationM === null ? null : 'SRTM (~30 m) · USGS · OpenTopoData', acquisitionDate: null };
+        const dataSource = datasetId === 'mapzen' ? 'Mapzen Terrain (~30 m; fuentes abiertas combinadas)' : 'SRTM (~30 m) · USGS · OpenTopoData';
+        return { point, elevationM, resolutionM: null, dataSource: elevationM === null ? null : dataSource, acquisitionDate: null };
       });
       const resolved = samples.filter(sample => sample.elevationM !== null).length;
       const coverage = resolved === 0 ? 'unavailable' : resolved === samples.length ? 'available' : 'partial';
-      return NextResponse.json({ source: 'OpenTopoData · SRTM (~30 m)', checkedAt, coverage, samples }, { headers: { 'Cache-Control': 'no-store' } });
+      const source = datasetId === 'mapzen' ? 'OpenTopoData · Mapzen Terrain (~30 m)' : 'OpenTopoData · SRTM (~30 m)';
+      return NextResponse.json({ source, checkedAt, coverage, samples }, { headers: { 'Cache-Control': 'no-store' } });
     } catch {
-      return NextResponse.json({ source: 'OpenTopoData · SRTM (~30 m)', checkedAt, coverage: 'unavailable', samples: points.map(point => ({ point, elevationM: null, resolutionM: null, dataSource: null, acquisitionDate: null })) }, { headers: { 'Cache-Control': 'no-store' } });
+      const source = process.env.OPENTOPO_DATASET_ID === 'mapzen' ? 'OpenTopoData · Mapzen Terrain (~30 m)' : 'OpenTopoData · SRTM (~30 m)';
+      return NextResponse.json({ source, checkedAt, coverage: 'unavailable', samples: points.map(point => ({ point, elevationM: null, resolutionM: null, dataSource: null, acquisitionDate: null })) }, { headers: { 'Cache-Control': 'no-store' } });
     }
   }
   const samples = await Promise.all(points.map(async point => {
