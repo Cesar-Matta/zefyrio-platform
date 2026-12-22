@@ -20,7 +20,7 @@
 | 12. Arrastre y distancia viva | Marcadores editables y cálculo de distancia derivado de los puntos; falta prueba de interacción. | 2 | Arrastrar un punto actualiza distancia y cálculo; controles no alteran puntos por accidente. |
 | 13. Cierre y retorno | Cerrar devuelve a la pestaña previa; el borrador de ruta y operación se guarda en sessionStorage por cuenta. | 1 | Comprobar restauración real al volver, privacidad entre cuentas y foco accesible. |
 | 14. Ida y regreso | Ida sólida cian y regreso discontinuo naranja, con flechas y leyenda. | 3 | Verificar contraste en cartografía clara/oscura y distintas escalas. |
-| 15. Terreno/3D | Perfil 2D con USGS 3DEP EPQS en EE. UU. continental; sin cobertura global, altura por punto ni relieve 3D. | 5 y 7 | Confirmar respuesta real del proveedor; mostrar fuente, resolución, fechas y vacíos. Nunca declarar despeje. |
+| 15. Terreno/3D | Perfil longitudinal 2D con muestra por tramo y vista MapLibre 3D opcional basada en Mapzen Terrarium; sin obstáculos ni garantía de despeje. | 5, 7 y 8 (regresión) | Confirmar proveedor, resolución/fecha del perfil y vacíos; revisar contraste y controles 3D en móvil y escritorio. Nunca declarar despeje. |
 | 16. Detalles e idiomas | ES/EN/PT están presentes; queda reproducir la mezcla de idioma descrita en el estado real. | 8 | Regresión móvil/escritorio verifica 16 puntos sin mezcla, cortes, solapes ni puntos espurios. |
 
 ## Contrato de seguridad que se conserva

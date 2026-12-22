@@ -1,5 +1,5 @@
 import { unzipSync, strFromU8 } from 'fflate';
-import { MAX_MISSION_POINTS, missionDistance, routeProblem, validPoint, type MissionPoint } from './missionPlanner';
+import { missionDistance, routeProblem, validPoint, type MissionPoint } from './missionPlanner';
 
 export interface ImportedMissionExport {
   formatVersion: number;

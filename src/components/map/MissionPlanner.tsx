@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { X, Plus, Undo2, Redo2, Trash2, Download, Upload, Loader2, Route, Map as MapIcon, ListOrdered, ClipboardCheck, LocateFixed, ArrowRight, FolderOpen, Search, Layers, BatteryMedium } from 'lucide-react';
@@ -31,6 +32,8 @@ import {
   settingsValid, validPoint, validZoneGeometry,
   type MissionPoint, type MissionSettings, type MissionWind, type MissionZone,
 } from '@/lib/missionPlanner';
+
+const MissionTerrain3D = dynamic(() => import('./MissionTerrain3D'), { ssr: false, loading: () => <div className="h-12 animate-pulse rounded-2xl bg-[var(--z-surface)]" aria-hidden="true" /> });
 
 interface Analysis {
   key: string;
@@ -588,6 +591,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
             <p className="text-sm font-bold">{tr('Guardar y emitir están bloqueados hasta corregir y recalcular.', 'Saving and issuing are blocked until corrected and recalculated.', 'Salvar e emitir estão bloqueados até corrigir e recalcular.')}</p>
           </section>}
           <MissionTerrainProfile coverage={terrain?.key === terrainKey ? terrain.coverage : view === 'summary' && points.length > 1 ? 'loading' : 'unavailable'} samples={terrain?.key === terrainKey ? terrain.samples : []} spacingKm={terrain?.key === terrainKey ? terrain.spacingKm : missionTerrainSamples(points).spacingKm} checkedAt={terrain?.key === terrainKey ? terrain.checkedAt : null} heightM={settings.heightM} />
+          {points.length > 1 && <MissionTerrain3D points={points} samples={terrain?.key === terrainKey ? terrain.samples : []} />}
           <MissionCoveragePanel key={operationId} value={operationMeta.camera} onChange={camera => setOperationMeta(meta => { const next = { ...meta }; if (camera) next.camera = camera; else delete next.camera; return next; })} heightM={settings.heightM} speedKmh={settings.airspeedKmh} routeDistanceKm={estimate.legs.filter(leg => !leg.returning).reduce((total, leg) => total + leg.distanceKm, 0)} enduranceMin={settings.enduranceMin} batteryPct={settings.batteryPct} />
           <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} beforeIssue={saveOperation} operationNumber={operationRecord?.number} />
           <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2 || !missionDecision(briefingInput, locale).canSave} onClick={download}><Download size={16} />{tr('Exportar plan para intercambio (GeoJSON)', 'Export plan for exchange (GeoJSON)', 'Exportar plano para intercâmbio (GeoJSON)')}</button>

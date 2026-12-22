@@ -159,6 +159,15 @@ async function main() {
   assert.equal(docs.length, 1);
   assert.equal(docs[0].text, '<kml/>');
   assert.throws(() => routeImport.kmzDocuments(new Uint8Array(6 * 1024 * 1024)), /size/);
+  const geojsonExport = { type: 'FeatureCollection', zefyrio: { formatVersion: 1, calculationVersion: 'mission-planner-v1', operationNumber: 'OP-2026-000001', operationRevision: 4, units: { coordinates: 'WGS84 decimal degrees', distance: 'km', altitude: 'm AGL' }, warnings: ['Advertencia conservada'] }, features: [{ type: 'Feature', properties: { kind: 'planned-route' }, geometry: { type: 'LineString', coordinates: [[-75.58, 6.24], [-75.57, 6.24]] } }] };
+  const [roundTrip] = routeImport.parseMissionGeoJSON(JSON.stringify(geojsonExport), 'mission.geojson');
+  assert.deepEqual(roundTrip.points, [{ lat: 6.24, lon: -75.58 }, { lat: 6.24, lon: -75.57 }]);
+  assert.equal(roundTrip.exportMetadata.operationNumber, 'OP-2026-000001');
+  assert.equal(roundTrip.exportMetadata.operationRevision, 4);
+  assert.equal(roundTrip.exportMetadata.calculationVersion, 'mission-planner-v1');
+  assert.deepEqual(roundTrip.exportMetadata.units, geojsonExport.zefyrio.units);
+  assert.deepEqual(roundTrip.exportMetadata.warnings, ['Advertencia conservada']);
+  assert.throws(() => routeImport.parseMissionGeoJSON(JSON.stringify({ ...geojsonExport, zefyrio: { ...geojsonExport.zefyrio, formatVersion: 2 } }), 'future.geojson'), error => error.code === 'format');
   const duplicate = m.evaluateMission([home, home], settings, winds, now);
   assert.equal(duplicate.totalMin, 2);
   const emergencyWinds = [...winds]; emergencyWinds[2] = wind(29, 180);
