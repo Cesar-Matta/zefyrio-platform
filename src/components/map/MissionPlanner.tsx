@@ -10,7 +10,7 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { countryCodeAt } from '@/lib/countryCode';
 import { localizeMapRemark, localizeMapText } from '@/lib/i18n/mapText';
 import { formatCoordinate, parseCoordinate, type CoordinateFormat } from '@/lib/coordinates';
-import type { ImportedRoute } from '@/lib/missionRouteImport';
+import type { ImportedMissionExport, ImportedRoute } from '@/lib/missionRouteImport';
 import { missionDroneSettings } from '@/lib/missionDrone';
 import type { PlanningIssueDraft } from '@/lib/planningReport';
 import { buildMissionBriefing, type BriefingInput } from '@/lib/missionBriefing';
@@ -88,6 +88,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const [imports, setImports] = useState<ImportedRoute[]>([]);
   const [importIndex, setImportIndex] = useState(0);
   const [importError, setImportError] = useState('');
+  const [importedMetadata, setImportedMetadata] = useState<ImportedMissionExport | null>(null);
   const [importing, setImporting] = useState(false);
   const [routeName, setRouteName] = useState('');
   const [restoredDraftKey, setRestoredDraftKey] = useState('');
@@ -226,6 +227,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     if (!updatePoints(route.points)) return;
     setRouteName(route.name);
     setOperationMeta(m => m.name ? m : { ...m, name: route.name });
+    setImportedMetadata(route.exportMetadata ?? null);
     setImports([]);
     setDrawing(false);
     map.fitBounds(route.points.map(p => [p.lat, p.lon] as [number, number]), { padding: [48, 48], maxZoom: 15 });
@@ -243,7 +245,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
       setImportError(code === 'size' ? tr('El archivo es demasiado grande. Máximo 5 MB.', 'File is too large. Maximum 5 MB.', 'O arquivo é muito grande. Máximo 5 MB.')
         : code === 'radius' ? tr('La ruta debe quedar a menos de 20 km de su primer punto.', 'The route must stay within 20 km of its first point.', 'A rota deve ficar a menos de 20 km do primeiro ponto.')
         : code === 'points' ? tr(`La ruta admite hasta ${MAX_MISSION_POINTS} puntos válidos. No se ha modificado el recorrido actual.`, `The route supports up to ${MAX_MISSION_POINTS} valid points. The current route was not changed.`, `A rota aceita até ${MAX_MISSION_POINTS} pontos válidos. O percurso atual não foi alterado.`)
-        : tr('No se pudo leer una ruta KML, KMZ o GPX válida. Exporta el recorrido, no un enlace al mapa.', 'Could not read a valid KML, KMZ or GPX route. Export the route itself, not a map link.', 'Não foi possível ler uma rota KML, KMZ ou GPX válida. Exporte o percurso, não um link do mapa.'));
+        : tr('No se pudo leer una ruta KML, KMZ, GPX o GeoJSON de Zefyrio válida. Exporta el recorrido, no un enlace al mapa.', 'Could not read a valid KML, KMZ, GPX or Zefyrio GeoJSON route. Export the route itself, not a map link.', 'Não foi possível ler uma rota KML, KMZ, GPX ou GeoJSON do Zefyrio válida. Exporte o percurso, não um link do mapa.'));
     } finally { setImporting(false); }
   }
   useMapEvents({ click(e) {
@@ -317,6 +319,14 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     if (!missionDecision(briefingInput, locale).canSave) return;
     const data = {
       type: 'FeatureCollection', name: 'Zefyrio mission', exportedAt: new Date().toISOString(),
+      zefyrio: {
+        formatVersion: 1, calculationVersion: 'mission-planner-v1',
+        operationNumber: operationRecord?.number ?? issuance?.receipt?.operationNumber ?? importedMetadata?.operationNumber ?? null,
+        operationRevision: operationRecord?.revision ?? null, operationName: operationMeta.name || routeName || null,
+        operation: operationMeta,
+        units: { coordinates: 'WGS84 decimal degrees', distance: 'km', altitude: 'm AGL' },
+        warnings: briefing.alerts,
+      },
       operationId, operationNumber: operationRecord?.number ?? issuance?.receipt?.operationNumber ?? null, operationRevision: operationRecord?.revision ?? null,
       settings, drone: drone ? { model: drone.model, nickname: drone.nickname } : null,
       estimate: { distanceKm: estimate.distanceKm, totalMin: estimate.totalMin, consumedPct: estimate.consumedPct, remainingPct: estimate.remainingPct, marginMin: estimate.marginMin, timeline: estimate.timeline, phases: estimate.phases, returns: estimate.returns },
@@ -552,10 +562,15 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
               </details>
             </div>
             <label className={`${control} flex cursor-pointer items-center justify-center gap-2 bg-[var(--z-card)] focus-within:outline-2 focus-within:outline-[var(--z-cyan)]`} style={{ borderColor: 'var(--z-border)' }}>
-              {importing ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <Upload size={18} />}{importing ? tr('Leyendo ruta…', 'Reading route…', 'Lendo rota…') : tr('Cargar KML, KMZ o GPX', 'Load KML, KMZ or GPX', 'Carregar KML, KMZ ou GPX')}
-              <input type="file" accept=".kml,.kmz,.gpx" className="sr-only" disabled={importing} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file); }} />
+              {importing ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <Upload size={18} />}{importing ? tr('Leyendo ruta…', 'Reading route…', 'Lendo rota…') : tr('Cargar KML, KMZ, GPX o GeoJSON', 'Load KML, KMZ, GPX or GeoJSON', 'Carregar KML, KMZ, GPX ou GeoJSON')}
+              <input type="file" accept=".kml,.kmz,.gpx,.geojson,.json" className="sr-only" disabled={importing} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file); }} />
             </label>
             {importError && <p role="alert" className="text-sm">{importError}</p>}
+            {importedMetadata && <div role="status" className="rounded-2xl border p-3 text-xs leading-relaxed" style={{ borderColor: 'var(--z-border)' }}>
+              <p className="font-semibold">{tr('Intercambio Zefyrio verificado', 'Zefyrio exchange verified', 'Intercâmbio Zefyrio verificado')} · {importedMetadata.operationNumber ?? tr('sin OP', 'no OP', 'sem OP')}{importedMetadata.operationRevision !== null ? ` · Rev. ${importedMetadata.operationRevision}` : ''}</p>
+              <p>{tr(`Formato ${importedMetadata.formatVersion} · cálculo ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altura ${importedMetadata.units.altitude}`, `Format ${importedMetadata.formatVersion} · calculation ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altitude ${importedMetadata.units.altitude}`, `Formato ${importedMetadata.formatVersion} · cálculo ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altura ${importedMetadata.units.altitude}`)}</p>
+              {importedMetadata.warnings.length > 0 && <p>{tr(`${importedMetadata.warnings.length} advertencias guardadas en el archivo; calcula de nuevo para actualizar el análisis.`, `${importedMetadata.warnings.length} warnings kept in the file; recalculate to refresh the analysis.`, `${importedMetadata.warnings.length} avisos guardados no arquivo; recalcule para atualizar a análise.`)}</p>}
+            </div>}
             {imports.length > 0 && <div className="space-y-3 rounded-2xl border bg-[var(--z-card)] p-4" style={{ borderColor: 'var(--z-border)' }}>
               <label className="text-sm font-semibold">{tr('Recorrido del archivo', 'Route from file', 'Percurso do arquivo')}<select className={`${inputClass} mt-2`} value={importIndex} onChange={e => setImportIndex(Number(e.target.value))}>{imports.map((route, i) => <option key={i} value={i}>{route.name} · {route.points.length} {tr('puntos', 'points', 'pontos')}</option>)}</select></label>
               <p className="text-sm text-[var(--z-muted)]">{tr('Cargar este recorrido reemplazará los puntos actuales.', 'Loading this route replaces the current points.', 'Carregar este percurso substituirá os pontos atuais.')}</p>
@@ -575,8 +590,8 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
           <MissionTerrainProfile coverage={terrain?.key === terrainKey ? terrain.coverage : view === 'summary' && points.length > 1 ? 'loading' : 'unavailable'} samples={terrain?.key === terrainKey ? terrain.samples : []} spacingKm={terrain?.key === terrainKey ? terrain.spacingKm : missionTerrainSamples(points).spacingKm} checkedAt={terrain?.key === terrainKey ? terrain.checkedAt : null} heightM={settings.heightM} />
           <MissionCoveragePanel key={operationId} value={operationMeta.camera} onChange={camera => setOperationMeta(meta => { const next = { ...meta }; if (camera) next.camera = camera; else delete next.camera; return next; })} heightM={settings.heightM} speedKmh={settings.airspeedKmh} routeDistanceKm={estimate.legs.filter(leg => !leg.returning).reduce((total, leg) => total + leg.distanceKm, 0)} enduranceMin={settings.enduranceMin} batteryPct={settings.batteryPct} />
           <MissionBriefingPanel report={briefing} input={briefingInput} revision={briefingRevision} operationId={operationId} pilotName={pilotName} issuance={issuance} setIssuance={setIssuance} beforeIssue={saveOperation} operationNumber={operationRecord?.number} />
-          <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2 || !missionDecision(briefingInput, locale).canSave} onClick={download}><Download size={16} />{tr('Descargar misión (GeoJSON)', 'Download mission (GeoJSON)', 'Baixar missão (GeoJSON)')}</button>
-          <p className="text-xs text-[var(--z-muted)]">{tr('Plan orientativo: no envía órdenes al dron ni concede autorización de vuelo. Guarda el expediente en Misiones antes de salir del mapa.', 'Planning aid: does not send commands to the drone or authorize flight. Save the file in Missions before leaving the map.', 'Plano orientativo: não envia comandos ao drone nem autoriza o voo. Salve o dossiê em Missões antes de sair do mapa.')}</p>
+          <button type="button" className={`${control} flex w-full items-center justify-center gap-2`} style={surface} disabled={points.length < 2 || !missionDecision(briefingInput, locale).canSave} onClick={download}><Download size={16} />{tr('Exportar plan para intercambio (GeoJSON)', 'Export plan for exchange (GeoJSON)', 'Exportar plano para intercâmbio (GeoJSON)')}</button>
+          <p className="text-xs text-[var(--z-muted)]">{tr('GeoJSON conserva OP, revisión, unidades, versión de cálculo y advertencias. Se puede reimportar en Zefyrio; no es una misión ejecutable ni envía órdenes al dron.', 'GeoJSON keeps OP, revision, units, calculation version and warnings. It can be reimported into Zefyrio; it is not an executable flight mission and sends no drone commands.', 'GeoJSON mantém OP, revisão, unidades, versão de cálculo e avisos. Pode ser reimportado no Zefyrio; não é uma missão executável e não envia comandos ao drone.')}</p>
 
           </>}
         </div>
