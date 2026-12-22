@@ -111,10 +111,32 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
   const path = closedMission(points);
   const scale = mapScale(map);
 
+  const prevDraftKeyRef = useRef<string>('');
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+      const prevKey = prevDraftKeyRef.current;
+      prevDraftKeyRef.current = draftKey;
+      // If switching from one signed-in account to another (or signing out), never leave stale state in memory.
+      if (prevKey && prevKey !== draftKey && !prevKey.endsWith(':guest')) {
+        setPoints([]);
+        setPointHistory([]);
+        setRedoHistory([]);
+        setOperationId(crypto.randomUUID());
+        setOperationMeta(emptyOperationMeta());
+        setOperationRecord(null);
+        setSavedToken('');
+        setRouteName('');
+        setPinnedDroneId(undefined);
+        setAnalysis(null);
+        setPendingKey(null);
+        setIssuance(null);
+        setFinished(false);
+        setDrawing(false);
+        setError(null);
+        setView('route');
+      }
       try {
         const raw = pilotData.userId ? sessionStorage.getItem(draftKey) : null;
         if (raw) {
@@ -640,7 +662,9 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
       <Tooltip>{i === 0 ? tr('Punto inicial · despegue y regreso', 'Starting point · takeoff and return', 'Ponto inicial · decolagem e retorno') : i === points.length - 1 ? tr('Punto final', 'Destination', 'Ponto final') : `${tr('Intermedio', 'Intermediate', 'Intermediário')} ${i}`}</Tooltip>
     </Marker>)}
     {open && path.length > 1 && <>
+      <Polyline positions={points.map(p => [p.lat, p.lon])} pathOptions={{ color: '#ffffff', weight: 7, opacity: 0.7 }} interactive={false} />
       <Polyline positions={points.map(p => [p.lat, p.lon])} pathOptions={{ color: 'var(--z-cyan)', weight: 4 }} />
+      <Polyline positions={[[points[points.length - 1].lat, points[points.length - 1].lon], [points[0].lat, points[0].lon]]} pathOptions={{ color: '#0f172a', weight: 7, opacity: 0.45, dashArray: '8 8' }} interactive={false} />
       <Polyline positions={[[points[points.length - 1].lat, points[points.length - 1].lon], [points[0].lat, points[0].lon]]} pathOptions={{ color: 'var(--color-system-orange)', weight: 4, dashArray: '8 8' }} />
       {points.slice(0, -1).map((from, i) => <Marker key={`outbound-direction-${i}`} interactive={false} position={[(from.lat + points[i + 1].lat) / 2, (from.lon + points[i + 1].lon) / 2]} icon={directionIcon(bearing(from, points[i + 1]), 'var(--z-cyan)')} />)}
       <Marker interactive={false} position={[(points[points.length - 1].lat + points[0].lat) / 2, (points[points.length - 1].lon + points[0].lon) / 2]} icon={directionIcon(bearing(points[points.length - 1], points[0]), 'var(--color-system-orange)')} />
@@ -655,7 +679,8 @@ function bearing(from: MissionPoint, to: MissionPoint): number {
   return (Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) * 180 / Math.PI + 360) % 360;
 }
 function directionIcon(degrees: number, color: string) {
-  return L.divIcon({ className: 'mission-direction', html: `<span aria-hidden="true" style="display:block;width:22px;height:22px;transform:rotate(${degrees}deg);color:${color};filter:drop-shadow(0 1px 2px #fff)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+  // SVG arrow points East (90° compass) at rotate(0deg), so subtract 90° to align with compass bearing.
+  return L.divIcon({ className: 'mission-direction', html: `<span aria-hidden="true" style="display:block;width:22px;height:22px;transform:rotate(${degrees - 90}deg);color:${color};filter:drop-shadow(0 0 2px rgba(15,23,42,.85)) drop-shadow(0 0 1px rgba(255,255,255,.9))"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
 }
 function mapScale(map: L.Map): { label: string; width: number } {
   const size = map.getSize(), y = Math.max(0, size.y - 120);

@@ -49,7 +49,7 @@ async function main() {
   const route = loader({ 'next/server': { NextResponse: { json: (body, init = {}) => new Response(JSON.stringify(body), { ...init, headers: { 'Content-Type': 'application/json' } }) } }, '@/lib/supabase/server': { createClient: async () => db }, '@/lib/rateLimit': { hitUserLimit: async () => !limited, tooManyRequests: () => new Response('{}', { status: 429 }) } })('src/app/api/planning-reports/route.ts');
   const now = Date.now();
   const payload = { operationId: '00000000-0000-4000-8000-000000000125', requestId: '00000000-0000-4000-8000-000000000126', locale: 'es', input: {
-    droneId, points: [{ lat: 4.6, lon: -74 }, { lat: 4.601, lon: -74 }], settings: { enduranceMin: 999, airspeedKmh: 999, batteryPct: 65, reservePct: 25, workMin: 0, overheadMin: 2, heightM: 80 },
+    droneId, points: [{ lat: 4.6, lon: -74 }, { lat: 4.601, lon: -74 }], settings: { enduranceMin: 999, airspeedKmh: 999, batteryPct: 65, reservePct: 25, workMin: 0, overheadMin: 2, heightM: 80, rthHeightM: 50 },
     winds: Array.from({ length: 3 }, () => ({ speedKmh: 10, directionDeg: 0, gustKmh: 14, time: now })), checkedAt: now, restrictions: ['<script>'], coverage: 'available', routeName: '<img src=x onerror=alert(1)>' } };
   const request = (data = payload) => new Request('https://qa.invalid/api/planning-reports', { method: 'POST', body: JSON.stringify(data) });
   authed = false; assert.equal((await route.POST(request())).status, 401); authed = true;
@@ -57,6 +57,11 @@ async function main() {
   hasName = false; assert.equal((await (await route.POST(request())).json()).error, 'pilot_name'); hasName = true;
   hasDrone = false; assert.equal((await (await route.POST(request())).json()).error, 'drone'); hasDrone = true;
   assert.equal((await route.POST(request({ ...payload, input: { ...payload.input, settings: { ...payload.input.settings, batteryPct: 150 } } }))).status, 400);
+  const pendingResponse = await route.POST(request({ ...payload, input: { ...payload.input, settings: { ...payload.input.settings, rthHeightM: null } } }));
+  assert.equal(pendingResponse.status, 422);
+  const pendingBody = await pendingResponse.json();
+  assert.equal(pendingBody.error, 'mission_not_ready'); assert.equal(pendingBody.decision.level, 'pending');
+  assert.match(pendingBody.decision.title, /unverified|sin verificar|faltam verificações/i);
   const first = await route.POST(request()); assert.equal(first.status, 200); const issued = await first.json();
   assert.ok(filters.some(([t, k, v]) => t === 'drones' && k === 'user_id' && v === uid));
   assert.equal(issued.snapshot.report.sections[0].rows[1][1], '25.0 min');

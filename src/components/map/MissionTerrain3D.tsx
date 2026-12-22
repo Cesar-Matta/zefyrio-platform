@@ -48,6 +48,10 @@ export default function MissionTerrain3D({ points, samples }: { points: MissionP
             tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
             attribution: TERRAIN_ATTRIBUTION,
           },
+          'mission-dem-hill': {
+            type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15,
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+          },
         },
         layers: [{ id: 'terrain-background', type: 'background', paint: { 'background-color': '#334155' } }],
       },
@@ -59,7 +63,7 @@ export default function MissionTerrain3D({ points, samples }: { points: MissionP
     map.once('load', () => {
       if (map.getSource('mission-dem')) {
         map.setTerrain({ source: 'mission-dem', exaggeration: 1.2 });
-        map.addLayer({ id: 'terrain-shading', type: 'hillshade', source: 'mission-dem', paint: { 'hillshade-shadow-color': '#172033', 'hillshade-highlight-color': '#dce7f5', 'hillshade-accent-color': '#38bdf8' } });
+        map.addLayer({ id: 'terrain-shading', type: 'hillshade', source: 'mission-dem-hill', paint: { 'hillshade-shadow-color': '#172033', 'hillshade-highlight-color': '#dce7f5', 'hillshade-accent-color': '#38bdf8' } });
       }
       map.addSource('mission-route', { type: 'geojson', data: route });
       map.addLayer({ id: 'mission-outbound', type: 'line', source: 'mission-route', filter: ['==', ['get', 'kind'], 'outbound'], paint: { 'line-color': '#22d3ee', 'line-width': 4, 'line-opacity': 0.95 } });

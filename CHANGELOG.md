@@ -9,6 +9,11 @@ Para ver la app sin cuenta: zefyrio.vercel.app/demo
 
 ## Hecho
 
+### 21 de diciembre de 2026 — Landing nueva (en copia de prueba, sin publicar ni commit)
+
+- **Dónde:** carpeta `landing/` (Astro). Enfoque «cada vuelo, de principio a fin» (antes, durante, después): mapa real de fondo (vista casi plana, sin prometer 3D), semáforo en vivo (clima de Open-Meteo y zonas oficiales de la Aerocivil), alcance de ida y vuelta con el viento de hoy, ruta de ejemplo con perfil de terreno, bitácora, informe, funciones, para quién y cierre. El botón principal va a `/login` (Google).
+- **Pendiente:** capturas reales de la app (3), imágenes del héroe, de «para quién» (3) y de compartir (`og.png`): ver `landing/IMAGENES_PROMPTS.md`. Falta medir la velocidad en un celular real y la clave de mapa para producción. Ya está en español (/zefyrio/) e inglés (/zefyrio/en/); portugués queda pendiente.
+
 ### 21 de diciembre de 2026 — Corrección adicional preparada — Controles del mapa
 
 - Tras recibir la prueba real del dueño, se aisló el clic nativo de zoom de Leaflet y se excluyen controles/marcadores de la captura de puntos. Verificado en navegador: zoom+/− no crea puntos; tocar mapa crea exactamente uno.

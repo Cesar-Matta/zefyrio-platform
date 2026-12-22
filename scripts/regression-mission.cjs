@@ -147,6 +147,19 @@ async function main() {
   assert.ok(briefHtml.includes(briefResult.remainingPct.toFixed(1) + ' %'));
   assert.equal(briefing.buildMissionBriefing(briefInput, 'en').title, 'Flight planning report');
   assert.equal(briefing.buildMissionBriefing(briefInput, 'pt').title, 'Relatório de planejamento de voo');
+
+  // Point 10: Impossible / negative-battery mission keeps internal negative values for decision,
+  // never shows negative % in UI/briefing/HTML, and displays clear deficit in minutes.
+  const deficitInput = { ...briefInput, settings: { ...triangleSettings, enduranceMin: 3, batteryPct: 30 } };
+  const deficitEval = m.evaluateMission(deficitInput.points, deficitInput.settings, deficitInput.winds, now);
+  assert.ok(deficitEval.remainingPct < 0);
+  const deficitBrief = briefing.buildMissionBriefing(deficitInput, 'es');
+  const deficitHtml = briefing.missionBriefingHtml(deficitBrief);
+  assert.ok(deficitBrief.batteries.every(b => b.pct === null || b.pct >= 0));
+  assert.ok(deficitBrief.metrics.some(x => x.label === 'Déficit de autonomía' && /\d+\.\d+ min$/.test(x.value)));
+  assert.ok(deficitBrief.metrics.some(x => x.label === 'Batería al regreso' && x.value === 'Regreso no viable'));
+  assert.ok(!/-\d+(?:\.\d+)?\s*%/.test(deficitHtml));
+  assert.ok(deficitHtml.includes('No alcanzable'));
   const staleBrief = briefing.buildMissionBriefing({ ...briefInput, checkedAt: now - 16 * 60_000 }, 'es');
   assert.equal(staleBrief.metrics[0].value, '— %');
   assert.ok(staleBrief.alerts.length > 0);

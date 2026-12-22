@@ -5,7 +5,7 @@ async function main(){
  const pure=loader(), ops=pure('src/lib/operationFile.ts'), decision=pure('src/lib/missionDecision.ts').missionDecision;
  const uid='00000000-0000-4000-8000-000000000321',droneId='00000000-0000-4000-8000-000000000322',opId='00000000-0000-4000-8000-000000000331';
  const now=Date.now(), drone={id:droneId,user_id:uid,model:'Mini 4 Pro',manufacturer:'DJI',flight_time_min:25,cruise_speed_kmh:30,max_wind120_kmh:30,max_gust_kmh:40};
- const points=[{lat:4,lon:-74},{lat:4.001,lon:-74}], settings={enduranceMin:25,airspeedKmh:30,batteryPct:65,reservePct:25,workMin:0,overheadMin:2,heightM:80};
+ const points=[{lat:4,lon:-74},{lat:4.001,lon:-74}], settings={enduranceMin:25,airspeedKmh:30,batteryPct:65,reservePct:25,workMin:0,overheadMin:2,heightM:80,rthHeightM:60};
  const winds=Array.from({length:3},()=>({speedKmh:0,directionDeg:0,gustKmh:0,time:now}));
  const draft={...ops.emptyOperationMeta(),name:'Prueba de operación',schema:1,points,settings,droneId,analysis:{winds,checkedAt:now,coverage:'available',restrictions:[]}};
  const input={...draft,drone,...draft.analysis,now};
@@ -15,9 +15,13 @@ async function main(){
  assert.equal(decision({...input,coverage:'partial'}).level,'pending');
  assert.equal(decision({...input,checkedAt:now-16*60000}).canSave,false);
  assert.equal(decision({...input,winds:winds.map(w=>({...w,speedKmh:40}))}).level,'blocked');
- const brief=pure('src/lib/missionBriefing.ts').buildMissionBriefing(bad,'es');
- assert.ok(brief.status.includes('no viable'));assert.ok(!brief.metrics.some(m=>/^-[0-9]/.test(m.value)));assert.ok(brief.alerts.some(a=>a.includes('Faltan')));
- const negativeHtml=pure('src/lib/missionBriefing.ts').missionBriefingHtml(brief);assert.ok(!negativeHtml.match(/-\d+\.\d+ %/));
+ const briefing=pure('src/lib/missionBriefing.ts'), brief=briefing.buildMissionBriefing(bad,'es');
+ assert.equal(brief.status,denied.title);assert.ok(brief.status.includes('no viable'));assert.ok(!brief.metrics.some(m=>/^-[0-9]/.test(m.value)));assert.ok(brief.alerts.some(a=>a.includes('Faltan')));
+ const negativeHtml=briefing.missionBriefingHtml(brief);assert.ok(!negativeHtml.match(/-\d+\.\d+ %/));
+ assert.ok(negativeHtml.indexOf(`<h2>${brief.status}</h2>`) < negativeHtml.indexOf('<figure>'));
+ const pendingInput={...input,coverage:'partial'},pendingDecision=decision(pendingInput),pendingBrief=briefing.buildMissionBriefing(pendingInput,'es');
+ assert.equal(pendingDecision.level,'pending');assert.equal(pendingBrief.status,pendingDecision.title);assert.ok(pendingBrief.status.includes('sin verificar'));
+ const pendingHtml=briefing.missionBriefingHtml(pendingBrief);assert.ok(pendingHtml.includes(`<h2>${pendingDecision.title}</h2>`));assert.ok(!pendingHtml.includes('no vueles este plan'));
  assert.equal(ops.validOperationDraft(draft,uid),true);
  const copied=ops.reuseOperation({...draft,preflight:{airspace:true},permits:[{id:crypto.randomUUID(),title:'Permiso',reference:'123',authority:'QA',status:'attached',note:'',validFrom:'2026-01-01',validUntil:'2026-12-31',paths:[uid+'/documents/qa.pdf']}],sessionIds:[crypto.randomUUID()]},'Copia');
  assert.deepEqual(copied.preflight,{});assert.deepEqual(copied.sessionIds,[]);assert.equal(copied.analysis,null);assert.equal(copied.permits[0].status,'pending');assert.deepEqual(copied.permits[0].paths,[]);assert.equal(copied.permits[0].reference,'');assert.deepEqual(copied.points,points);
