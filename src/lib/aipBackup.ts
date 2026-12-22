@@ -24,7 +24,7 @@ export const AIP_COUNTRIES: Record<string, { file: string; countryName: string; 
     file: 'hn.geojson',
     countryName: 'Honduras',
     aerodromes: 'hn-ad.geojson',
-    extraZones: ['hn-pa.geojson', 'hn-sensitive.geojson'],
+    extraZones: ['hn-pa.geojson', 'hn-ctl.geojson', 'hn-sensitive.geojson'],
   },
   MX: {
     file: 'mx.geojson',

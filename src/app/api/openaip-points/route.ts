@@ -20,6 +20,7 @@ const LOCAL_FILE: Record<PointKind, string> = {
 const OFFICIAL_POINT_FILES: Partial<Record<string, Partial<Record<PointKind, string>>>> = {
   CO: { navaids: 'co-navaids.geojson', obstacles: 'co-obstacles.geojson' },
   BR: { navaids: 'br-navaids.geojson', obstacles: 'br-obstacles.geojson' },
+  HN: { navaids: 'hn-navaids.geojson', obstacles: 'hn-obstacles.geojson' },
 };
 const LOCAL_COUNTRY = 'CO';
 // Colombia's extent: when the country lookup failed (map centre over the sea),
@@ -27,10 +28,13 @@ const LOCAL_COUNTRY = 'CO';
 // covers Quito or Caracas, where "none in the copy" would read as "none".
 const CO_BOUNDS = { s: -4.3, w: -79.1, n: 13.5, e: -66.8 };
 const BR_BOUNDS = { s: -34.0, w: -74.0, n: 5.5, e: -34.5 };
+const HN_BOUNDS = { s: 12.9, w: -89.4, n: 17.6, e: -82.4 };
 const inColombia = (lat: number, lon: number) =>
   lat >= CO_BOUNDS.s && lat <= CO_BOUNDS.n && lon >= CO_BOUNDS.w && lon <= CO_BOUNDS.e;
 const inBrazil = (lat: number, lon: number) =>
   lat >= BR_BOUNDS.s && lat <= BR_BOUNDS.n && lon >= BR_BOUNDS.w && lon <= BR_BOUNDS.e;
+const inHonduras = (lat: number, lon: number) =>
+  lat >= HN_BOUNDS.s && lat <= HN_BOUNDS.n && lon >= HN_BOUNDS.w && lon <= HN_BOUNDS.e;
 const MAX_RADIUS_KM = 50;
 // Points just outside the screen still show while panning.
 const PAD = 0.2;
@@ -86,7 +90,8 @@ export async function GET(req: NextRequest) {
   const country = (q.get('country') ?? '').trim().toUpperCase();
   const effectiveCountry = country
     || (!near && inColombia((s + no) / 2, (w + e) / 2) ? 'CO'
-      : !near && inBrazil((s + no) / 2, (w + e) / 2) ? 'BR' : '');
+      : !near && inBrazil((s + no) / 2, (w + e) / 2) ? 'BR'
+      : !near && inHonduras((s + no) / 2, (w + e) / 2) ? 'HN' : '');
 
   // Prefer official authority dataset when available (CO Aerocivil navaids, BR DECEA navaids & obstacles)
   const officialFile = OFFICIAL_POINT_FILES[effectiveCountry]?.[kind];

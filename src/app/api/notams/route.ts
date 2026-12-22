@@ -561,7 +561,41 @@ export async function GET(req: NextRequest) {
     const verified = adZones !== null && extraZones !== null && (usedLive || backup !== null || localCovers(localFeatures, lat, lon));
     const source = usedFaaOfficial ? 'faa-official' : usedLive ? 'airspace-live' : backup ? 'aip-oficial' : 'airspace-cache';
 
-    return NextResponse.json({ items: [...extraFaa, ...items], source, verified, backup, fetchedAt: Date.now() });
+    // Honduras ENR 5.6: seasonal bird migration advisory (no polygons published).
+    const birdNotices: NotamItem[] = [];
+    if (country === 'HN') {
+      try {
+        const raw = await fs.readFile(path.join(process.cwd(), 'public', 'data', 'aip', 'hn-birds.json'), 'utf-8');
+        const birds = JSON.parse(raw) as {
+          metadata: { airac: string };
+          season: { months: number[]; peakMonths: number[]; summary: string; maxAltitudeFt?: number };
+        };
+        const month = new Date().getUTCMonth() + 1;
+        if (birds.season.months.includes(month)) {
+          const isPeak = birds.season.peakMonths.includes(month);
+          birdNotices.push({
+            properties: {
+              notamNumber: 'ENR 5.6 · AVES',
+              typeLabel: isPeak ? 'MIGRACIÓN DE AVES (PICO)' : 'MIGRACIÓN DE AVES',
+              distanceNm: null,
+              notamEvent: {
+                id: 'hn-enr-5-6-birds',
+                type: 'BIRD',
+                classification: 'AIP',
+                location: 'HN',
+                effectiveStart: `${birds.metadata.airac}T12:00:00Z`,
+                effectiveEnd: '',
+                text: `${birds.season.summary}${birds.season.maxAltitudeFt ? ` Altura referenciada hasta ${birds.season.maxAltitudeFt} ft.` : ''}`,
+              },
+            },
+          });
+        }
+      } catch {
+        // Non-critical seasonal advisory.
+      }
+    }
+
+    return NextResponse.json({ items: [...extraFaa, ...birdNotices, ...items], source, verified, backup, fetchedAt: Date.now() });
   } catch (err) {
     console.error("[NOTAMs API]", err);
     return NextResponse.json(

@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "country": "HN",
+    "authority": "AHAC (Honduras)",
+    "airac": "2026-11-26",
+    "section": "ENR 5.6",
+    "url": "https://www.cocesna.org/aipca/AIPMH/AIP_2632/Eurocontrol/HONDURAS/2026-11-26-AIRAC/html/eAIP/ES-MH-ENR-5.6-es-ES.html",
+    "chart": "HONDURAS ENR 6.8-3"
+  },
+  "season": {
+    "months": [8, 9, 10, 11, 12, 1, 2, 3, 4, 5],
+    "peakMonths": [9, 10, 11],
+    "summary": "Migración de aves entre agosto y mayo (pico de concentración: septiembre a noviembre). Sin polígonos publicados en el texto oficial; la carta de referencia es HONDURAS ENR 6.8-3.",
+    "areas": [
+      "Tierras bajas de ambas costas (Caribe y Pacífico)",
+      "Islas de la Bahía",
+      "Bosques lluviosos, valles, áreas pantanosas y lagos (incl. Lago de Yojoa y Tela)",
+      "Entorno de Toncontín (aves residentes en bandadas)"
+    ],
+    "maxAltitudeFt": 4000
+  }
+}
