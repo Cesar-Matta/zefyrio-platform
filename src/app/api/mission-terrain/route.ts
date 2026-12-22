@@ -28,7 +28,9 @@ export async function POST(request: Request) {
   const checkedAt = Date.now();
   if (points.some(p => !inUsCoverage(p))) {
     try {
-      const url = new URL('https://api.opentopodata.org/v1/srtm30m');
+      if (!(await hitDurable(ipBucket(request, 'mission-terrain-global'), 1, 1))) return tooManyRequests(1);
+      const apiBase = process.env.OPENTOPO_API_BASE_URL ?? 'https://api.opentopodata.org';
+      const url = new URL('/v1/srtm30m', apiBase);
       url.searchParams.set('locations', points.map(point => `${point.lat},${point.lon}`).join('|'));
       const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
       if (!response.ok) throw new Error('Global terrain request failed');
