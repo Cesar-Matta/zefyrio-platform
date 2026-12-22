@@ -320,12 +320,12 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
     const data = {
       type: 'FeatureCollection', name: 'Zefyrio mission', exportedAt: new Date().toISOString(),
       zefyrio: {
-        formatVersion: 1, calculationVersion: 'mission-planner-v1',
+        formatVersion: 1, calculationVersion: importedMetadata?.calculationVersion ?? 'mission-planner-v1',
         operationNumber: operationRecord?.number ?? issuance?.receipt?.operationNumber ?? importedMetadata?.operationNumber ?? null,
-        operationRevision: operationRecord?.revision ?? null, operationName: operationMeta.name || routeName || null,
+        operationRevision: operationRecord?.revision ?? importedMetadata?.operationRevision ?? null, operationName: operationMeta.name || routeName || null,
         operation: operationMeta,
         units: { coordinates: 'WGS84 decimal degrees', distance: 'km', altitude: 'm AGL' },
-        warnings: briefing.alerts,
+        warnings: [...new Set([...(importedMetadata?.warnings ?? []), ...briefing.alerts])],
       },
       operationId, operationNumber: operationRecord?.number ?? issuance?.receipt?.operationNumber ?? null, operationRevision: operationRecord?.revision ?? null,
       settings, drone: drone ? { model: drone.model, nickname: drone.nickname } : null,
@@ -569,7 +569,7 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
             {importedMetadata && <div role="status" className="rounded-2xl border p-3 text-xs leading-relaxed" style={{ borderColor: 'var(--z-border)' }}>
               <p className="font-semibold">{tr('Intercambio Zefyrio verificado', 'Zefyrio exchange verified', 'Intercâmbio Zefyrio verificado')} · {importedMetadata.operationNumber ?? tr('sin OP', 'no OP', 'sem OP')}{importedMetadata.operationRevision !== null ? ` · Rev. ${importedMetadata.operationRevision}` : ''}</p>
               <p>{tr(`Formato ${importedMetadata.formatVersion} · cálculo ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altura ${importedMetadata.units.altitude}`, `Format ${importedMetadata.formatVersion} · calculation ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altitude ${importedMetadata.units.altitude}`, `Formato ${importedMetadata.formatVersion} · cálculo ${importedMetadata.calculationVersion} · ${importedMetadata.units.coordinates} · ${importedMetadata.units.distance} · altura ${importedMetadata.units.altitude}`)}</p>
-              {importedMetadata.warnings.length > 0 && <p>{tr(`${importedMetadata.warnings.length} advertencias guardadas en el archivo; calcula de nuevo para actualizar el análisis.`, `${importedMetadata.warnings.length} warnings kept in the file; recalculate to refresh the analysis.`, `${importedMetadata.warnings.length} avisos guardados no arquivo; recalcule para atualizar a análise.`)}</p>}
+              {importedMetadata.warnings.length > 0 && <details className="pt-1"><summary className="min-h-11 cursor-pointer font-semibold">{tr(`Ver ${importedMetadata.warnings.length} advertencias conservadas`, `View ${importedMetadata.warnings.length} preserved warnings`, `Ver ${importedMetadata.warnings.length} avisos preservados`)}</summary><ul className="list-disc space-y-1 pl-5">{importedMetadata.warnings.map((warning, index) => <li key={`${index}-${warning.slice(0, 24)}`}>{warning}</li>)}</ul></details>}
             </div>}
             {imports.length > 0 && <div className="space-y-3 rounded-2xl border bg-[var(--z-card)] p-4" style={{ borderColor: 'var(--z-border)' }}>
               <label className="text-sm font-semibold">{tr('Recorrido del archivo', 'Route from file', 'Percurso do arquivo')}<select className={`${inputClass} mt-2`} value={importIndex} onChange={e => setImportIndex(Number(e.target.value))}>{imports.map((route, i) => <option key={i} value={i}>{route.name} · {route.points.length} {tr('puntos', 'points', 'pontos')}</option>)}</select></label>
