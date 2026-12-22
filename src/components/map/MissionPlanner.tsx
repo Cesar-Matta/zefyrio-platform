@@ -320,7 +320,8 @@ export default function MissionPlanner({ drone: activeDrone, initialLat, initial
           const d = await r.json();
           if (!Array.isArray(d.features) || d.error) { partial = true; return []; }
           const features = d.features as MissionZone[];
-          if (d.openaip !== 'ok' || (country === 'CO' && typeof d.aerocivil !== 'number') || features.some(f => !validZoneGeometry(f.geometry))) partial = true;
+          const hasCompleteOfficialAip = country === 'HN' && d.source === 'aip-oficial';
+          if ((!hasCompleteOfficialAip && d.openaip !== 'ok') || (country === 'CO' && typeof d.aerocivil !== 'number') || features.some(f => !validZoneGeometry(f.geometry))) partial = true;
           sources.push(`${country}: ${String(d.source ?? 'unknown')}`);
           return features.filter(f => validZoneGeometry(f.geometry));
         } catch { partial = true; return []; }
