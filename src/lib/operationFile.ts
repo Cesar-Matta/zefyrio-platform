@@ -11,6 +11,9 @@ export interface MissionCameraPlan {
   sensorWidthMm: number; sensorHeightMm: number; focalLengthMm: number;
   imageWidthPx: number; imageHeightPx: number;
   frontalOverlapPct: number; sideOverlapPct: number; intervalSec: number;
+  /** Optional measured/planned gap between parallel flight lines. */
+  lineSpacingM?: number;
+  parallelLines?: number;
   capture: 'photo' | 'video';
 }
 export interface OperationMeta {
@@ -65,6 +68,8 @@ export function validMissionCameraPlan(value: unknown): value is MissionCameraPl
     && [c.imageWidthPx, c.imageHeightPx].every(n => Number.isInteger(n) && n >= 100 && n <= 100_000)
     && [c.frontalOverlapPct, c.sideOverlapPct].every(n => Number.isFinite(n) && n >= 0 && n <= 90)
     && Number.isFinite(c.intervalSec) && c.intervalSec >= 0.2 && c.intervalSec <= 120
+    && (c.lineSpacingM === undefined || Number.isFinite(c.lineSpacingM) && c.lineSpacingM > 0 && c.lineSpacingM <= 10_000)
+    && (c.parallelLines === undefined || Number.isInteger(c.parallelLines) && c.parallelLines >= 1 && c.parallelLines <= 500)
     && ['photo', 'video'].includes(c.capture);
 }
 export function validOperationDraft(value: unknown, owner?: string): value is OperationDraft {

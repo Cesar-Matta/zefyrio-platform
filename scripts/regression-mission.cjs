@@ -21,6 +21,40 @@ function loader(stubs = {}) {
 async function main() {
   const load = loader();
   const m = load('src/lib/missionPlanner.ts');
+  const cameraEstimate = load('src/lib/cameraCoverage.ts').estimateCameraCoverage;
+  const camera = { sensorWidthMm: 13.2, sensorHeightMm: 8.8, focalLengthMm: 8.8, imageWidthPx: 5472, imageHeightPx: 3648, frontalOverlapPct: 75, sideOverlapPct: 70, intervalSec: 2, lineSpacingM: 50, parallelLines: 3, capture: 'photo' };
+  const coverage = cameraEstimate(camera, 100, 20, 1, 30, 100);
+  assert.ok(coverage);
+  assert.ok(Math.abs(coverage.footprintWidthM - 150) < 1e-9);
+  assert.ok(Math.abs(coverage.footprintLengthM - 100) < 1e-9);
+  assert.ok(Math.abs(coverage.gsdCmPerPixel - (15000 / 5472)) < 1e-9);
+  assert.ok(Math.abs(coverage.lineAreaKm2 - 0.15) < 1e-9);
+  assert.equal(coverage.estimatedCaptures, 91);
+  assert.ok(Math.abs(coverage.achievedFrontalOverlapPct - (1 - (20 / 3.6 * 2) / 100) * 100) < 1e-9);
+  assert.ok(Math.abs(coverage.achievedSideOverlapPct - (2 / 3) * 100) < 1e-9);
+  assert.ok(Math.abs(coverage.captureDurationMin - 3) < 1e-9);
+  assert.ok(Math.abs(coverage.batteryUsePct - 10) < 1e-9);
+  assert.ok(Math.abs(coverage.patternAreaKm2 - (250 * (1000 / 3) / 1_000_000)) < 1e-9);
+  assert.equal(cameraEstimate({ ...camera, lineSpacingM: undefined }, 100, 20, 1, 30, 100).achievedSideOverlapPct, null);
+  assert.ok(Math.abs(cameraEstimate({ ...camera, lineSpacingM: undefined, parallelLines: 1 }, 100, 20, 1, 30, 100).patternAreaKm2 - 0.15) < 1e-9);
+  assert.equal(cameraEstimate({ ...camera, lineSpacingM: 200 }, 100, 20, 1, 30, 100).achievedSideOverlapPct, 0);
+  const terrainRoute = loader({ '@/lib/rateLimit': { hitDurable: async () => true, ipBucket: () => null, tooManyRequests: () => Response.json({ error: 'limited' }, { status: 429 }) } })('src/app/api/mission-terrain/route.ts');
+  const oldTerrainFetch = global.fetch, oldBase = process.env.OPENTOPO_API_BASE_URL, oldDataset = process.env.OPENTOPO_DATASET_ID, oldToken = process.env.OPENTOPO_API_TOKEN;
+  try {
+    process.env.OPENTOPO_API_BASE_URL = 'https://terrain.example.test'; process.env.OPENTOPO_DATASET_ID = 'mapzen'; process.env.OPENTOPO_API_TOKEN = 'test-token';
+    global.fetch = async (url, init) => {
+      assert.match(String(url), /^https:\/\/terrain\.example\.test\/v1\/mapzen\?/);
+      assert.equal(new Headers(init.headers).get('X-Terrain-Token'), 'test-token');
+      return Response.json({ status: 'OK', results: [{ elevation: 1481 }, { elevation: 988 }] });
+    };
+    const response = await terrainRoute.POST(new Request('http://local/api/mission-terrain', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ points: [{ lat: 6.2442, lon: -75.5812 }, { lat: 14.0723, lon: -87.1921 }] }) }));
+    const terrain = await response.json();
+    assert.equal(response.status, 200); assert.equal(terrain.coverage, 'available');
+    assert.deepEqual(terrain.samples.map(s => [s.elevationM, s.resolutionM]), [[1481, 30], [988, 30]]);
+  } finally {
+    global.fetch = oldTerrainFetch;
+    for (const [key, previous] of [['OPENTOPO_API_BASE_URL', oldBase], ['OPENTOPO_DATASET_ID', oldDataset], ['OPENTOPO_API_TOKEN', oldToken]]) previous === undefined ? delete process.env[key] : process.env[key] = previous;
+  }
   const now = Date.now();
   const home = { lat: 4, lon: -74 };
   const points = [home, { lat: 4.009, lon: -74 }];
@@ -233,6 +267,6 @@ async function main() {
     assert.equal((await weatherRoute.GET(new Request('http://local/api/mission-weather?' + params))).status, 503);
     assert.deepEqual(await sim.fetchSimfac(), []);
   } finally { global.fetch = oldFetch; }
-  console.log('PASS mission geometry, wind vectors, battery, emergency return, stale data, SIMFAC priority, NOAA freshness and weather API');
+  console.log('PASS terrain service auth/source/resolution, camera footprint/GSD/overlap/captures/duration/battery/pattern, mission geometry, wind vectors, emergency return, stale data, SIMFAC priority, NOAA freshness and weather API');
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

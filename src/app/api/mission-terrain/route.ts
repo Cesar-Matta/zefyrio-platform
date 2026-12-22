@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       const samples = points.map((point, i) => {
         const elevationM = numeric(data.results![i]?.elevation);
         const dataSource = datasetId === 'mapzen' ? 'Mapzen Terrain (~30 m; fuentes abiertas combinadas)' : 'SRTM (~30 m) · USGS · OpenTopoData';
-        return { point, elevationM, resolutionM: null, dataSource: elevationM === null ? null : dataSource, acquisitionDate: null };
+        return { point, elevationM, resolutionM: elevationM === null ? null : 30, dataSource: elevationM === null ? null : dataSource, acquisitionDate: null };
       });
       const resolved = samples.filter(sample => sample.elevationM !== null).length;
       const coverage = resolved === 0 ? 'unavailable' : resolved === samples.length ? 'available' : 'partial';
